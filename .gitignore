@@ -48,6 +48,8 @@ assets/ruian_budovy.json
 assets/kominy.json
 assets/prejezdy.json
 assets/potrubi.json
+assets/hriste.json
+assets/semafory.json
 
 # soukromé podklady a tajemství (nikdy do veřejného repa)
 podklady-soukrome/
