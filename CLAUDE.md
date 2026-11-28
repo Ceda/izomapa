@@ -136,6 +136,8 @@ Automaticky z dat vyjde celé město. Ručně je potřeba:
   Druh stromů v lese: `nastroje/les_druhy.py` (po `les.py`, `postav.sh` ho pouští sám) změří z archivního ortofota ČÚZK
   snímaného v dubnu bez listí podíl jehličnanů po 10 m (`build/jehlicnany.png`, jehličnan tmavě zelený, holý listnáč
   šedohnědý). Bez něj má les všude 55 % jehličnanů. Kontrola: červená maska na snímku (`jehlicnan_px`); po změně nový render.
+  Borovice: `"borovice": 0.85` v `mesto.json` = podíl jehličnanů, který se kreslí jako borovice (rezavý kmen, ploché polštáře
+  jehličí) místo smrku; výchozí 0 = jen smrky. Hodí se pro písčité borové lesy (Máchův kraj, jižní Čechy). Po změně nový render.
   `nastroje/pole_cesty.py` rozdělí velké bloky orné půdy podle cest, tratí a potoků a pak podle barvy na ortofotu
   na menší pole a plodinu vybere podle jasu (světlé obilí, tmavá kukuřice; `assets/zabaged.json` klíče `orna_dil`,
   `orna_plodina`). Spouštět po `les.py` a `pole.py`, pak `./postav.sh render`.

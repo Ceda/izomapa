@@ -1491,13 +1491,89 @@ function pamModely(W, R, X) {
     }
     outline(B, pal[0]);
   }
+  // borovice lesní (podle předloh uživatele): kmen dole šedohnědý, výš rezavý a zužuje se do vrcholu; rezavé větve se lomí a dělí
+  // na větvičky, na jejich koncích sedí ploché polštáře jehličí (světlý zubatý vršek, tmavý spodek), mezi nimi prosvítají větve
+  const PINE = [P('#17231d', '#243526', '#34482e', '#516539', '#808f54'), P('#273128', '#364330', '#4a5637', '#636c3f', '#7f864f')];   // barvy změřené z předloh
+  const BARK = P('#633323', '#84432a', '#a55935', '#c86f3a', '#4d3a32', '#6b5146', '#8a6e60');   // 0–3 rezavá kůra v koruně, 4–6 borka dole
+  function pine(B, Hpx, Wpx, pal, snow, asym, sd) {   // asym: 0 souměrná, ±1 strana s těžší korunou; sd: vlastní náhoda (tvar stejný ve všech obdobích, rnd ostatních se nemění)
+    let s = 977 + sd * 7919; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, J = (a, b) => a + R() * (b - a);
+    const base = CH - 3, cx = CW / 2, top = base - Hpx, k = Hpx / 95, hw = Wpx / 2, tw = Math.max(2, Math.round(Hpx * 0.042));
+    const cb = base - Hpx * (asym ? J(0.37, 0.43) : J(0.3, 0.35)), bend = (asym ? -asym * J(2, 5) : J(-2.5, 2.5)) * k, ph = R() * 6;   // nesouměrná: víc holého kmene, vrchol uhýbá od těžší strany
+    const tx = (y) => { const u = (base - y) / Hpx; return cx + bend * u * u + Math.sin(u * 9 + ph) * 1.2 * k * Math.min(1, u * 3); };
+    const back = [], front = [], lines = [];
+    const ln = (x0, y0, x1, y1, w) => {
+      const dx = x1 - x0, dy = y1 - y0, m = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)))), hor = Math.abs(dx) >= Math.abs(dy);
+      for (let q = 0; q <= m; q++) {
+        const x = Math.round(x0 + dx * q / m), y = Math.round(y0 + dy * q / m);
+        setPx(B, x, y, BARK[w > 1 ? 2 : w], 3); if (w > 1) setPx(B, x + (hor ? 0 : 1), y + (hor ? 1 : 0), BARK[0], 3);   // silná větev má tmavý spodek, tenké jsou tmavší
+      }
+    };
+    const add = (L, x, y, rx) => { const xm = hw * 1.05 - rx; L.push([Math.max(cx - xm, Math.min(cx + xm, x)), y, rx]); };   // koruna nepřeroste šířku (ani buňku atlasu)
+    const tuft = (L, x, y, sz) => {   // chomáč: polštář, za ním menší o kus výš a někdy třetí vedle
+      const rx = Math.max((Hpx < 50 ? 4.2 : 3.2) * Math.min(1, sz), Hpx * 0.078 * sz * J(0.8, 1.2));
+      if (rx > 3) add(L, x + J(-0.7, 0.7) * rx, y - rx * J(0.35, 0.55), rx * J(0.6, 0.85));
+      if (rx > 5 && R() < 0.3) add(L, x + (R() < 0.5 ? -1 : 1) * rx * J(0.7, 1), y + rx * J(-0.1, 0.25), rx * J(0.5, 0.7));
+      add(L, x, y, rx);
+    };
+    const twig = (L, x, y, a, sd, len, sz) => {   // větvička se zlomem, na konci chomáč
+      const mx = x + sd * Math.cos(a) * len * 0.5, my = y - Math.sin(a) * len * 0.5, a2 = a + J(-0.6, 0.3);
+      const ex = mx + sd * Math.cos(a2) * len * 0.5, ey = my - Math.sin(a2) * len * 0.5;
+      lines.push([x, y, mx, my, 0], [mx, my, ex, ey, 0]); tuft(L, ex, ey, sz);
+    };
+    const limb = (y0, sd, X, a, sz, bare) => {   // hlavní větev: od kmene strmě, ke konci se pokládá; X dosah do strany, a úhel od vodorovné, bare = holá část od kmene
+      const L = R() < 0.3 ? back : front, x0 = tx(y0), rise = Math.min(X * Math.tan(a), Math.max(0, y0 - top - Hpx * 0.07 - (cb - top) * 0.4 * Math.min(1, X / hw) ** 2)), m = Hpx < 50 ? 2 : Hpx < 80 ? 3 : 4; let px = x0, py = y0;
+      for (let j = 1; j <= m; j++) {
+        const f = j / m, g = 1 - f, x = x0 + sd * X * (0.9 * g * f + f * f), y = y0 - rise * (1.3 * g * f + f * f) + (j < m ? (j % 2 ? -1 : 1) * J(0.8, 2.4) * k : 0);
+        lines.push([px, py, x, y, f <= 0.5 && Hpx > 60 ? 2 : 1]);
+        if (j < m && f >= bare && X > 6) { twig(L, x, y, j % 2 ? Math.min(1.4, a + J(0.5, 0.9)) : J(-0.25, 0.1), sd, X * J(0.25, 0.4), sz * 0.8); if (Hpx > 60 && R() < 0.45) tuft(L, x, y, sz * 0.65); }
+        px = x; py = y;
+      }
+      tuft(L, px, py, sz * 1.15);
+    };
+    const n = Math.round(Hpx / 13) + 1, flip = R() < 0.5 ? 1 : -1; let long = 0;
+    for (let i = 0; i < n; i++) {
+      const t = (i + J(0, 0.9)) / n, y0 = cb - t * (cb - top) * 0.65, sd = (i % 2 ? 1 : -1) * flip, v = t * 0.8 + 0.15;
+      let X = hw * Math.pow(Math.sin(Math.PI * (0.18 + 0.72 * v)), 0.7) * J(0.7, 0.9), a = 0.2 + t * 0.8 + J(-0.15, 0.15), sz = 1, bare = 0.3;   // silueta: nejširší pod polovinou koruny
+      if (asym && sd !== asym) {
+        if (i && !long && Hpx > 50) { long = 1; X = hw * J(0.9, 1); a = J(0.2, 0.35); sz = 0.6; bare = 0.6; }   // jedna dlouhá skoro vodorovná větev s malými chomáči na konci
+        else { X *= 0.5; sz = 0.6; bare = 2; }
+      } else if (asym) X *= 1.1;
+      limb(y0, sd, X, a, sz, bare);
+    }
+    tuft(front, tx(top), top + Hpx * 0.07, 1.1); for (const d of [-1, 1]) tuft(R() < 0.5 ? back : front, tx(top) + d * Hpx * J(0.07, 0.11), top + Hpx * J(0.11, 0.16), 0.9);   // vrcholek
+    if (Hpx > 60) for (let q = 0; q < 2; q++) { const y = cb - (cb - top) * J(0.25, 0.7); tuft(front, tx(y) + J(-4, 4) * k, y, 0.75); }   // chomáče před kmenem
+    if (Hpx > 60) for (let q = 0; q < 2; q++) { const y = cb + J(2, 10) * k, d = R() < 0.5 ? -1 : 1; lines.push([tx(y), y, tx(y) + d * J(2, 4), y - J(0, 2), 1]); }   // pahýly pod korunou
+    const pad = ([x, y, rx], qi) => {   // plochý polštář po sloupcích: vršek půlelipsa × zuby, spodek skoro rovný
+      const per = Math.max(4, Math.round(rx * 0.7)), po = Math.floor(R() * per), xc = Math.round(x), yb0 = Math.round(y), w = Math.round(rx);
+      for (let dx = -w; dx <= w; dx++) {
+        const e = Math.sqrt(Math.max(0, 1 - (dx / (rx + 0.5)) ** 2)), saw = 1 - 0.35 * Math.abs(((dx + po + per * 9) % per) / per * 2 - 1);
+        const hh = Math.max(1, Math.round(rx * 0.9 * Math.pow(e, 0.8) * saw + R() * 0.6)), yb = yb0 - Math.round((1 - e) * rx * 0.25);
+        for (let d = 0; d < hh; d++) {
+          let c = d === hh - 1 ? (hh > 2 ? 0 : 1) : d === 0 ? 4 : d === 1 ? (hh > 3 && saw > 0.7 ? 3 : 2) : d === 2 && hh > 5 ? 2 : 1;
+          if (dx > rx * 0.45 && c > 1) c--;                                                          // světlo zleva
+          setPx(B, xc + dx, yb - hh + 1 + d, snow && (!d || (d === 1 && hh > 3 && saw > 0.75)) ? SNOWC[d ? 1 : 2] : pal[c], 10 + qi);
+        }
+      }
+    };
+    const byY = (p, q) => p[1] - q[1];                                                               // odshora dolů, nižší polštáře vpředu
+    back.sort(byY).forEach(pad);
+    for (let y = Math.round(top + Hpx * 0.04); y < base; y++) {                                                // kmen
+      const w = Math.max(1, Math.round(tw * (1 - (base - y) / Hpx * 0.75))) + (tw > 2 && y >= base - 2 ? 1 : 0), x0 = Math.round(tx(y) - w / 2);
+      for (let x = x0; x < x0 + w; x++) {
+        const q = w < 2 ? 1 : x === x0 ? 2 : x === x0 + w - 1 ? 0 : 1, grey = y + ((x + y) & 1) * 2 > cb + 1;   // přechod borky do rezavé rozsypaný přes 2 px
+        setPx(B, x, y, grey ? BARK[4 + ((x * 3 + y * 5) % 7 ? q : 0)] : BARK[1 + q], 2);
+      }
+    }
+    lines.forEach((l) => ln(...l));
+    front.sort(byY).forEach(pad);
+  }
   // sloty atlasu: [druh][velikost] -> seznam slotů
   const DEC_H = [8, 13, 19], CON_H = [9, 15, 22], COL_H = [5, 14], BUSH_H = 3;
   const decPals = season === 'autumn' ? [G.autumn[0], G.autumn[1], G.autumn[2], G.autumn[3], G.autumn[4], G.autumn[0], G.autumn[1], G.autumn[2]]
     : season === 'spring' ? [G.spring[0], G.spring[1], G.spring[0], G.spring[1], G.spring[0], G.spring[1], G.spring[0], G.spring[1], G.spring[0], G.spring[1], G.spring[0], G.blossomW]
     : [G.summer[0], G.summer[1], G.summer[2], G.summer[0], G.summer[1], G.summer[2], G.summer[0], G.summer[1]];
   const winter = season === 'winter';
-  const slots = { dec: [[], [], []], con: [[], [], []], col: [[], []], bush: [] };
+  const slots = { dec: [[], [], []], con: [[], [], []], col: [[], []], bush: [], pine: [[], [], []] };
   let slot = 0;
   const draw = (fn) => { const B = newBufC(); fn(B); const [ox, oy] = cell(slot); actx.putImageData(new ImageData(B.rgb, CW, CH), ox, oy); return slot++; };
   DEC_H.forEach((H, si) => { for (let v = 0; v < (season === 'spring' ? 12 : 8); v++) slots.dec[si].push(draw((B) => winter ? winterTree(B, H * 0.866 / PX, H * 0.62 / PX) : deciduous(B, H * 0.866 / PX, H * 0.62 / PX, decPals[v % decPals.length]))); });
@@ -1509,6 +1585,7 @@ function pamModely(W, R, X) {
     const pal = winter ? P('#2e2620', '#4a3e34', '#625244', '#d6dde8', '#f4f7fb') : decPals[v * 2 % decPals.length];
     blobCrown(B, CW / 2, CH - 3 - BUSH_H * 0.4 / PX, 2.2 / PX, BUSH_H * 0.42 / PX, pal, 4); outline(B, pal[0]);
   }));
+  CON_H.forEach((H, si) => { for (let v = 0; v < 4; v++) slots.pine[si].push(draw((B) => pine(B, H * 0.866 / PX, H * 0.6 / PX, PINE[v % 2], winter, v < 2 ? 0 : v === 2 ? -1 : 1, si * 4 + v))); });   // po ostatních, ať se nemění jejich náhoda
   window.TREE_EXPORT = () => ({ url: atlas.toDataURL(), slots, CW, CH, DEC_H, CON_H, COL_H, BUSH_H });   // kresby stromů pro prohlížeč (node render.mjs stromy=site/stromy)
   const tex = new THREE.CanvasTexture(atlas);
   tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.NoColorSpace;
@@ -1542,7 +1619,7 @@ function pamModely(W, R, X) {
     let list, Hc;
     if (kind === 1) { list = slots.bush; Hc = BUSH_H; }
     else if (kind === 3) { const si = h < 8 ? 0 : 1; list = slots.col[si]; Hc = COL_H[si]; }
-    else if (conif) { const si = h < 12 ? 0 : h < 18 ? 1 : 2; list = slots.con[si]; Hc = CON_H[si]; }
+    else if (conif) { const si = h < 12 ? 0 : h < 18 ? 1 : 2; list = (conif === 2 ? slots.pine : slots.con)[si]; Hc = CON_H[si]; }
     else { const si = h < 10.5 ? 0 : h < 16 ? 1 : 2; list = slots.dec[si]; Hc = DEC_H[si]; }
     const sl = list[Math.floor(r * list.length)];
     const [ox, oy] = cell(sl);
@@ -1562,8 +1639,8 @@ function pamModely(W, R, X) {
   const crowns = new THREE.InstancedMesh(crownG, shadowMat, n), cones = new THREE.InstancedMesh(coneG, shadowMat, n);
   let kc = 0, kk = 0; const q = new THREE.Quaternion();
   for (const [x, y, z, h, conif, kind] of T) {
-    if (conif || kind === 3) { m4.compose(pos.set(x, z + h * 0.5, -y), q, sc.set(h * (kind === 3 ? 0.11 : 0.2), h, h * (kind === 3 ? 0.11 : 0.2))); cones.setMatrixAt(kk++, m4); }
-    else { const r = kind === 1 ? h * 0.5 : h * 0.31, ch = kind === 1 ? h * 0.45 : h * 0.4; m4.compose(pos.set(x, z + h - ch, -y), q, sc.set(r, ch, r)); crowns.setMatrixAt(kc++, m4); }
+    if ((conif && conif !== 2) || kind === 3) { m4.compose(pos.set(x, z + h * 0.5, -y), q, sc.set(h * (kind === 3 ? 0.11 : 0.2), h, h * (kind === 3 ? 0.11 : 0.2))); cones.setMatrixAt(kk++, m4); }
+    else { const r = kind === 1 ? h * 0.5 : conif === 2 ? h * 0.27 : h * 0.31, ch = kind === 1 ? h * 0.45 : conif === 2 ? h * 0.22 : h * 0.4; m4.compose(pos.set(x, z + h - ch, -y), q, sc.set(r, ch, r)); crowns.setMatrixAt(kc++, m4); }
   }
   crowns.count = kc; cones.count = kk;
   for (const m of [crowns, cones]) { m.frustumCulled = false; m.layers.set(2); world.add(m); }

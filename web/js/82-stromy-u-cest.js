@@ -20,7 +20,7 @@
     const [x, y, , h, conif, kind] = t; let list, Hc;
     if (kind === 1) { list = A.slots.bush; Hc = A.BUSH_H; }
     else if (kind === 3) { const si = h < 8 ? 0 : 1; list = A.slots.col[si]; Hc = A.COL_H[si]; }
-    else if (conif) { const si = h < 12 ? 0 : h < 18 ? 1 : 2; list = A.slots.con[si]; Hc = A.CON_H[si]; }
+    else if (conif) { const si = h < 12 ? 0 : h < 18 ? 1 : 2; list = (conif === 2 && A.slots.pine ? A.slots.pine : A.slots.con)[si]; Hc = A.CON_H[si]; }
     else { const si = h < 10.5 ? 0 : h < 16 ? 1 : 2; list = A.slots.dec[si]; Hc = A.DEC_H[si]; }
     return [list[Math.floor(tHash(Math.round(x * 100) / 100, Math.round(y * 100) / 100) * list.length)], Math.max(0.75, Math.min(1.3, h / Hc))];
   }

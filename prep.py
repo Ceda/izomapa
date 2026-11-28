@@ -1791,6 +1791,9 @@ trees = [t[:5] + [2] if cem_prep.contains(Point(t[0], t[1])) and h01(wkey(t[0], 
 nograve = shapely.geometry.GeometryCollection()
 _hook('cemetery')
 trees = [t for t in trees if EXT_P.contains(Point(t[0], t[1]))]
+# borovice (mesto.json "borovice": podíl jehličnanů 0–1, výchozí 0 = všechny smrk): jehličnan 2 = borovice, kresba v render.html
+_BOR = float(geo.MESTO.get('borovice') or 0)
+if _BOR: trees = [t[:4] + [2] + t[5:] if t[4] == 1 and h01('b' + wkey(t[0], t[1])) < _BOR else t for t in trees]
 print('skrytých stromů na hřbitovech', sum(t[5] == 2 for t in trees))
 grng = random.Random(7)
 graves, statues = [], []
