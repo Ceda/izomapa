@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFilter
 import geo
 from geo import HALF, HREF
 from nastroje.tabulky import radky
+from nastroje.zastavky import nastupiste_pas, pristresky
 from nastroje.budovy import karta, vychozi_zdi
 from nastroje.tenis import tenis_mrizka
 
@@ -388,6 +389,8 @@ for _, r in inf.iterrows():                             # autobusové nádraží
     if r['class'] == 'bus_station' and r.geom.geom_type in ('Polygon', 'MultiPolygon'): fill(r.geom, C['parking'], block=True)
 for _, r in inf.iterrows():
     if r['class'] == 'platform' and r.subtype == 'transit' and r.geom.geom_type in ('Polygon', 'MultiPolygon') and r.geom.area < 2000: fill(r.geom, C['paved'], block=True)
+    elif r['class'] == 'platform' and dict(r.source_tags if r.get('source_tags') is not None else {}).get('railway') == 'platform':
+        for l in lines(r.geom): fill(nastupiste_pas(l), C['paved'], block=True)    # nástupiště vlaku zakreslené čarou: pás 3 m
 for q in UP['paved']: fill(Polygon([to_local(lo, la) for la, lo in q]), C['paved'], block=True)
 
 wat = load('water')
@@ -1562,7 +1565,7 @@ print('budov', len(buildings), 'z toho od sousedů', sum(1 for b in buildings if
 
 # ---------------- mobiliář, lampy, oplocení ----------------
 props = {'bench': [], 'lamp': [], 'bin': [], 'recycling': [], 'shelter': [], 'tower': [], 'pole': []}
-lamp_pts = []
+lamp_pts = []; _zast = []
 for _, r in inf.iterrows():
     g = r.geom; k = r['class']
     if g.geom_type != 'Point' or not AREA.contains(g): continue
@@ -1576,9 +1579,9 @@ for _, r in inf.iterrows():
     elif k == 'power_tower': props['tower'].append([g.x, g.y, z, ang])
     elif k == 'power_pole': props['pole'].append([g.x, g.y, z, ang])
     elif k in ('bus_stop', 'platform'):
-        if any(math.hypot(g.x - s[0], g.y - s[1]) < 14 for s in props['shelter']): continue
         nd2 = nearest_dir(g, drive_tree, drive_lines, 20)
-        props['shelter'].append([g.x, g.y, z, nd2[0] if nd2 else ang])
+        _zast.append((g.x, g.y, dict(r.source_tags if r.get('source_tags') is not None else {}).get('shelter'), [g.x, g.y, z, nd2[0] if nd2 else ang]))
+props['shelter'] = [_zast[i][3] for i in pristresky(_zast)]   # OSM shelter=no bez přístřešku, z bodů do 14 m přednost shelter=yes
 # lampy podél ulic (v datech jich je jen pár desítek)
 lamp_tree = shapely.STRtree(lamp_pts) if lamp_pts else None
 bm_arr = np.asarray(bmask)

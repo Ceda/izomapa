@@ -71,6 +71,16 @@ for r in T('stop_times'):
     td = r.get('departure_time') or ta
     st.setdefault(r['trip_id'], []).append((int(r['stop_sequence']), sec(ta) if ta else None, sec(td) if td else None, float(r.get('shape_dist_traveled') or 0), r['stop_id']))
 st = {trip_id: dopln_mezicasy(rows) for trip_id, rows in st.items()}
+# zastávka GTFS bývá v ose silnice nebo kus od stanovišť: autobusovou přichytit k bodu OSM bus_stop s podobným názvem (do 80 m)
+if os.path.exists('data_all/infrastructure.parquet'):
+    from nastroje.zastavky import osm_zastavky, prichyt
+    _druh = {}
+    for t in trips:
+        for z in st.get(t['trip_id'], []): _druh.setdefault(z[4], set()).add(KIND(int(RT[t['route_id']]['route_type'] or 3)))
+    _near = AREA.buffer(100)
+    _bus = {k: v for k, v in SXY.items() if _druh.get(k) == {3} and _near.contains(shapely.Point(v))}   # jen autobusové: tramvaj ani vlak ne na sloupek autobusu
+    print('zastávek přichycených k OSM:', prichyt(_bus, SN, osm_zastavky('data_all/infrastructure.parquet')), 'z', len(_bus))
+    SXY.update(_bus)
 if 'shapes.txt' not in zf.namelist():                      # GTFS bez tvarů tras (např. IDS JMK): trasa mezi zastávkami po silnicích z mapy
     import road_route
     near = AREA.buffer(300)
