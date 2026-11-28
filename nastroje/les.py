@@ -3,7 +3,7 @@
 # spouštět z kořene repa: python nastroje/les.py   (stahuje se jednou, ~1 min na čtverec)
 import sys, os, json; sys.path.insert(0, '.')
 import numpy as np, geo
-from nastroje.orto import ortofoto
+from nastroje.orto import ortofoto, snimkovani
 from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 D = 'build/orto/'; os.makedirs(D, exist_ok=True)
@@ -22,6 +22,8 @@ for ty in range(0, H, T):
         big.paste(Image.open(f).convert('RGB'), (tx, ty))
         print('ortofoto', tx, ty, flush=True)
 big.save('build/orto_cele.jpg', quality=85)
+_s = snimkovani(*geo.to_lonlat((X0 + X1) / 2, (Y0 + Y1) / 2), 'izomapa-les/1.0')
+print('ortofoto snímáno', '%d/%d' % _s[-1][::-1] if _s else '(datum ČÚZK nevrátil)', flush=True)
 a = np.asarray(big).astype(np.int16); r, g, b = a[..., 0], a[..., 1], a[..., 2]; L = a.mean(2)
 canopy = (g >= r - 4) & (g >= b - 8) & (L < 82)                 # koruny: tmavě zelené; louky a pole jsou světlejší
 
@@ -40,7 +42,9 @@ def koruny(rgb, veg=None, vse=None):
     hf = avg(np.abs(L - avg(L, 1)), 2)                            # zrnitost: koruny jsou zrnité, asfalt, pole, louka a voda hladké
     t = np.clip(0.06 * (L - 45), 0.8, None) * np.where(y > 0.15, 2.0, 1.0)   # světlejší a žlutější plocha potřebuje víc zrnitosti
     lv = np.zeros(L.shape, bool)
-    if veg is not None:                                           # laser vidí vegetaci: stačí polovina zrnitosti a i šedá barva (borovice)
+    # laser (DMP 1G, 2009–2013) je starší než ortofoto, proto les sám nepřidá ani neubere: jen tam, kde vidí vegetaci, stačí
+    # polovina zrnitosti a i šedá barva (borovice). Paseka po těžbě je na snímku hladká a světlá, lesem nebude ani s body laseru
+    if veg is not None:
         n = avg(vse, 1); lv = (n > 0) & (avg(veg, 1) >= 0.5 * n); t = np.where(lv, t * 0.5, t)
     canopy = (L < 92) & (g >= b - 8) & (q > np.where(lv, 0.0, 0.06)) & (hf > t)   # modrá = voda
     m = avg(canopy, 2) > 0.4                                     # vyhladit šum (stíny, mezery mezi korunami)
@@ -68,7 +72,9 @@ def laser_vegetace(W, H):
 
 
 if geo.MESTO.get('les_zrnitost'):                                # koruny podle zrnitosti (+ laser): nepočítá cesty a trať v lese za les
-    mask = koruny(np.asarray(big), *laser_vegetace(W, H))
+    veg, vse = laser_vegetace(W, H)
+    if veg is not None: print('laser DMP 1G (skenováno 2009–2013, datum listu ČÚZK neuvádí): jen zmírňuje prahy, rozhoduje ortofoto', flush=True)
+    mask = koruny(np.asarray(big), veg, vse)
 else:
     mask = box(canopy, 2) > 0.3                                  # vyhladit šum (stíny, tmavé střechy)
 mask |= box(L > 250, 3) > 0.5                                    # bílá = mimo Česko (ortofoto chybí): stromy nechat podle dat
