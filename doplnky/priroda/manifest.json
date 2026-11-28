@@ -1,0 +1,8 @@
+{
+  "id": "priroda",
+  "name": "Chráněná území a památné stromy",
+  "version": "1.0.0",
+  "description": "Hranice chráněných území (NPR, NPP, PR, PP, CHKO, Natura 2000) jako jemný přerušovaný obrys s názvem a štítky památných stromů zblízka; klik ukáže kartu s údaji AOPK ČR (data © AOPK ČR, CC BY 4.0, nastroje/priroda.py).",
+  "hook": "overlay_hook.py",
+  "scripts": ["priroda.js"]
+}
