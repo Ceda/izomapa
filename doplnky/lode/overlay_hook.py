@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-KLICE = ('voda', 'parniky', 'pujcovny', 'plachetnice', 'kajaky', 'plaze', 'zima')
+KLICE = ('voda', 'parniky', 'pujcovny', 'plachetnice', 'kajaky', 'plaze', 'zima', 'kotvici')
 
 
 def stromy_plazi(plaze: list[dict], to_local, chunks, chunk_dir, chunk_center, half: float, okraj: float = 30.0) -> list[list]:

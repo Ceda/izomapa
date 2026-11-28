@@ -71,6 +71,24 @@
       box(-2.4, -0.7, -0.28, 0.28, 0.5, 0.78, [214, 64, 40]); box(-0.7, -0.4, -0.22, 0.22, 0.5, 0.85, [240, 240, 236]);   // jezdec vleže a přilba
       box(0.85, 1.0, -0.06, 0.06, 0.5, 7.0, [190, 192, 196]);
       for (let k = 0; k < 6; k++) { const L = 3.2 * (1 - k / 6.5), tt = sd * 0.12 * (6 - k); box(0.85 - L, 0.85, tt - 0.03, tt + 0.03, 0.8 + k * 1.0, 1.85 + k * 1.0, [246, 246, 240]); }
+    } else if (kind[0] === 'K') {                            // stojící loď (kotvici), délka z dat: Kp plachetnice se staženými plachtami, Kc motorový člun, Kd lodička na břehu
+      const L = +kind.slice(2) / 2, hw = Math.max(0.6, L * 0.17);
+      if (kind[1] === 'd') {                                  // na břehu: trup bez stěžně, uvnitř dno
+        const w = 0.7;                                         // boky a záď jako obruba, uvnitř tmavé dno (z výšky by plný kvádr vypadal jako prkno)
+        box(-L, L - 0.5, -w, w, 0, 0.12, c); box(-L + 0.1, L - 0.55, -w + 0.1, w - 0.1, 0.12, 0.16, [70, 62, 54]);
+        for (const t of [-1, 1]) box(-L, L - 0.5, t > 0 ? w - 0.1 : -w, t > 0 ? w : -w + 0.1, 0.12, 0.42, c);
+        box(-L, -L + 0.1, -w, w, 0.12, 0.42, c); box(L - 0.5, L, -w * 0.45, w * 0.45, 0, 0.42, c); box(-0.15, 0.15, -w, w, 0.12, 0.3, WHITE);   // záď, příď, lavička
+      } else {
+        box(-L, L * 0.75, -hw, hw, 0, 0.55, WHITE); box(L * 0.75, L, -hw * 0.45, hw * 0.45, 0, 0.55, WHITE);
+        box(-L, L * 0.75, -hw - 0.02, hw + 0.02, 0.14, 0.24, c);
+        if (kind[1] === 'p') {
+          box(-L * 0.25, L * 0.45, -hw * 0.6, hw * 0.6, 0.55, 0.85, WHITE); box(-L * 0.85, -L * 0.3, -hw * 0.6, hw * 0.6, 0.55, 0.62, WOOD);   // nástavba a kokpit
+          box(L * 0.3, L * 0.3 + 0.14, -0.07, 0.07, 0.55, 0.55 + L * 1.3, [190, 192, 196]);                                               // stěžeň
+          box(-L * 0.7, L * 0.3, -0.12, 0.12, 1.5, 1.75, c);                                                                              // ráhno s plachtou v obalu
+        } else {
+          box(-L * 0.1, L * 0.15, -hw * 0.7, hw * 0.7, 0.55, 1.0, GL); box(-L * 0.8, -L * 0.15, -hw * 0.7, hw * 0.7, 0.55, 0.7, [214, 206, 190]);   // čelní sklo a sedačky
+        }
+      }
     } else if (kind[0] === 'P') {                            // parník podle vzhledu z dat (c = spec lodi, viz shipModel)
       return shipModel(c, kind.endsWith('p'));
     }
@@ -197,6 +215,12 @@
         const p = pick(bc[0], bc[1], bR, 20, sailA); if (!p) continue;
         boats.push({ kind: 'pl', c: SAIL_COL[k % SAIL_COL.length], x: p[0], y: p[1], home: null, mg: 20, v: 2.2 + rnd(n) * 1.2, q: rnd(n + 50), h: rnd(n + 7) * 6.28, wait: rnd(n + 3) * 10, len: 5 });
       }
+      // stojící lodě (kotvici: [záď], [příď]): uvázané u mola, motorové čluny, lodičky vytažené na břehu; v noci i mimo sezónu (v zimě je jezero zamrzlé)
+      const KCOL = [BLUE, [30, 56, 120], [178, 40, 36], [42, 120, 90], [60, 62, 68]], DCOL = [[214, 64, 40], [238, 240, 238], [47, 111, 209], [242, 196, 48], [42, 163, 107]];
+      const moored = (D.kotvici || []).filter((K) => K.q?.length === 2).map((K, i) => {
+        const [a, b] = K.q.map(W), t = K.typ === 'clun' ? 'c' : K.typ === 'breh' ? 'd' : 'p', len = Math.max(2.5, Math.min(t === 'd' ? 4.2 : 12, Math.hypot(b[0] - a[0], b[1] - a[1])));
+        return { kind: 'K' + t + Math.round(len * 2), c: K.barva || (t === 'd' ? DCOL : KCOL)[i % 5], x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, h: Math.atan2(b[1] - a[1], b[0] - a[0]), len, moving: false };
+      });
       function stepBoat(b, dt) {
         if (!b.t) {
           b.wait -= dt; if (b.wait > 0) return;
@@ -392,7 +416,7 @@
         const day = view.night > 0.45 ? 0 : 1, share = (SEASON[view.season] ?? 0) * (WEATHER[view.weather] ?? 1) * day;
         const smallShare = share * (view.eco ? 0.5 : 1);
         if (layerOn('l-traffic')) {
-          const list = [];
+          const list = [...moored];
           for (const b of boats) if (b.q < smallShare) { stepBoat(b, dt); list.push(b); }
           for (const S of ships) {                           // s jízdním řádem pluje i za deště a večer, mimo plavbu kotví
             if (!S.dep && S.q >= share) continue;
