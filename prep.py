@@ -1689,14 +1689,22 @@ def scatter(g, spacing, conifer, hmin, hmax, kind=0):
         m = shapely.contains_xy(p, tx, ty)
         m[m] = free_v(tx[m], ty[m])
         hh = hmin + ihash(KX, KY, sid, 3) * (hmax - hmin)
-        cf = ihash(KX, KY, sid, 4) < conifer
+        cf = ihash(KX, KY, sid, 4) < (conifer(tx, ty) if callable(conifer) else conifer)
         for i in np.nonzero(m)[0]:
             trees.append((float(tx[i]), float(ty[i]), float(hh[i]), 1 if cf[i] else 0, kind))
 
 
+LES_JEHL = 0.55                              # podíl jehličnanů v lese; změřený z ortofota bez listí: nastroje/les_druhy.py
+if os.path.exists('build/jehlicnany.png'):
+    _JX0, _JY1, _JM = json.load(open('build/jehlicnany.json', encoding='utf-8'))['x0y1m']
+    _JP = np.asarray(Image.open('build/jehlicnany.png'), np.float32) / 255
+
+    def LES_JEHL(xs, ys):
+        i = np.clip(((_JY1 - ys - CY) / _JM).astype(int), 0, _JP.shape[0] - 1); j = np.clip(((xs + CX - _JX0) / _JM).astype(int), 0, _JP.shape[1] - 1)
+        return _JP[i, j]
 for _, r in land.iterrows():
     c = r['class']; g = r.geom
-    if c in ('forest', 'wood') and g.geom_type != 'Point': scatter(g, 4.2, 0.55, 12, 24)
+    if c in ('forest', 'wood') and g.geom_type != 'Point': scatter(g, 4.2, LES_JEHL, 12, 24)
     elif c in ('scrub', 'shrub') and g.geom_type != 'Point': scatter(g, 5, 0.1, 2, 4, 1)
     elif c == 'tree' and g.geom_type == 'Point':
         if EXT_P.contains(g): trees.append((g.x, g.y, 8 + h01('t' + wkey(g.x, g.y)) * 8, 0, 0))
