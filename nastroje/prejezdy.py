@@ -1,7 +1,7 @@
 # železniční přejezdy z OpenStreetMap (Overpass, ODbL, bez registrace) -> assets/prejezdy.json: [[lat, lon], ...]
 # auta před nimi čekají, když jede vlak (prep.py je přiřadí kusům silnic, prohlížeč (web/js/70-animace.js) je zavírá podle jízdních řádů)
 # spouštět z kořene repa: python nastroje/prejezdy.py
-import json, math, subprocess, sys; sys.path.insert(0, '.')
+import json, math, sys; sys.path.insert(0, '.')
 
 DOSAH_M = 6
 
@@ -27,13 +27,12 @@ def na_kusu(p, body):
 
 if __name__ == '__main__':
     import geo
+    from nastroje.overpass import overpass
     x0, y0, x1, y1 = geo.extent(geo.MARGIN + 20)
     lo0, la0 = geo.to_lonlat(x0, y0); lo1, la1 = geo.to_lonlat(x1, y1); b = f'{la0},{lo0},{la1},{lo1}'
     q = f'[out:json][timeout:60];node["railway"="level_crossing"]({b});out;'
-    t = subprocess.run(['curl', '-s', '-f', '-m', '120', '-A', 'izomapa-tools/1.0', '--data-urlencode', f'data={q}', 'https://overpass-api.de/api/interpreter'],
-                       check=True, capture_output=True, text=True, encoding='utf-8').stdout
     # závory (OSM crossing:barrier full/half) -> třetí prvek 1; prohlížeč je u výstražníků sklápí
     zav = lambda e: [1] if e.get('tags', {}).get('crossing:barrier') in ('full', 'half', 'yes') else []
-    uzly = sorted({(e['lat'], e['lon'], *zav(e)) for e in json.loads(t)['elements']})
+    uzly = sorted({(e['lat'], e['lon'], *zav(e)) for e in overpass(q)['elements']})
     json.dump([list(u) for u in uzly], open('assets/prejezdy.json', 'w'))
     print('přejezdů', len(uzly), 'se závorami', sum(len(u) > 2 for u in uzly))
