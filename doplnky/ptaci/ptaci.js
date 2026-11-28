@@ -1,0 +1,218 @@
+// Doplněk „Ptáci na jezeře“: ilustrační ptáci (assets/doplnky/ptaci.json), nejde o skutečné pozorování.
+// Hloučky labutí a divokých kachen pomalu plují tam a zpět podél břehu (3–30 m od něj, po vodě); na jaře a v létě má část
+// hloučků mláďata (kachna s káčaty v řadě za sebou, pár labutí s šedými mláďaty). Volavky stojí v rákosí (body z rákosí
+// u vody, viz overlay_hook.py), každých 5 minut popojdou o pár metrů a jednou za 20 minut přeletí jinam. V zimě je jezero
+// zamrzlé: nic neplave, na ledu stojí a sedí hloučky racků. Za soumraku jednou za čas přeletí nad jezerem hejno (husy do V,
+// v létě hejnko kachen). V noci jen spící hloučky na vodě (hlava schovaná, ztmavlé barvy). Všechny polohy se počítají
+// z hodin a z čísla hloučku, takže všichni návštěvníci vidí totéž. Ptáci se kreslí po bodech 10 cm jako chodci, jen zblízka,
+// patří k vrstvě Lidé (vlastní vrstvu „Zvířata“ jádro zatím nemá). ?ptaci=hejno: přelet hned a pak jeden za druhým, i ve dne (v konzoli izoPtaci()).
+(() => {
+  const ID = 'ptaci';
+  const Izomapa = window.Izomapa;
+  if (!Izomapa) return;
+  let unsub = null, unsubClick = null, pop = null;
+
+  const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const layerOn = (id) => { const e = document.getElementById(id); return !e || e.checked; };
+  const TEST = new URLSearchParams(location.search).get('ptaci') === 'hejno';
+  const WEATHER = { clear: 1, fog: 1, rain: 0.6, snow: 0.8 };
+  // barvy (RGB); v noci a za soumraku se ztmaví jako dlaždice
+  const RGB = { out: [24, 26, 32], w: [246, 246, 240], k: [27, 28, 32], dg: [150, 152, 150], br: [122, 74, 52], gr: [34, 98, 60], y: [226, 196, 60],
+    bn: [140, 106, 70], bl: [112, 84, 56], or: [228, 128, 40], ch: [196, 168, 92], gy: [150, 140, 128], pk: [214, 150, 140], lg: [176, 186, 196],
+    ly: [196, 176, 96], hg: [150, 156, 162], hd: [94, 100, 110], hw: [222, 224, 222], fl: [66, 60, 54] };
+  let palF = -1, PAL = {};
+  const palette = (night) => {
+    const f = Math.round((1 - 0.55 * Math.min(1, night)) * 50) / 50;
+    if (f !== palF) { palF = f; PAL = Object.fromEntries(Object.entries(RGB).map(([k, c]) => [k, k === 'out' ? 'rgba(24,26,32,0.85)' : `rgb(${c.map((q) => Math.round(q * f)).join(',')})`])); }
+    return PAL;
+  };
+
+  // postavy: obdélníky [x, y, š, v, barva] v bodech 10 cm, čelem doprava, y = 0 je hladina (nebo led), nahoru záporně
+  const FIG = {
+    kacer: [[-3, -2, 5, 2, 'dg'], [-3.8, -2.6, 1, 1, 'k'], [1, -2, 1.5, 2, 'br'], [1.6, -4, 1.5, 2, 'gr'], [1.6, -2.4, 1.5, 0.4, 'w'], [3.1, -3.4, 1, 0.7, 'y']],
+    kachna: [[-3, -2, 5, 2, 'bn'], [-3.8, -2.4, 1, 0.8, 'bn'], [1.6, -4, 1.5, 2, 'bl'], [3.1, -3.4, 1, 0.7, 'or']],
+    kacerS: [[-3, -2, 5, 2, 'dg'], [-3.8, -2.6, 1, 1, 'k'], [0, -3.2, 1.8, 1.4, 'gr']],          // spí: hlava na zádech
+    kachnaS: [[-3, -2, 5, 2, 'bn'], [0, -3.2, 1.8, 1.4, 'bl']],
+    kace: [[-1, -1, 2, 1, 'ch'], [0.5, -2, 1, 1, 'ch']],
+    labut: [[-6, -3, 10, 3, 'w'], [-7, -4, 2, 1.5, 'w'], [-4, -4, 6, 1, 'w'], [3, -8, 1.2, 5, 'w'], [3, -9, 2.6, 1.4, 'w'], [5.6, -8.7, 1.3, 0.8, 'or'], [5.2, -9.1, 0.5, 0.6, 'k']],
+    labutS: [[-6, -3, 10, 3, 'w'], [-7, -4, 2, 1.5, 'w'], [-4, -4, 6, 1, 'w'], [1, -5, 2.2, 1.4, 'w'], [3.2, -4.8, 0.8, 0.6, 'or']],
+    mlade: [[-3, -2, 5, 2, 'gy'], [1.5, -4, 0.8, 2, 'gy'], [1.5, -4.6, 1.6, 1, 'gy'], [3.1, -4.4, 0.6, 0.5, 'k']],
+    racek: [[-0.8, -1.6, 0.4, 1.6, 'pk'], [0.3, -1.6, 0.4, 1.6, 'pk'], [-2.5, -3.6, 4.2, 2, 'w'], [-3, -3.6, 3.5, 0.9, 'lg'], [-3.6, -3.4, 1, 0.6, 'k'], [1.4, -4.8, 1.5, 1.4, 'w'], [2.9, -4.3, 0.8, 0.5, 'y']],
+    volavka: [[-0.8, -5, 0.4, 5, 'ly'], [0.4, -5, 0.4, 5, 'ly'], [-2.5, -8, 4, 3, 'hg'], [-2.5, -8, 3.2, 1.2, 'hd'], [-3.3, -6.5, 1, 1, 'hd'], [1, -11, 0.8, 3.5, 'hw'], [1, -12, 1.6, 1.2, 'hw'], [-0.2, -11.8, 1.4, 0.4, 'k'], [2.6, -11.7, 1.8, 0.5, 'y']],
+    letA: [[-3, -1.2, 5, 1.2, 'hg'], [2, -1.6, 1.3, 1.2, 'hw'], [3.3, -1.2, 1.6, 0.4, 'y'], [-5.5, -0.8, 2.5, 0.4, 'ly'], [-1.8, -4.2, 3.2, 3, 'hd']],   // volavka v letu, křídla nahoře
+    letB: [[-3, -1.2, 5, 1.2, 'hg'], [2, -1.6, 1.3, 1.2, 'hw'], [3.3, -1.2, 1.6, 0.4, 'y'], [-5.5, -0.8, 2.5, 0.4, 'ly'], [-1.8, 0, 3.2, 2.6, 'hd']],
+    hejnoA: [[-1, -0.5, 2, 1, 'fl'], [-4, -2, 3, 1, 'fl'], [1, -2, 3, 1, 'fl'], [-1.5, -1, 1, 1, 'fl'], [0.5, -1, 1, 1, 'fl']],   // pták hejna zespodu, křídla nahoru / dolů
+    hejnoB: [[-1, -0.5, 2, 1, 'fl'], [-4, 0.5, 3, 1, 'fl'], [1, 0.5, 3, 1, 'fl']],
+  };
+  FIG.racekS = FIG.racek.slice(2).map(([x, y, w, h, c]) => [x, y + 1.5, w, h, c]);             // sedí: bez nohou, níž
+  FIG.volavkaK = FIG.volavka.map((r, i) => (i === 0 ? [-1.4, -5, 0.4, 5, 'ly'] : i === 1 ? [1, -5, 0.4, 5, 'ly'] : r));   // krok
+  const BOX = Object.fromEntries(Object.entries(FIG).map(([k, F]) => [k, F.reduce((b, [x, y, w, h]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x + w), Math.max(b[3], y + h)], [1e9, 1e9, -1e9, -1e9])]));
+  const NAME = { kachny: 'Kachna divoká', labute: 'Labuť velká', volavka: 'Volavka popelavá', racci: 'Racek chechtavý', husy: 'Husy, přelet hejna', hejnko: 'Kachny, přelet hejna' };
+
+  Izomapa.registerPlugin(ID, {
+    onInit(api) {
+      const D = api.getPluginData(ID);
+      if (!D || !D.voda) return;
+      const W = (q) => api.latLonToWorld(q[0], q[1]), toImg = api.toImg, gz = api.gz;
+      // vodní plocha z prstenců jako v doplňku lode: sudo-liché pravidlo (ostrovy jsou díry) a vzdálenost od břehu
+      const E = []; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const r0 of D.voda) { const r = r0.map(W); for (let i = 0, j = r.length - 1; i < r.length; j = i++) E.push([r[j], r[i]]); for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }
+      const inside = (x, y) => { let c = false; for (const [[xj, yj], [xi, yi]] of E) if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; return c; };
+      const dist = (x, y) => { let m = 1e9; for (const [a, b] of E) { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)); } return m; };
+      const band = (x, y, a, b) => { if (!inside(x, y)) return false; const d = dist(x, y); return d >= a && d <= b; };
+      const C = [(x0 + x1) / 2, (y0 + y1) / 2], RL = Math.hypot(x1 - x0, y1 - y0) / 2;
+      const spot = (z, a, b, h, R) => {                       // pevné místo podle čísla z: kolem h do R m, jinak kdekoli na jezeře
+        for (let t = 0; t < 400; t++) {
+          const p = h ? [h[0] + (rnd(z + t * 2) - 0.5) * 2 * R, h[1] + (rnd(z + t * 2 + 1) - 0.5) * 2 * R] : [x0 + rnd(z + t * 2) * (x1 - x0), y0 + rnd(z + t * 2 + 1) * (y1 - y0)];
+          if (band(p[0], p[1], a, b)) return p;
+        }
+        return null;
+      };
+
+      // hloučky na vodě: smyčka tam a zpět podél břehu (každý úsek ověřený po 3 m, celý 3–30 m od břehu), jako kajaky v lode.js
+      const nest = (D.hnizdiste || []).map((h) => ({ druh: h.druh, p: W(h.q) }));
+      const flocks = [];
+      const addFlocks = (druh, cfg, n0, nMin, nMax, v) => {
+        const homes = nest.filter((h) => h.druh === druh || (druh === 'kachny' ? h.druh === 'kachna' : h.druh === 'labut'));
+        for (let k = 0; k < (cfg?.hloucky ?? n0); k++) {
+          const z = (druh === 'labute' ? 5000 : 1000) + k * 97, h = homes.length ? homes[k % homes.length].p : null;
+          const p = spot(z, 5, 25, h, 60); if (!p) continue;
+          const pts = [p];
+          for (let leg = 0, t = 0; leg < 6 && t < 200; t++) {
+            const a = rnd(z + 300 + t * 2) * 6.283, L = 10 + rnd(z + 301 + t * 2) * 25, c = pts[pts.length - 1], q = [c[0] + Math.cos(a) * L, c[1] + Math.sin(a) * L];
+            const n = Math.ceil(L / 3); let good = Math.hypot(q[0] - p[0], q[1] - p[1]) < 120;
+            for (let i = 1; good && i <= n; i++) good = band(c[0] + (q[0] - c[0]) * i / n, c[1] + (q[1] - c[1]) * i / n, 3, 30);
+            if (good) { pts.push(q); leg++; }
+          }
+          for (let i = pts.length - 2; i >= 0; i--) pts.push(pts[i]);   // tam a zpět
+          const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+          const [lo, hi] = cfg?.pocet ?? [nMin, nMax], N = lo + Math.floor(rnd(z + 7) * (hi - lo + 1)), sw = druh === 'labute';
+          const m = [];                                        // členové: pevný posun od středu hloučku (labutě dál od sebe)
+          for (let j = 0; j < N; j++) { const a = rnd(z + 20 + j) * 6.283, r = (sw ? 2 : 0.8) + (sw ? 4 : 2.8) * Math.sqrt(rnd(z + 40 + j)); m.push({ dx: Math.cos(a) * r, dy: Math.sin(a) * r, f: sw ? 'labut' : rnd(z + 60 + j) < 0.5 ? 'kacer' : 'kachna', ph: rnd(z + 80 + j) * 6.28 }); }
+          flocks.push({ druh, z, pts, len, m, v: v * (0.8 + rnd(z + 8) * 0.4), off: rnd(z + 9) * 1e4, q: rnd(z + 10), young: rnd(z + 11) < (sw ? 0.6 : 0.5), nY: (sw ? 2 : 4) + Math.floor(rnd(z + 12) * 4) });
+        }
+      };
+      addFlocks('kachny', D.kachny, 6, 3, 8, 0.25);
+      addFlocks('labute', D.labute, 3, 2, 4, 0.18);
+      const flockPose = (F, now, still) => {
+        const L = F.len[F.len.length - 1], s = still || L < 1 ? 0 : ((now / 1000 * F.v + F.off) % L + L) % L; let i = 1; while (i < F.len.length - 1 && F.len[i] < s) i++;
+        const a = F.pts[i - 1], b = F.pts[i] || a, f = (s - F.len[i - 1]) / ((F.len[i] - F.len[i - 1]) || 1);
+        return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, hx: b[0] - a[0], hy: b[1] - a[1] };
+      };
+
+      // volavky: body v rákosí; okno 5 min = stojí na místě, na konci okna popojde (pár metrů) nebo za 20 min přeletí jinam
+      const REED = (D.rakosi || []).map(W), WIN = 300;
+      const herons = REED.length ? Array.from({ length: Math.max(0, D.volavky ?? 3) }, (_, i) => i) : [];
+      const heronSpot = (i, w) => {
+        const b = REED[Math.floor(rnd(i * 13 + Math.floor(w / 4) * 7.7) * REED.length)], j = [(rnd(i * 5 + w * 3.3) - 0.5) * 5, (rnd(i * 7 + w * 2.9) - 0.5) * 5];
+        return [b[0] + j[0], b[1] + j[1]];
+      };
+      const heronPose = (i, now) => {
+        const t = now / 1000 + rnd(i + 40) * WIN * 4, w = Math.floor(t / WIN), f = t - w * WIN, a = heronSpot(i, w), b = heronSpot(i, w + 1);
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1]), fly = d > 12, dur = fly ? Math.min(60, 8 + d / 9) : d / 0.35, g = (f - (WIN - dur)) / dur;
+        if (g < 0) return { x: a[0], y: a[1], h: 0, m: 'stand', dir: rnd(i * 3 + w) < 0.5 ? -1 : 1 };
+        return { x: a[0] + (b[0] - a[0]) * g, y: a[1] + (b[1] - a[1]) * g, h: fly ? Math.sin(Math.PI * g) * Math.min(20, 4 + d * 0.15) : 0, m: fly ? 'fly' : 'walk', to: b, from: a };
+      };
+
+      // racci na ledu (zima): hloučky na pevných místech dál od břehu, každý pták podle minuty stojí nebo sedí a otáčí se
+      const gulls = [];
+      for (let k = 0; k < (D.racci?.hloucky ?? 4); k++) {
+        const z = 9000 + k * 89, p = spot(z, 25, 1e9, null, 0); if (!p) continue;
+        const [lo, hi] = D.racci?.pocet ?? [5, 12], N = lo + Math.floor(rnd(z + 3) * (hi - lo + 1)), q = rnd(z + 4);
+        for (let j = 0; j < N; j++) { const a = rnd(z + 10 + j) * 6.283, r = 7 * Math.sqrt(rnd(z + 30 + j)), x = p[0] + Math.cos(a) * r, y = p[1] + Math.sin(a) * r; if (band(x, y, 3, 1e9)) gulls.push({ x, y, z: z + j, q }); }
+      }
+
+      // přelet hejna za soumraku: okna po interval_min minutách, v okně s pravděpodobností "sance" jeden přelet přes jezero
+      const HJ = D.hejna || {}, VF = 13, LF = 2 * RL + 600, DUR = LF / VF, IV = TEST ? Math.ceil(DUR) + 5 : Math.max(3, HJ.interval_min ?? 12) * 60;
+      const flyover = (now, season) => {
+        const t = now / 1000, w = Math.floor(t / IV);
+        if (!TEST && rnd(w * 1.3 + 5) >= (HJ.sance ?? 0.6)) return null;
+        const t0 = w * IV + (TEST ? 1 : rnd(w * 2.7 + 1) * Math.max(0, IV - DUR)), g = (t - t0) / DUR;
+        if (g < 0 || g > 1) return null;
+        const a = rnd(w * 2.1 + 3) * 6.283, ux = Math.cos(a), uy = Math.sin(a), cx = C[0] + (rnd(w * 3.3) - 0.5) * RL * 0.6, cy = C[1] + (rnd(w * 4.1) - 0.5) * RL * 0.6;
+        const husy = season !== 'summer', n = 7 + Math.floor(rnd(w * 5.9) * 9);
+        return { x: cx + ux * (g - 0.5) * LF, y: cy + uy * (g - 0.5) * LF, ux, uy, n, husy, w, z: gz(C[0], C[1]) + 40 };
+      };
+
+      const drawn = [];                                      // ptáci na obrazovce v posledním snímku [x, y, š, v, název]
+      if (TEST) window.izoPtaci = () => ({ flocks: flocks.length, gulls: gulls.length, herons: herons.length, reed: REED.length, drawn: drawn.map((d) => d[4]) });   // test: přehled v konzoli
+      unsub = api.onFrame((ctx, view) => {
+        drawn.length = 0;
+        if (!layerOn('l-people')) return;
+        const { sx, ox, oy, night, season } = view, now = Date.now(), tt = now / 1000;
+        const hpx = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]), u = hpx * 0.1 * sx;   // bod 10 cm jako u chodců
+        if (u < 0.3) return;
+        const P = palette(night), share = (WEATHER[view.weather] ?? 1) * (view.eco ? 0.6 : 1), dark = night > 0.6, list = [];
+        // položka: [x, y, z, postava, směr, vlnky (půl délky v bodech) nebo 0, název, kontrola zakrytí]
+        const add = (x, y, z, f, dir, rip, nm, occ = true) => {
+          const ip = toImg(x, y, z);
+          if (view.vis(ip[0], ip[1], 40) && !(occ && api.occluded(x, y, z + 0.3))) list.push([ip, f, dir, rip, nm]);
+        };
+        const face = (x, y, hx, hy) => { const a = toImg(x, y, 0), b = toImg(x + hx, y + hy, 0); return b[0] >= a[0] ? 1 : -1; };   // čelem doprava, nebo doleva na obrazovce
+        if (season === 'winter') {
+          if (!dark) for (const g of gulls) if (g.q < share) { const s = Math.floor(tt / 60 + rnd(g.z) * 7); add(g.x, g.y, gz(g.x, g.y), rnd(g.z * 3 + s) < 0.4 ? 'racekS' : 'racek', rnd(g.z * 5 + s) < 0.5 ? -1 : 1, 0, 'racci'); }
+        } else {
+          const kids = season === 'spring' || season === 'summer';
+          for (const F of flocks) {
+            if (F.q >= share) continue;
+            const c = flockPose(F, now, dark), z = gz(c.x, c.y), dirF = face(c.x, c.y, c.hx, c.hy), sw = F.druh === 'labute';
+            if (!view.vis(...toImg(c.x, c.y, z).slice(0, 2), 120)) continue;
+            if (kids && F.young && !dark) {                    // rodina: rodiče vpředu, mláďata v řadě za nimi
+              const l = Math.hypot(c.hx, c.hy) || 1, bx = -c.hx / l, by = -c.hy / l;
+              const adults = sw ? [[by * 1.2, -bx * 1.2], [-by * 1.2, bx * 1.2]] : [[0, 0]];
+              for (const [dx, dy] of adults) add(c.x + dx, c.y + dy, z, sw ? 'labut' : 'kachna', dirF, sw ? 6 : 3, F.druh);
+              for (let j = 0; j < F.nY; j++) { const s = (sw ? 2.2 : 0.9) + j * (sw ? 1 : 0.55), wq = Math.sin(tt * 0.8 + j * 1.7) * 0.25, x = c.x + bx * s + by * wq, y = c.y + by * s - bx * wq; if (inside(x, y)) add(x, y, z, sw ? 'mlade' : 'kace', dirF, sw ? 3 : 1, F.druh); }
+              continue;
+            }
+            for (const M of F.m) {                             // hlouček: kolébají se kolem svého místa, občas se otočí
+              const k = dark ? 0.45 : 1, x = c.x + M.dx * k + (dark ? 0 : Math.sin(tt * 0.1 + M.ph) * 0.6), y = c.y + M.dy * k + (dark ? 0 : Math.cos(tt * 0.08 + M.ph) * 0.6);
+              if (!inside(x, y)) continue;
+              const dir = rnd(M.ph * 100 + Math.floor(tt / 30)) < 0.8 ? dirF : -dirF;
+              add(x, y, z, dark ? M.f + 'S' : M.f, dir, dark ? 0 : sw ? 6 : 3, F.druh);
+            }
+          }
+          if (!dark) for (const i of herons) {
+            const p = heronPose(i, now), z = gz(p.x, p.y) + p.h, fly = p.m === 'fly' && p.h > 1;
+            const f = fly ? (Math.sin(tt * 6 + i) > 0 ? 'letA' : 'letB') : p.m === 'walk' && Math.sin(tt * 5) > 0 ? 'volavkaK' : 'volavka';
+            add(p.x, p.y, z, f, p.dir ?? face(p.from[0], p.from[1], p.to[0] - p.from[0], p.to[1] - p.from[1]), 0, 'volavka', !fly || p.h < 4);
+          }
+        }
+        if (TEST || (night >= 0.2 && night <= 0.65)) {         // soumrak (#soumrak = 0,42)
+          const H = flyover(now, season);
+          if (H) for (let j = 0; j < H.n; j++) {
+            const r = Math.ceil(j / 2), sd = j % 2 ? 1 : -1;   // husy do V (vedoucí vpředu), kachny volné hejnko
+            const [b, l] = H.husy ? [-r * 3.5, sd * r * 3] : [(rnd(H.w + j * 3.1) - 0.5) * 14, (rnd(H.w + j * 4.3) - 0.5) * 12];
+            add(H.x + H.ux * b - H.uy * l, H.y + H.uy * b + H.ux * l, H.z + (rnd(j + 9) - 0.5) * 2, Math.sin(tt * (H.husy ? 4 : 7) + j * 1.3) > 0 ? 'hejnoA' : 'hejnoB', 1, 0, H.husy ? 'husy' : 'hejnko', false);
+          }
+        }
+        list.sort((a, b) => a[0][1] - b[0][1]);
+        for (const [ip, f, dir, rip, nm] of list) {
+          const X = Math.round(ox + ip[0] * sx), Y = Math.round(oy + ip[1] * sx), F = FIG[f], Q = (x, y, w, h) => [Math.round(X + (dir > 0 ? x : -x - w) * u), Math.round(Y + y * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u))];
+          if (rip) { ctx.fillStyle = 'rgba(236,246,255,0.55)'; ctx.fillRect(...Q(-rip, 0, rip * 2, 0.8)); }   // vlnky kolem plovoucího ptáka
+          ctx.fillStyle = P.out; for (const [x, y, w, h] of F) { const q = Q(x, y, w, h); ctx.fillRect(q[0] - 1, q[1] - 1, q[2] + 2, q[3] + 2); }
+          for (const [x, y, w, h, c] of F) { ctx.fillStyle = P[c]; ctx.fillRect(...Q(x, y, w, h)); }
+          const B = BOX[f], a = Q(B[0], B[1], B[2] - B[0], B[3] - B[1]); drawn.push([a[0], a[1], a[2], a[3], nm]);
+        }
+      }, { layer: 'world' });
+
+      // kliknutí na ptáka: bublina s druhem a upozorněním, že jde o ilustraci (jako u doplňku lode)
+      const closePop = () => { if (pop) { pop.remove(); pop = null; } };
+      unsubClick = api.onMapClick?.((e) => {
+        closePop();
+        const r = document.getElementById('osd')?.getBoundingClientRect(), pad = 8;
+        const hit = [...drawn].reverse().find(([x, y, w, h]) => e.screenX >= x - pad && e.screenX <= x + w + pad && e.screenY >= y - pad && e.screenY <= y + h + pad);
+        if (!r || !hit) return false;
+        pop = document.createElement('div');
+        pop.style.cssText = 'position:fixed;z-index:50;max-width:260px;padding:8px 10px;border-radius:6px;background:rgba(24,26,32,.92);color:#f2f2ee;'
+          + 'font:13px/1.35 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+        if (matchMedia('(max-width: 640px)').matches) Object.assign(pop.style, { left: '8px', right: '8px', maxWidth: 'none', bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' });
+        else { pop.style.left = `${Math.min(r.left + e.screenX + 12, innerWidth - 272)}px`; pop.style.top = `${Math.max(8, r.top + e.screenY - 70)}px`; }
+        const b = document.createElement('b'); b.textContent = `${NAME[hit[4]]} · ilustrační`; pop.appendChild(b);
+        const t = document.createElement('div'); t.textContent = 'Ptáci na mapě jsou ilustrační: počty a polohy jsou vymyšlené podle hodin, nejde o skutečné pozorování.';
+        pop.appendChild(t); document.body.appendChild(pop);
+        return true;
+      }, { priority: 4 });
+    },
+    onDestroy() { if (unsub) unsub(); if (unsubClick) unsubClick(); if (pop) pop.remove(); },
+  });
+})();
