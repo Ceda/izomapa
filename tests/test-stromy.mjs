@@ -20,6 +20,9 @@ for (const e of [-1, 0, 1, 2]) {                                 // -1 = scéna 
 assert.ok(pocty(2, 0, 6)[4] > pocty(0, 0, 6)[4], 'ovocné stromy jsou v zahradě, ne v lese');
 assert.ok(pocty(1, 0)[0] > pocty(0, 0)[0], 'u silnic převládá javor a lípa');
 assert.equal(pocty(0, 3)[6], 4000, 'jehličnan 3 je smrk (scéna s borovicemi z dat)');
+// přepis 1 -> 3 dělá render.html i overlay.py nad celou scénou čtverce; když jeden z nich chybí, auta se schovávají za jiné kresby
+assert.match(readFileSync(new URL('../render.html', import.meta.url), 'utf8'), /T\.some\(\(t\) => t\[4\] === 2\)\) for \(const t of T\) if \(t\[4\] === 1\) t\[4\] = 3/);
+assert.match(readFileSync(new URL('../overlay.py', import.meta.url), 'utf8'), /_bor = any\(t\[4\] == 2 for t in sc_\['trees'\]/);
 assert.equal(stromKresba(A, [0, 0, 0, 2, 0, 1], 5, 5)[2], 8); assert.equal(stromKresba(A, [0, 0, 0, 9, 1, 3], 5, 5)[2], 7);   // křoví, sloupovitý
 assert.deepEqual(stromKresba(A, [1, 2, 0, 14, 0, 0, 1], 1234.56, -987.65), stromKresba(A, [1, 2, 0, 14, 0, 0, 1], 1234.5600000001, -987.6499999999), 'zaokrouhlení souřadnic');
 assert.equal(stromKresba(A, [0, 0, 0, 4, 0, 0, 0], 3, 3)[1], 0.75); assert.equal(druhy[stromKresba(A, [0, 0, 0, 30, 0, 0, 0], 3, 3)[2]].s.at(-1).includes(stromKresba(A, [0, 0, 0, 30, 0, 0, 0], 3, 3)[0]), true, 'vysoký strom bere největší kresbu');
