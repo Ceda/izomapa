@@ -185,6 +185,7 @@
             const kid = t === 'k', o = outfitOf(state.season, oi, kid);
             put(o, state.season + (kid ? 'k' : '') + oi, q[3], back, mir, fr);
           }
+          if (p.pram) { const q = near(0, 0.95); if (!hidden(q[0], q[1], q[2], q[3])) drawPramAt(ox + q[3][0] * sx, oy + q[3][1] * sx, u, mir, p.pram); }
           if (p.dog) { const q = near(-0.9, 0.9); if (!hidden(q[0], q[1], q[2], q[3])) drawDogAt(ox + q[3][0] * sx, oy + q[3][1] * sx, u, mir, fr, p.dog); }
         }
       }

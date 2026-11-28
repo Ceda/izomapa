@@ -4,6 +4,7 @@
   const PDENS = { p: 3, f: 0.9, s: 0.5, t: 0.2, k: 0.2, c: 0, d: 0 };   // lidí na 100 m podle druhu cesty (p pěší zóna, f chodník, s schody, t cesta, k cyklostezka, c / d cyklotrasa po silnici / po cestě)
   const BDENS = { k: 0.9, t: 0.06, c: 0.25, d: 0.25 };      // cyklistů na 100 m: cyklostezky, cyklotrasy, v lese a v parku občas
   const BIKE_SEASON = { spring: 0.35, summer: 1, autumn: 0.25, winter: 0.06 };   // na jaře a na podzim jen pár, v létě víc
+  const PRAM_COL = ['#2a2c31', '#2f4a6b', '#7a7f88', '#5a3a7a', '#2a5a4a', '#8a2f2f', '#c8b48a'];   // kočárky
   const BIKE_COL = ['#c23a2a', '#2a2c31', '#2f6fd1', '#e8e4da', '#2aa36b', '#f2c230', '#7a7f88', '#e86a2a', '#5a3a7a', '#1d6f8a'];
   const PSIDE = { residential: 0.22, living_street: 0.5, tertiary: 0.35, secondary: 0.35, primary: 0.3, unclassified: 0.1 };   // chodníky podél ulic
   const pWalk = (r) => PSIDE[r.c] && !r.tunnel && !r.rb;     // prstenec kruhového objezdu (r.rb) chodník nemá, chodci přejdou po vjezdech
@@ -14,17 +15,18 @@
   onChunk.push((k, d) => {
     let i = PEOPLE.length * 7 + k.length * 131 + 17;
     const add = (o) => { const n = ++i; PEOPLE.push({ k, q: rnd(n), oi: Math.floor(rnd(n + 1) * 160), v: 1.05 + rnd(n + 2) * 0.5, ph: rnd(n + 3) * 4, wait: 0,
-      kid: rnd(n + 4) < 0.1, pair: rnd(n + 5) < 0.13, dog: rnd(n + 6) < 0.06 ? ['#7a5532', '#e8e0d0', '#2b2b30', '#b08a4e', '#d9bf7a'][n % 5] : null, ...o }); };
+      kid: rnd(n + 4) < 0.1, pair: rnd(n + 5) < 0.13, dog: rnd(n + 6) < 0.06 ? ['#7a5532', '#e8e0d0', '#2b2b30', '#b08a4e', '#d9bf7a'][n % 5] : null,
+      pram: rnd(n + 7) < 0.05 ? PRAM_COL[n % PRAM_COL.length] : null, ...o }); if (PEOPLE[PEOPLE.length - 1].pram) PEOPLE[PEOPLE.length - 1].dog = null; };
     const W = d.walk || {}, lines = W.l || [], kinds = W.c || '';
     lines.forEach((w, j) => {
       const len = [0]; for (let m = 1; m < w.length; m++) len.push(len[m - 1] + Math.hypot(w[m][0] - w[m - 1][0], w[m][1] - w[m - 1][1]));
       const r = { w, len, L: len[len.length - 1], c: kinds[j] || 'f', k };
       for (const [e, dir] of [[w[0], 1], [w[w.length - 1], -1]]) { const q = pEk(e); if (!PWK.has(q)) PWK.set(q, []); PWK.get(q).push([r, dir]); }
       const n = r.L / 100 * (PDENS[r.c] ?? 0.5), cnt = Math.floor(n) + (rnd(i + j) < n % 1 ? 1 : 0);
-      for (let m = 0; m < cnt; m++) add({ m: 'l', r, s: rnd(i + m * 3) * r.L, dir: rnd(i + m) < 0.5 ? 1 : -1, side: (rnd(i + m * 5) - 0.5) * 1.4 });
+      for (let m = 0; m < cnt; m++) add({ m: 'l', r, s: rnd(i + m * 3) * r.L, dir: rnd(i + m) < 0.5 ? 1 : -1, side: (rnd(i + m * 5) - 0.5) * 1.4, ...(r.c === 's' ? { pram: null } : {}) });   // s kočárkem ne po schodech
       const nb = r.L / 100 * (BDENS[r.c] || 0), cb = Math.floor(nb) + (rnd(i + j * 13 + 777) < nb % 1 ? 1 : 0);   // cyklisti
       for (let m = 0; m < cb; m++) { const z = i + j * 17 + m * 41 + 999;
-        add({ m: 'l', r, s: rnd(z) * r.L, dir: rnd(z + 1) < 0.5 ? 1 : -1, side: (rnd(z + 2) - 0.5) * 0.8, v: 4 + rnd(z + 3) * 2.6, kid: false, pair: false, dog: null,
+        add({ m: 'l', r, s: rnd(z) * r.L, dir: rnd(z + 1) < 0.5 ? 1 : -1, side: (rnd(z + 2) - 0.5) * 0.8, v: 4 + rnd(z + 3) * 2.6, kid: false, pair: false, dog: null, pram: null,
           bike: { col: BIKE_COL[Math.floor(rnd(z + 4) * BIKE_COL.length)], helm: rnd(z + 5) < 0.55 ? P_ACC[Math.floor(rnd(z + 6) * P_ACC.length)] : null } }); }
     });
     for (const P of W.a || []) {                             // náměstí a pěší plochy: chodí mezi náhodnými body uvnitř
@@ -128,7 +130,7 @@
     const endPt = p.s < 0 ? r.w[0] : r.w[r.w.length - 1];
     if (Math.random() < (p.bike ? 0.02 : 0.15)) p.wait = 1 + Math.random() * 4;   // zastaví se (výloha, telefon)
     let opts;
-    if (p.m === 'l') opts = (PWK.get(pEk(endPt)) || []).filter(([q]) => q !== r && (p.bike ? q.c !== 's' : q.c !== 'c' && q.c !== 'd'));
+    if (p.m === 'l') opts = (PWK.get(pEk(endPt)) || []).filter(([q]) => q !== r && (p.bike || p.pram ? q.c !== 's' : true) && (p.bike || (q.c !== 'c' && q.c !== 'd')));
     else opts = (ends.get(ek(endPt)) || []).filter(([j]) => j !== p.ri && pWalk(roads[j]));
     if (p.bike && opts.length) {                                                // cyklista se drží cyklostezky nebo cyklotrasy
       const G = (c) => c === 'k' ? 'k' : c === 'c' || c === 'd' ? 'r' : 'o', g = G(r.c);
@@ -296,4 +298,14 @@
     const rows = [[0, 0, 0, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 0], frame % 2 ? [1, 0, 0, 1, 0] : [0, 1, 0, 0, 1]], ox = X - 2.5 * u, oy = Y - 4 * u;
     ctx.fillStyle = 'rgba(24,26,32,0.85)'; rows.forEach((r, j) => r.forEach((v, i) => { if (v) ctx.fillRect(ox + (mir ? 4 - i : i) * u - u, oy + j * u - u, 3 * u, 3 * u); }));
     rows.forEach((r, j) => r.forEach((v, i) => { if (v) { ctx.fillStyle = j === 3 ? pShade(col, 0.7) : col; ctx.fillRect(ox + (mir ? 4 - i : i) * u, oy + j * u, u, u); } }));
+  }
+  // kočárek (8 × 8 bodů po 10 cm) před chodcem, rukojeť k němu: z boku čelem doprava, mir = zrcadlově
+  const PRAM = ['H.......', 'H.......', '.Hhhh...', '.hcccccc', '.cccccc.', '..dddd..', '.W....W.', '.W....W.'];
+  function drawPramAt(X, Y, u, mir, col) {
+    const ox = X - 4 * u, oy = Y - 8 * u, at = (i, j) => j >= 0 && j < 8 && i >= 0 && i < 8 && PRAM[j][mir ? 7 - i : i] !== '.';
+    ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(X - 3.5 * u, Y - 0.6 * u, 7 * u, Math.max(1, u));
+    ctx.fillStyle = 'rgba(24,26,32,0.85)';
+    for (let j = -1; j <= 8; j++) for (let i = -1; i <= 8; i++) if (!at(i, j) && (at(i - 1, j) || at(i + 1, j) || at(i, j - 1) || at(i, j + 1))) ctx.fillRect(ox + i * u, oy + j * u, u, u);
+    const C = { H: '#3a3a40', h: pShade(col, 0.7), c: col, d: '#3a3a40', W: '#26272b' };
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const v = PRAM[j][mir ? 7 - i : i]; if (v !== '.') { ctx.fillStyle = C[v]; ctx.fillRect(ox + i * u, oy + j * u, u, u); } }
   }
