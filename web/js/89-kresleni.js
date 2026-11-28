@@ -57,6 +57,7 @@
       if (now - tShareT > 5000 || tShareCount !== cars.length || tShareSlow !== (eco || SLOW)) {
         tShareT = now; tShareCount = cars.length; tShareSlow = eco || SLOW;
         const selection = limitCars(cars, trafficShare(), tShareSlow); tShare = selection.threshold; tAllowed = selection.allowed;
+        svozUpdate();
       }
       if (SIG.size) updateSignals();
       for (const c of cars) if (carActive(c) || c.hold) stepCar(c, dt);

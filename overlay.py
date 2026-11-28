@@ -165,6 +165,19 @@ tram_lines, tram_stops = [], []
 decks = []                # mostovky silnic a tratí (svět, výška): MHD z jízdních řádů po nich jede nahoře
 # linky tramvají, když chybí jízdní řády (site/mhd.json): [konečná, konečná, počet vozů na lince]
 TRAM_LINES = [tuple(t) for t in MESTO.get('mhd', {}).get('tramvaje', [])]
+# svoz odpadu (mesto.json "svoz"): silnice dostane index části obce ('s' do SVOZ_CASTI) podle nejbližší adresy (postal_city ČÚZK) do 200 m
+SVOZ_CASTI = sorted({c for z in MESTO.get('svoz') or [] for c in z.get('casti', [])})
+svoz_cast = None
+if SVOZ_CASTI and os.path.exists('data_all/address.parquet'):
+    from scipy.spatial import cKDTree
+    _sa = [(SVOZ_CASTI.index(r['postal_city']), to_local(*shapely.from_wkb(r['geometry']).coords[0]))
+           for r in pq.read_table('data_all/address.parquet', columns=['postal_city', 'geometry']).to_pylist() if r['postal_city'] in SVOZ_CASTI]
+    for c_ in set(SVOZ_CASTI) - {SVOZ_CASTI[i] for i, _ in _sa}: print('svoz: část bez adres v mapě', c_)
+    if _sa:
+        _st = cKDTree(np.array([xy for _, xy in _sa], dtype=float))
+        def svoz_cast(x, y):
+            d_, i_ = _st.query((x, y))
+            return _sa[i_][0] if d_ < 200 else None
 for chunk in chunks:
     src = json.load(open(f'{chunk_dir(chunk)}/info_src.json', encoding='utf-8'))
     OFF = chunk_center(chunk)
@@ -254,6 +267,7 @@ for chunk in chunks:
         roads.append({'c': r['c'], 'k': K, 'p': [list(px(x, y, z)) for x, y, z in p], 'w': [[x + OFF[0], y + OFF[1], round(z, 1)] for x, y, z in p],   # z: auto na mostovce jede ve výšce mostovky
                        **({'o': r['o']} if r.get('o') else {}), **({'l': r['l']} if r.get('l') else {}), **({'v': r['v']} if r.get('v') else {}), **({'t': r['t']} if r.get('t') else {}), **({'x': 1} if r.get('x') else {}), **({'j': [[q[0], q[1] + OFF[0], q[2] + OFF[1], *q[3:]] for q in r['j']]} if r.get('j') else {}),
                        **({'rb': [r['rb'][0] + OFF[0], r['rb'][1] + OFF[1], r['rb'][2]]} if r.get('rb') else {}), **({'y': [[q[0], q[1] + OFF[0], q[2] + OFF[1], q[3]] for q in r['y']]} if r.get('y') else {})})
+        if svoz_cast and (s_ := svoz_cast(p[len(p) // 2][0] + OFF[0], p[len(p) // 2][1] + OFF[1])) is not None: roads[-1]['s'] = s_
 
     # názvy ulic na mapě (web/js/87-nazvy-ulic.js): úseky se stejným názvem spojené do os, svět [x, y] po metrech
     _ul = {}
@@ -500,7 +514,7 @@ def _plugin_xy(a, b, is_world=False):
     global OFF; OFF = (0.0, 0.0); x, y = (float(a), float(b)) if is_world else to_local(float(b), float(a)); return list(px(float(x), float(y), gz(x, y))[:2])
 _doplnky = _plugins.load_and_run_plugins(MESTO, {**cam, 'w': W, 'h': H}, _plugin_xy)
 json.dump({'w': W, 'h': H, 'cam': cam, 'districts': districts, 'needs': needs, 'xmas': nam, 'chunks': {CKEY[c]: CHUNKS[c] for c in chunks}, 'bus': bus_route, 'trams': trams, 'decks': decks,
-           'streets': streets, 'places': places, 'neighbors': neighbors, **({'signals': signals} if signals else {}), **({'doplnky': _doplnky} if _doplnky else {})},
+           'streets': streets, 'places': places, 'neighbors': neighbors, **({'signals': signals} if signals else {}), **({'doplnky': _doplnky} if _doplnky else {}), **({'svoz_casti': SVOZ_CASTI} if svoz_cast else {})},
           open('site/overlay.json', 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
 json.dump(addr_index, open('site/search.json', 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)   # adresy pro hledání, načte se až při psaní
 print('čtverců', len(chunks), 'budov', sum(len(v['buildings']) for v in per_chunk.values()), 'adres', len(addr_index),

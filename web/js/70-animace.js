@@ -163,6 +163,35 @@
   };
   const TRAILER = 13.6, TAH = 3.05 - 1.0 + 6.8;                 // střed návěsu za středem tahače (točnice 1 m před zadkem tahače)
   const MINOR = new Set(['residential', 'living_street', 'unclassified', 'tertiary']);   // popeláři a traktory jezdí po vedlejších silnicích
+  // svoz odpadu podle rozpisu (mesto.json "svoz"; overlay.py dá silnici r.s = index části obce v OV.svoz_casti): v den svozu jezdí po
+  // vedlejších ulicích části popeláři v barvě odpadu, jindy tam žádní nejsou; části bez rozpisu mají dál náhodné popeláře.
+  // Den podle pražského data (všichni vidí totéž), hodiny od–do jen se skutečným časem, jinak stačí den v panelu. ?svoz=bio vynutí svoz hned všude.
+  const SVOZ = {{SVOZ}}, SVOZ_CASTI = OV.svoz_casti || [], SVOZ_FORCE = new URLSearchParams(location.search).get('svoz');
+  const SVOZ_COL = { smesny: '#ecebe6|#e8742a', bio: '#ecebe6|#7a4e2c', plast: '#ecebe6|#e3b524', papir: '#ecebe6|#2f6fb8' };   // kabina|nástavba
+  const SVOZ_SET = new Set(SVOZ.flatMap((z) => z.casti || []).map((n) => SVOZ_CASTI.indexOf(n)).filter((i) => i >= 0));
+  function svozDen(z, d, wd) {                              // jede položka rozpisu z v pražské datum d (RRRRMMDD), wd den v týdnu (po = 0)?
+    if (!(z.dny || []).includes(wd + 1) || (z.mesice && !z.mesice.includes(Math.floor(d / 100) % 100))) return false;
+    const mon = Date.UTC(Math.floor(d / 1e4), Math.floor(d / 100) % 100 - 1, d % 100) / 864e5 - wd, n = z.tydny || 'kazdy';   // pondělí týdne ve dnech od 1970
+    if (n === 'kazdy' || n === 1) return true;
+    if (n === 'sudy' || n === 'lichy') {                    // číslo týdne ISO (sudý/lichý se po roce s 53 týdny přehodí, proto radši tydny + zacatek)
+      const th = mon + 3, y = new Date(th * 864e5).getUTCFullYear(), w = Math.floor((th - Date.UTC(y, 0, 1) / 864e5) / 7) + 1;
+      return (w % 2 === 0) === (n === 'sudy');
+    }
+    const [y, m, dd] = String(z.zacatek).split('-').map(Number), z0 = Date.UTC(y, m - 1, dd) / 864e5;   // každých n týdnů od týdne prvního svozu
+    return (((mon - (z0 - (new Date(z0 * 864e5).getUTCDay() + 6) % 7)) / 7) % n + n) % n === 0;
+  }
+  let svozAkt = new Map();                                  // index části -> druh odpadu, který se v ní právě sváží
+  function svozUpdate() {
+    svozAkt = new Map(); if (!SVOZ_SET.size) return;
+    const n = pragueNow(), sec = (t, d) => { const [h, m] = String(t || d).split(':'); return h * 3600 + (+m || 0) * 60; };
+    if (SVOZ_FORCE) for (const i of SVOZ_SET) svozAkt.set(i, SVOZ_COL[SVOZ_FORCE] ? SVOZ_FORCE : 'smesny');
+    else if (state.night < 0.5) for (const z of SVOZ) {
+      if (!svozDen(z, n.d, n.wd) || ($('realTime').checked && (n.s < sec(z.od, '6:00') || n.s >= sec(z.do, '12:00')))) continue;
+      for (const nm of z.casti || []) { const i = SVOZ_CASTI.indexOf(nm); if (i >= 0 && !svozAkt.has(i)) svozAkt.set(i, z.odpad); }
+    }
+    for (const c of cars) if (c.sv !== undefined && svozAkt.has(c.sv)) c.col = SVOZ_COL[svozAkt.get(c.sv)] || SVOZ_COL.smesny;
+  }
+  if (SVOZ_SET.size) window.izoSvoz = () => ({ svoz: Object.fromEntries([...svozAkt].map(([i, o]) => [SVOZ_CASTI[i], o])), aut: cars.filter((c) => c.sv !== undefined).length });   // kontrola v konzoli
   // silnice čtverce: napojit na graf (konce se potkají i přes šev) a přidat auta
   onChunk.push((k, d) => {
     const i0 = roads.length;
@@ -193,6 +222,7 @@
       if (c.truck) c.col = TRUCKC[i % TRUCKC.length];
       const u_ = rnd(i + 13), rc = roads[r_].c;
       c.t = c.truck ? (u_ < 0.55 && !MINOR.has(rc) ? 'semi' : 'truck') : u_ < 0.1 ? 'van' : u_ < 0.11 ? 'garbage' : u_ < 0.116 ? 'tractor' : 'car';
+      if (c.t === 'garbage' && SVOZ_SET.has(roads[r_].s)) c.t = 'car';   // v části s rozpisem svozu jezdí jen popeláři podle rozpisu (níže)
       if (c.t === 'van') c.col = VANC[i % VANC.length];
       else if (c.t === 'semi') { c.col = CABC[i % CABC.length]; c.col2 = BOXC[(i >> 3) % BOXC.length]; }
       else if (c.t === 'garbage') c.col = '#ecebe6|#e8742a';
@@ -200,6 +230,15 @@
       c.T = VTYP[c.t]; c.pr = -1;
       if (c.dir < 0) c.s = roads[c.r].L - c.s;
       cars.push(c);
+    }
+    // popeláři podle rozpisu: na každé 3 km vedlejších ulic části v čtverci jeden vůz (nejvýš 3), q = 0 = vždy v limitu aut
+    const svozUl = new Map(); for (let i = i0; i < roads.length; i++) if (SVOZ_SET.has(roads[i].s) && MINOR.has(roads[i].c)) (svozUl.get(roads[i].s) || svozUl.set(roads[i].s, []).get(roads[i].s)).push(i);
+    for (const [sv, ul] of svozUl) {
+      const L = ul.reduce((a, i) => a + roads[i].L, 0);
+      for (let j = 0; L > 300 && j < Math.min(3, Math.ceil(L / 3000)); j++) {
+        const i = cars.length, r_ = ul[Math.floor(rnd(i + 71) * ul.length)], dir = roads[r_].o || 1;
+        cars.push({ r: r_, dir, s: dir > 0 ? rnd(i + 73) * roads[r_].L : roads[r_].L * (1 - rnd(i + 73)), f: 0.9 + rnd(i + 75) * 0.1, q: 0, t: 'garbage', T: VTYP.garbage, col: SVOZ_COL.smesny, sv, pr: -1 });
+      }
     }
   });
   function along(r, s) {
@@ -209,7 +248,12 @@
     return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, ix: pa[0] + (pb[0] - pa[0]) * t, iy: pa[1] + (pb[1] - pa[1]) * t, d: pa[2] + (pb[2] - pa[2]) * t, dx: b[0] - a[0], dy: b[1] - a[1], z: a.length > 2 ? a[2] + (b[2] - a[2]) * t : undefined };
   }
   function pickExit(all, c) {
-    const big = c.truck ? all.filter(([i]) => roads[i].t) : c.t === 'garbage' || c.t === 'tractor' ? all.filter(([i]) => MINOR.has(roads[i].c)) : all, opts = big.length ? big : all;   // nákladní auta drží sčítané silnice, popeláři a traktory vedlejší
+    if (c.sv !== undefined) {                                // popelář podle rozpisu zůstává ve své části: jinam nevede-li ulice, otočí se
+      const own = all.filter(([i]) => roads[i].s === c.sv && MINOR.has(roads[i].c)), part = own.length ? own : all.filter(([i]) => roads[i].s === c.sv);   // i hlavní ulicí části
+      if (part.length) return part[Math.floor(Math.random() * part.length)];
+      if (!roads[c.r].o) return [c.r, -c.dir];
+    }
+    const big = c.truck ? all.filter(([i]) => roads[i].t) : c.t === 'garbage' || c.t === 'tractor' ? all.filter(([i]) => MINOR.has(roads[i].c) && (c.t !== 'garbage' || !SVOZ_SET.has(roads[i].s))) : all, opts = big.length ? big : all;   // nákladní auta drží sčítané silnice, popeláři a traktory vedlejší
     const sum = opts.reduce((a, [i]) => a + (roads[i].v || 0), 0);
     if (!sum) return opts[Math.floor(Math.random() * opts.length)];
     let x = Math.random() * sum;
@@ -236,7 +280,7 @@
     return { threshold, allowed };
   }
   let tShare = 1, tShareT = 0, tShareCount = -1, tShareSlow = null, tAllowed = null;
-  const carActive = (c) => c.q <= tShare && (!tAllowed || tAllowed.has(c)) && (c.t !== 'garbage' || state.night < 0.5);   // popeláři jen ve dne
+  const carActive = (c) => c.q <= tShare && (!tAllowed || tAllowed.has(c)) && (c.sv !== undefined ? svozAkt.has(c.sv) : c.t !== 'garbage' || state.night < 0.5);   // popeláři jen ve dne, podle rozpisu jen při svozu
   // rychlost podle limitu z dat, jinak odhad podle třídy silnice; c.f je povaha řidiče
   const CLASS_KMH = { motorway: 110, trunk: 90, primary: 50, secondary: 50, tertiary: 50, unclassified: 40, residential: 30, living_street: 20 };
   const roadSpeed = (r) => (r.x ? Math.min(r.l || 50, 50) : r.l || CLASS_KMH[r.c] || 40) / 3.6;   // r.x = nájezdová rampa
