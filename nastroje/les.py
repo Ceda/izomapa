@@ -42,8 +42,9 @@ def koruny(rgb, veg=None, vse=None):
     hf = avg(np.abs(L - avg(L, 1)), 2)                            # zrnitost: koruny jsou zrnité, asfalt, pole, louka a voda hladké
     t = np.clip(0.06 * (L - 45), 0.8, None) * np.where(y > 0.15, 2.0, 1.0)   # světlejší a žlutější plocha potřebuje víc zrnitosti
     lv = np.zeros(L.shape, bool)
-    # laser (DMP 1G, 2009–2013) je starší než ortofoto, proto les sám nepřidá ani neubere: jen tam, kde vidí vegetaci, stačí
-    # polovina zrnitosti a i šedá barva (borovice). Paseka po těžbě je na snímku hladká a světlá, lesem nebude ani s body laseru
+    # laser (DMP 1G, 2009–2013) je starší než ortofoto, proto les nikdy neubere a přidá jen místa, která jsou i na snímku tmavá
+    # a zrnitá: kde vidí vegetaci, stačí polovina zrnitosti a i šedá barva (borovice). V Doksech tak přidá 2,1 % plochy mapy.
+    # Paseka po těžbě je na snímku hladká a světlá, lesem nebude ani s body laseru
     if veg is not None:
         n = avg(vse, 1); lv = (n > 0) & (avg(veg, 1) >= 0.5 * n); t = np.where(lv, t * 0.5, t)
     canopy = (L < 92) & (g >= b - 8) & (q > np.where(lv, 0.0, 0.06)) & (hf > t)   # modrá = voda
