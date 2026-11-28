@@ -172,6 +172,9 @@ def zemepisne(D, Ti):
 if __name__ == '__main__':
     from multiprocessing import Pool
     from pyproj import Transformer
+    # jediný zdroj tvaru je laser; ortofoto sklon ani hřeben nezměří, takže novější zdroj, který by ho opravil, tu není
+    print('laser DMP 1G: skenováno 2009–2013 (datum listu ČÚZK neuvádí). Dům postavený nebo přestavěný později má tvar podle stavu\n'
+          'při skenování, nebo žádný; oprava: assets/upresneni.json "b": {id: {"r": tvar}}', flush=True)
     ids, P = budovy()
     with Pool(4) as p: listy = p.map(sheet, sorted(glob.glob('build/dmp/*.laz')))
     acc, zem = {}, {}
