@@ -20,6 +20,7 @@ if os.path.exists('pamatky/schvalene.json'):
 if pam: soubory += ['pamatky/_kit.js', 'pamatky/_drobne.js'] + pam
 h = hashlib.sha256()
 h.update(f'mpp={geo.MPP}'.encode())       # po změně "rozliseni" v mesto.json se kreslí všechny čtverce znovu
+if os.environ.get('IZO_DZI_KASKADA', '') not in ('', '0'): h.update(b'kaskada')   # jiný výpočet zmenšených úrovní (dzi.py): ne směs čtverců
 three = 'node_modules/three/package.json'      # jiná verze three.js (npm install) kreslí jinak: ne směs starých a nových čtverců
 h.update(f'three={json.load(open(three, encoding="utf-8"))["version"] if os.path.exists(three) else ""}'.encode())
 for f in soubory:

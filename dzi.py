@@ -12,6 +12,7 @@ Image.MAX_IMAGE_PIXELS = None
 TS = 2048           # velké dlaždice = málo souborů (artefakt má limit počtu souborů)
 FMT = 'webp'        # bezztrátové WebP (o ~14 % menší než paletové PNG); 'png' pro starý formát
 WORKERS = int(os.environ.get('IZO_DZI_VLAKNA', min(8, os.cpu_count() or 4)))   # souběžné kódování dlaždic
+KASKADA = os.environ.get('IZO_DZI_KASKADA', '') not in ('', '0')   # zmenšené úrovně z předchozí úrovně místo z celého obrazu: ~9 s na variantu rychleji, ale oddálené dlaždice se o zaokrouhlení liší (výchozí vypnuto; je v otisku renderu)
 
 
 VARIANTY = ('autumn', 'winter', 'spring', 'summer', 'lights', 'xmas_winter', 'xmas_autumn')
@@ -121,11 +122,11 @@ def build_alpha(variant, chunk, img, info):
     shutil.rmtree(d0, ignore_errors=True)
     W, H = img.size
     maxl = math.ceil(math.log2(max(W, H)))
-    n = 0
+    n = 0; im = img
     for lvl in range(maxl, -1, -1):
         s = 2 ** (maxl - lvl)
         w, h = max(1, math.ceil(W / s)), max(1, math.ceil(H / s))
-        im = img if s == 1 else img.resize((w, h), Image.Resampling.BOX)
+        im = img if s == 1 else (im if KASKADA else img).resize((w, h), Image.Resampling.BOX)
         d = f'{d0}/{lvl}'
         os.makedirs(d, exist_ok=True)
         # zmenšené úrovně bez vlastní palety: kvantizace zmenšeniny měnila vzácné barvy (bazény, voda) na šedou
@@ -153,7 +154,13 @@ if __name__ == '__main__':
     if args[:1] == ['--chunk']:
         chunk = tuple(int(v) for v in args[1].split(',')); args = args[2:]
     variants = args or ['autumn', 'winter', 'spring', 'summer', 'lights']
-    built = {v: build(v, chunk) if chunk else build(v) for v in variants}
+    # IZO_VARIANTY_NARAZ=3: varianty souběžně ve zvláštních procesech (stejný výstup). Každý drží celý obraz čtverce v paměti
+    # (detailní rozlišení ~8 GB, základní ~2 GB), proto je výchozí 1; vyplatí se, když se kreslí jen jeden dva čtverce.
+    procesu = int(os.environ.get('IZO_VARIANTY_NARAZ', 1))
+    if procesu > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(procesu) as ex: built = dict(zip(variants, ex.map(build, variants, [chunk] * len(variants))))
+    else: built = {v: build(v, chunk) for v in variants}
     # souběžný render (render_par.sh): tiles.json se načte a zapíše až pod zámkem, ať si čtverce nepřepíšou záznamy.
     # Zámek je soubor vytvořený s O_EXCL (funguje i na Windows); po pádu jiného běhu se starý zámek po 2 minutách smaže.
     os.makedirs('build', exist_ok=True); lock = 'build/tiles_json.lock'

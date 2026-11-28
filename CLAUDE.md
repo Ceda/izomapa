@@ -59,7 +59,7 @@ jiné město. Komunikuj česky, věcně, a před dlouhými kroky řekni, kolik b
 6. **Doladění s uživatelem** (níže). Po každé úpravě: `./postav.sh render` (jen scény, render a web). Kreslí jen čtverce, kde se
    změnila scéna, kód renderu, rozlišení nebo schválené modely památek ve čtverci (otisk v `build/…/otisk_renderu`,
    `nastroje/otisk.py`), ostatní přeskočí. Vše znovu: smaž `site/tiles`.
-   Render běží souběžně po několika čtvercích (`render_par.sh`, počet podle paměti: na čtverec ~4 GB a 3 jádra, nejvýš 4). Na slabším počítači nebo při potížích `./render_par.sh 1` = po jednom; jen vybrané čtverce `./render_par.sh 2 "0,0 1,0"`.
+   Render běží souběžně po několika čtvercích (`render_par.sh`, počet podle paměti: na čtverec ~4 GB a 3 jádra, nejvýš 4). Nejdřív připraví scény všech čtverců, pak kreslí jen změněné; když jich je málo, kreslí v každém víc variant naráz (stejné dlaždice). Volby prostředí: `IZO_PAMET_GB` (kolik paměti smí stavba použít), `IZO_VARIANTY_NARAZ` (1 = varianty po jedné), `IZO_DZI_KASKADA=1` (rychlejší zmenšené úrovně, oddálené dlaždice se drobně liší); co by zvolil, vypíše `./render_par.sh volba`. Na slabším počítači nebo při potížích `./render_par.sh 1` = po jednom; jen vybrané čtverce `./render_par.sh 2 "0,0 1,0"`.
 7. **Řekni uživateli na rovinu**, že mapu musí projít a porovnat se skutečností (data i ty se můžete mýlit),
    hlavně fakta v příbězích míst, než ji zveřejní. Kredit „Vytvořeno nástrojem izomapa od Adama Klatovského“
    v prohlížeči nech. Když ho uživatel chce smazat, jednou mu vlídně vysvětli, že autor nástroj zdarma a denně ladí
