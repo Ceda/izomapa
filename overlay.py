@@ -116,6 +116,29 @@ def walk_of(chunk):
     _WALK[tuple(chunk)] = {'walk': {'l': L, 'c': ''.join(C), 'a': A}} if L or A else {}
     return _WALK[tuple(chunk)]
 
+def lesni_cesty(wk, T, off):
+    """walk čtverce bez cest t a d (lesní cesta, cyklotrasa po cestě), které jsou z víc než poloviny pod korunami stromů T (scéna
+    čtverce, místní souřadnice) z pohledu mapy: chodec by tam šel přes koruny a stromy celého lesa by data nafoukly"""
+    if not wk or not T or not any(c in 'td' for c in wk['walk']['c']): return wk
+    A = np.array([t[:5] for t in T], float); A[:, 0] += off[0]; A[:, 1] += off[1]
+    cx, cy, cd = im.px(A[:, 0], A[:, 1], A[:, 2] + A[:, 3] * 0.62)
+    rr = np.where(A[:, 4] > 0, 0.2, 0.32) * A[:, 3] / MPP_OVERLAY        # koruna jako u svíček na hrobech
+    st = shapely.STRtree(shapely.points(A[:, :2]))
+    L, C = [], ''
+    for l, c in zip(wk['walk']['l'], wk['walk']['c']):
+        if c in 'td':
+            g = shapely.LineString(l); S = [g.interpolate(min(g.length, 5 * i)) for i in range(int(g.length // 5) + 1)]
+            kryto = 0
+            for p in S:
+                k = st.query(p, predicate='dwithin', distance=45)
+                if not len(k): continue
+                z = A[k[np.argmin(np.hypot(A[k, 0] - p.x, A[k, 1] - p.y))], 2]   # terén u cesty: jako u nejbližšího stromu
+                a, b, d = im.px(p.x, p.y, z + 1)
+                kryto += bool(np.any((cd[k] < d) & ((cx[k] - a) ** 2 + (cy[k] - b) ** 2 < rr[k] ** 2)))
+            if kryto > len(S) / 2: continue
+        L.append(l); C += c
+    return {'walk': {**wk['walk'], 'l': L, 'c': C}} if L or wk['walk']['a'] else {}
+
 ONE_BUILDING = set(MESTO.get('jedna_budova', []))      # dominanty se zónami střech: v prepu samostatné díly, na mapě jedna budova
 
 
@@ -210,7 +233,7 @@ for chunk in chunks:
             c0 = bpoly.representative_point()
             hits = [AREAS[i] for i in AREA_TREE.query(c0) if AREAS[i][2].contains(c0) and AREAS[i][0] < 400000]
             if hits: name = min(hits, key=lambda a: a[0])[1]
-        pl = list(dict.fromkeys(p[2] for p in inside if p[2] != name))[:4]
+        pl = list(dict.fromkeys(p[2] for p in inside if (p[2] or "").casefold() != (name or "").casefold()))[:4]   # název opravený v upresneni.json (jiná velká písmena) se neopakuje
         cxi, cyi = round(float(np.mean([p[0] for p in pts]))), round(float(np.mean([p[1] for p in pts])))
         for a in b['addr']:
             addr_index.append([a, K, cxi, cyi, len(buildings)])
@@ -229,7 +252,7 @@ for chunk in chunks:
         p = r['p']
         if len(p) < 2: continue
         roads.append({'c': r['c'], 'k': K, 'p': [list(px(x, y, z)) for x, y, z in p], 'w': [[x + OFF[0], y + OFF[1], round(z, 1)] for x, y, z in p],   # z: auto na mostovce jede ve výšce mostovky
-                       **({'o': r['o']} if r.get('o') else {}), **({'l': r['l']} if r.get('l') else {}), **({'v': r['v']} if r.get('v') else {}), **({'t': r['t']} if r.get('t') else {}), **({'x': 1} if r.get('x') else {}), **({'j': [[q[0], q[1] + OFF[0], q[2] + OFF[1]] for q in r['j']]} if r.get('j') else {}),
+                       **({'o': r['o']} if r.get('o') else {}), **({'l': r['l']} if r.get('l') else {}), **({'v': r['v']} if r.get('v') else {}), **({'t': r['t']} if r.get('t') else {}), **({'x': 1} if r.get('x') else {}), **({'j': [[q[0], q[1] + OFF[0], q[2] + OFF[1], *q[3:]] for q in r['j']]} if r.get('j') else {}),
                        **({'rb': [r['rb'][0] + OFF[0], r['rb'][1] + OFF[1], r['rb'][2]]} if r.get('rb') else {}), **({'y': [[q[0], q[1] + OFF[0], q[2] + OFF[1], q[3]] for q in r['y']]} if r.get('y') else {})})
 
     # názvy ulic na mapě (web/js/87-nazvy-ulic.js): úseky se stejným názvem spojené do os, svět [x, y] po metrech
@@ -259,8 +282,9 @@ for chunk in chunks:
     # stromy u silnic, kolejí a sjezdovek: auta, tramvaje a lyžaři se za jejich korunami schovají (svět, z terénu, výška, jehličnan)
     sc_ = json.load(open(f'{chunk_dir(chunk)}/scene.json', encoding='utf-8'))
     T_ = [t for t in sc_['trees'] if (len(t) < 6 or t[5] != 2) and abs(t[0]) <= HALF and abs(t[1]) <= HALF]
-    _wk = walk_of(chunk).get('walk', {})   # stromy i u pěších zón, ať se za ně chodci schovají (ne u lesních cest: data by nabobtnala)
-    ln_ = [shapely.LineString([(x - OFF[0], y - OFF[1]) for x, y in w_]) for w_, c_ in zip(_wk.get('l', []), _wk.get('c', '')) if c_ == 'p'] + \
+    _WALK[tuple(chunk)] = lesni_cesty(walk_of(chunk), [t for t in sc_['trees'] if len(t) < 6 or t[5] != 2], OFF)
+    _wk = walk_of(chunk).get('walk', {})   # stromy u všech pěších cest, ať se za ně chodci schovají (cesty lesem vypadly výš)
+    ln_ = [shapely.LineString([(x - OFF[0], y - OFF[1]) for x, y in w_]) for w_ in _wk.get('l', []) if len(w_) > 1] + \
       [shapely.LineString([(x, y) for x, y, _ in r['p']]) for r in src['roads'] if len(r['p']) > 1] + \
           [shapely.LineString([(x, y) for x, y, _ in l]) for l in src.get('trams', []) + src.get('pistes', []) if len(l) > 1]
     vtrees = []
@@ -269,7 +293,8 @@ for chunk in chunks:
         _lt = shapely.STRtree(ln_); _pt = shapely.points([(t[0], t[1]) for t in T_])
         hit_ = _lt.query(_pt, predicate='dwithin', distance=45)
         _ok = sorted({int(i) for i, k in zip(*hit_) if ln_[k].distance(_pt[i]) < max(9.0, 1.7 * T_[i][3])})
-        vtrees = [[round(T_[i][0] + OFF[0], 2), round(T_[i][1] + OFF[1], 2), round(T_[i][2], 1), T_[i][3], T_[i][4], T_[i][5] if len(T_[i]) > 5 else 0] for i in _ok]   # 2 desetinná místa: prohlížeč podle nich vybere stejnou kresbu stromu jako renderer
+        _bor = any(t[4] == 2 for t in sc_['trees'] if len(t) < 6 or t[5] != 2)       # scéna s borovicemi z dat (i v okrajovém pásu): ostatní jehličnany jsou smrky (3), stejně jako v render.html
+        vtrees = [[round(T_[i][0] + OFF[0], 2), round(T_[i][1] + OFF[1], 2), round(T_[i][2], 1), T_[i][3], 3 if _bor and T_[i][4] == 1 else T_[i][4], T_[i][5] if len(T_[i]) > 5 else 0, *T_[i][6:7]] for i in _ok]   # 2 desetinná místa: prohlížeč podle nich vybere stejnou kresbu stromu jako renderer
     # svíčky na hrobech (prohlížeč je rozsvítí večer; kolem Dušiček a na Štědrý den skoro na každém hrobě): bod na desce před náhrobkem,
     # bez těch, které by na obrázku ležely v koruně stromu; [x, y obrázku, náhoda 0–1 pro podíl, barvu a mihotání]
     svicky = []
@@ -361,7 +386,7 @@ for s in SOUS_RAW:
     if not k: continue
 
     OFF = (0.0, 0.0)
-    z = gz(x, y) or float(MESTO.get('href', 0))
+    z = gz(x, y)          # výška nad HREF jako u míst (mimo mapu 0), ne absolutní m n. m.
     ix, iy, _ = px(float(x), float(y), z)
     item = {'name': name, 'url': url, 'lat': lat, 'lon': lon, 'k': k, 'xy': [ix, iy], 'target': target}
     if text: item['text'] = text
