@@ -12,7 +12,7 @@
   const ID = 'lode';
   const Izomapa = window.Izomapa;
   if (!Izomapa) return;
-  let unsub = null;
+  let unsub = null, unsubClick = null, pop = null;
 
   const NDIR = 32;
   const SUNV = (() => { const v = [0.38, -0.68, 0.62], n = Math.hypot(...v); return v.map((q) => q / n); })();
@@ -25,6 +25,16 @@
   const SKIN = ['#e8b894', '#d9a27c', '#f0c8a8', '#b97f5a'], CAPS = ['#d8352a', '#2f6fd1', '#f2c230', '#f2f0ea', '#2aa36b', '#e0629a'];
   const HAIR = ['#3a2a22', '#6b4a2e', '#c9a05a', '#1d1f24'];
   const layerOn = (id) => { const e = document.getElementById(id); return !e || e.checked; };
+  // posun Europe/Prague proti UTC v sekundách (jízdní řád parníků je v pražském čase, ne v pásmu prohlížeče); jednou za minutu
+  const PRG = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Prague', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  let offT = -1e15, off = 0;
+  const pragueOff = (t) => {
+    if (Math.abs(t - offT) > 60000) {
+      const p = Object.fromEntries(PRG.formatToParts(new Date(t)).map((q) => [q.type, +q.value]));
+      offT = t; off = Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - t) / 1000);
+    }
+    return off;
+  };
 
   // modely lodí: kvádry [s0, s1, t0, t1, z0, z1, rgb] (s podél lodi dopředu, t napříč, z nahoru; metry)
   const WHITE = [238, 240, 238], GL = [64, 84, 108], DK = [44, 46, 50], WOOD = [150, 108, 66], BLUE = [40, 86, 160], SKN = [222, 172, 136];
@@ -61,21 +71,82 @@
       box(-2.4, -0.7, -0.28, 0.28, 0.5, 0.78, [214, 64, 40]); box(-0.7, -0.4, -0.22, 0.22, 0.5, 0.85, [240, 240, 236]);   // jezdec vleže a přilba
       box(0.85, 1.0, -0.06, 0.06, 0.5, 7.0, [190, 192, 196]);
       for (let k = 0; k < 6; k++) { const L = 3.2 * (1 - k / 6.5), tt = sd * 0.12 * (6 - k); box(0.85 - L, 0.85, tt - 0.03, tt + 0.03, 0.8 + k * 1.0, 1.85 + k * 1.0, [246, 246, 240]); }
-    } else if (kind === 'pm') {                              // malá výletní loď ~16 m: trup s pruhem, kajuta s okny, kormidelna
-      box(-8, 6.5, -2, 2, 0, 1.2, WHITE); box(6.5, 8, -1.2, 1.2, 0, 1.2, WHITE);
-      box(-8, 6.5, -2.03, 2.03, 0.55, 0.8, c);
-      box(-6, 4, -1.7, 1.7, 1.2, 3.0, WHITE); box(-5.8, 3.8, -1.72, 1.72, 2.0, 2.6, GL);
-      box(-6.3, 4.3, -1.9, 1.9, 3.0, 3.2, c);
-      box(2.6, 4.0, -1.0, 1.0, 3.2, 4.1, WHITE); box(3.5, 4.02, -0.9, 0.9, 3.5, 3.9, GL);
-    } else {                                                  // velká loď ~30 m: dvě paluby, horní paluba se stříškou a lidmi
-      box(-15, 13, -3.2, 3.2, 0, 1.6, WHITE); box(13, 15, -2, 2, 0, 1.6, WHITE);
-      box(-15, 13, -3.23, 3.23, 0.7, 1.0, c);
-      box(-12, 10, -2.9, 2.9, 1.6, 3.6, WHITE); box(-11.8, 9.8, -2.92, 2.92, 2.4, 3.1, GL);
-      box(-13, 11, -3.05, 3.05, 3.6, 3.8, [226, 220, 204]);
-      for (const s of [-12.5, -6, 0, 5.5]) for (const t of [-2.8, 2.6]) box(s, s + 0.2, t, t + 0.2, 3.8, 5.6, DK);
-      for (let k = 0; k < 9; k++) { const s = -11 + k * 1.8 + rnd(k) * 0.6, t = (rnd(k + 9) - 0.5) * 4; box(s, s + 0.4, t, t + 0.4, 3.8, 4.9, [[214, 64, 40], [47, 111, 209], [240, 240, 236], [42, 163, 107]][k % 4]); box(s + 0.05, s + 0.35, t + 0.05, t + 0.35, 4.9, 5.25, SKN); }
-      box(-13, 6, -3.0, 3.0, 5.6, 5.75, c);
-      box(6.5, 9.8, -1.8, 1.8, 3.8, 5.8, WHITE); box(9.0, 9.82, -1.6, 1.6, 4.6, 5.4, GL); box(6.3, 10, -2.0, 2.0, 5.8, 6.0, c);
+    } else if (kind[0] === 'P') {                            // parník podle vzhledu z dat (c = spec lodi, viz shipModel)
+      return shipModel(c, kind.endsWith('p'));
+    }
+    return B;
+  }
+
+  // parník: vzhled z dat lodi (delka, sirka, bok, salon, horni_paluba, stricha, kormidelna, stozar, lavice, barvy {…});
+  // úseky [od, do] jsou podíly délky od zádě (0) k přídi (1). Bez "delka" vezme výchozí vzhled podle "typ" (maly / velky).
+  const TYP = {
+    maly: { delka: 16, sirka: 4, salon: [0.12, 0.72], kormidelna: [0.62, 0.74], barvy: { pruh: [40, 110, 170], strecha: [40, 110, 170] } },
+    velky: { delka: 30, sirka: 6.4, salon: [0.08, 0.84], horni_paluba: true, stricha: [0.08, 0.66], kormidelna: [0.7, 0.82], barvy: { pruh: [36, 70, 140], stricha_okraj: [36, 70, 140] } },
+  };
+  const PEOPLE = [[214, 64, 40], [47, 111, 209], [240, 240, 236], [42, 163, 107], [242, 196, 48]];
+  function shipModel(P, people) {
+    const B = [], box = (...a) => B.push(a), C = P.barvy || {};
+    const L = P.delka, hw = (P.sirka ?? L * 0.2) / 2, F = P.bok ?? (L > 20 ? 1.3 : 0.9), X = (f) => -L / 2 + f * L;
+    const hull = C.trup ?? WHITE, roof = C.strecha ?? WHITE, win = C.okna ?? GL, nb = Math.min(L * 0.14, 3.5), bb = L / 2 - nb;
+    const segs = [[-L / 2, bb, 1], ...[0.8, 0.55, 0.28].map((w, k) => [bb + nb * k / 3, bb + nb * (k + 1) / 3, w])];   // trup, příď ve třech zúžených stupních
+    const band = (a, b, w, z0, z1, c) => {                   // pruh jen po bocích a na zádi (celá šířka by přebarvila palubu)
+      box(a, b, -w - 0.04, -w + 0.08, z0, z1, c); box(a, b, w - 0.08, w + 0.04, z0, z1, c);
+      if (a === -L / 2) box(a - 0.04, a + 0.08, -w, w, z0, z1, c);
+    };
+    for (const [a, b, w] of segs) {
+      box(a, b, -hw * w, hw * w, 0, F, hull);
+      if (C.dno) band(a, b, hw * w, 0, 0.3, C.dno);                                      // pruh u čáry ponoru (antifouling)
+      if (C.pruh) band(a, b, hw * w, F - 0.4, F - 0.2, C.pruh);
+      if (C.okraj) band(a, b, hw * w, F - 0.12, F + 0.08, C.okraj);                       // okraj paluby (dřevěný, tmavý)
+    }
+    const busy = [];                                          // úseky paluby pod salonem a kormidelnou (tam nejsou lavice ani lidé)
+    let top = F;
+    const sa = P.salon, Hs = P.salon_vyska ?? 2.0;
+    if (sa) {
+      const [a, b] = [X(sa[0]), Math.min(X(sa[1]), bb + nb / 3)], w = hw - 0.15;
+      box(a, b, -w, w, F, F + Hs, C.salon ?? WHITE);
+      box(a + 0.3, b - 0.3, -w - 0.02, w + 0.02, F + 0.75, F + Hs - 0.35, win);
+      box(a - 0.1, b + 0.1, -w - 0.08, w + 0.08, F + Hs, F + Hs + 0.15, roof);
+      top = F + Hs + 0.15; busy.push([a, b]);
+    }
+    const crowd = (a, b, z, w, seed) => {                     // cestující na otevřené palubě (jen když loď pluje)
+      for (let s = a + 0.5, k = 0; s < b - 0.5; s += 1.3, k++) for (const t of [-w * 0.55, w * 0.1]) {
+        if (!people || rnd(seed + k * 7 + t) > 0.55) continue;
+        box(s, s + 0.4, t, t + 0.4, z, z + 1.1, PEOPLE[Math.abs(seed + k) % PEOPLE.length]); box(s + 0.05, s + 0.35, t + 0.05, t + 0.35, z + 1.1, z + 1.45, SKN);
+      }
+    };
+    const rail = (a, b, w, z) => {                            // zábradlí: sloupky po 1,5 m a madlo
+      for (let s = a; s <= b; s += 1.5) for (const t of [-w, w - 0.1]) box(s, s + 0.1, t, t + 0.1, z, z + 0.95, WHITE);
+      for (const t of [-w, w - 0.1]) box(a, b, t, t + 0.1, z + 0.85, z + 0.97, WHITE);
+    };
+    if (sa && P.horni_paluba) {                               // otevřená horní paluba na střeše salonu
+      const [a, b] = [X(sa[0]), Math.min(X(sa[1]), bb + nb / 3)];
+      crowd(a + 0.5, b - 1, top, hw - 0.5, 300);
+      rail(a, b, hw - 0.1, top);
+      for (let s = a + 2; s < b - 1; s += 5) box(s, s + 0.5, -hw + 0.08, -hw + 0.2, top + 0.3, top + 0.8, [214, 64, 40]);   // záchranné kruhy
+      if (P.stricha) {                                        // stříška na tenkých sloupcích
+        const [c0, c1] = [X(P.stricha[0]), X(P.stricha[1])];
+        for (let s = c0; s <= c1 + 0.01; s += Math.max(2, (c1 - c0) / 4)) for (const t of [-hw + 0.25, hw - 0.35]) box(s, s + 0.1, t, t + 0.1, top, top + 2.1, [200, 202, 206]);
+        if (C.stricha_okraj) box(c0 - 0.05, c1 + 0.05, -hw + 0.05, hw - 0.05, top + 1.95, top + 2.15, C.stricha_okraj);
+        box(c0, c1, -hw + 0.1, hw - 0.1, top + 2.1, top + 2.22, C.stricha ?? WHITE);
+      }
+    }
+    if (P.kormidelna) {
+      const [a, b] = [X(P.kormidelna[0]), X(P.kormidelna[1])], wk = Math.min(hw * 0.7, 1.4), m = (a + b) / 2;
+      const z = sa && m > X(sa[0]) && m < X(sa[1]) ? top : F, hk = z > F && P.horni_paluba && P.stricha ? 2.6 : 1.9;   // na horní palubě se stříškou kouká nad ni
+      box(a, b, -wk, wk, z, z + hk, C.kormidelna ?? WHITE);
+      box(a + 0.15, b + 0.03, -wk - 0.03, wk + 0.03, z + hk - 0.9, z + hk - 0.3, win);
+      box(a - 0.1, b + 0.1, -wk - 0.1, wk + 0.1, z + hk, z + hk + 0.15, C.kormidelna_strecha ?? roof);
+      if (P.stozar) box(a + 0.3, a + 0.45, -0.07, 0.07, z + hk + 0.15, z + hk + 0.15 + P.stozar, [190, 192, 196]);
+      busy.push([a, b]);
+    }
+    let s = -L / 2 + 0.4;                                     // otevřená hlavní paluba: lavice (napříč) a cestující
+    for (const [a, b] of [...busy.sort((p, q) => p[0] - q[0]), [bb - 0.2, bb]]) {
+      if (a - s > 1.2) {
+        if (P.lavice) for (let q = s + 0.4; q < a - 0.5; q += 1.4) box(q, q + 0.35, -hw + 0.35, hw - 0.35, F, F + 0.45, WOOD);
+        crowd(s, a, F, hw - 0.4, Math.round(s * 13));
+      }
+      s = Math.max(s, b + 0.3);
     }
     return B;
   }
@@ -141,9 +212,12 @@
         if (d - s < 0.5) { b.t = null; b.moving = false; b.wait = b.pause ? b.pause() : b.kind === 'pl' ? 2 + Math.random() * 8 : 5 + Math.random() * 25; }
       }
 
-      // parníky: poloha z hodin podle jízdního řádu na smyčce (stání na zastávkách, mezi nimi stálá rychlost)
-      const ships = (D.parniky || []).map((S, i) => {
-        const pts = S.trasa.map(W), closed = Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 30;
+      // parníky: poloha z hodin na trase (stání na zastávkách, mezi nimi stálá rychlost). S "odjezdy" ["H:MM", …] (pražský čas)
+      // vypluje loď jen v tu dobu na jedno kolo trasy (se "strida" každý druhý odjezd opačným směrem) a jinak stojí u první
+      // zastávky nebo na "kotviste" [[záď], [příď]]; jezdí jen v ročních obdobích ze "sezona" (výchozí léto). "odjezdy": [] = jen kotví.
+      // Bez "odjezdy" jezdí dokola celý den (posun = fáze 0–1 v rámci kola).
+      const tripOf = (pts0, S) => {
+        const pts = pts0.slice(), closed = Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 30;
         if (!closed) for (let k = pts.length - 2; k > 0; k--) pts.push(pts[k]);   // otevřená trasa: tam a zpět
         pts.push(pts[0]);
         const len = [0]; for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
@@ -153,13 +227,35 @@
         if (!stops.length) { plan.push([0, 0, L, 0]); T = L / V; }
         stops.forEach((s, k) => { plan.push([T, s, s, 1]); T += DW; const s1 = k + 1 < stops.length ? stops[k + 1] : stops[0] + L; plan.push([T, s, s1, 0]); T += (s1 - s) / V; });
         const at = (s) => { s = ((s % L) + L) % L; let k = 1; while (k < len.length - 1 && len[k] < s) k++; const a = pts[k - 1], b = pts[k], f = (s - len[k - 1]) / ((len[k] - len[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, b[0] - a[0], b[1] - a[1]]; };
-        return { kind: S.typ === 'velky' ? 'pv' : 'pm', c: S.typ === 'velky' ? [36, 70, 140] : [40, 110, 170], plan, T, at, V, off: (S.posun ?? 0) * T, q: rnd(i + 200) * 0.6, len: S.typ === 'velky' ? 30 : 16 };
-      });
-      const shipPose = (S, now) => {
-        const tau = ((now / 1000 + S.off) % S.T + S.T) % S.T;
-        let k = S.plan.length - 1; while (k > 0 && S.plan[k][0] > tau) k--;
-        const [t0, s0, s1, dwell] = S.plan[k], s = dwell ? s0 : s0 + (tau - t0) * S.V, p = S.at(dwell ? s0 + 1 : s);
+        return { plan, T, at, V, DW0: stops.length ? DW : 0 };
+      };
+      const ships = (D.parniky || []).map((S, i) => {
+        const P = S.delka ? S : { ...TYP[S.typ] || TYP.maly, ...S, barvy: { ...(TYP[S.typ] || TYP.maly).barvy, ...S.barvy } };
+        const pts = (S.trasa || []).map(W), Fw = pts.length >= 2 ? tripOf(pts, S) : null;
+        const kot = S.kotviste?.length === 2 ? S.kotviste.map(W) : null;
+        const dep = S.odjezdy ? S.odjezdy.map((hm) => { const [h, m] = String(hm).split(':'); return +h * 3600 + +(m || 0) * 60; }) : null;
+        return { i, nazev: S.nazev, popis: S.popis, spec: P, len: P.delka, F: Fw, Bw: Fw && S.strida ? tripOf(pts.slice().reverse(), S) : null, kot, dep, sezona: S.sezona || ['summer'],
+          off: Fw ? (S.posun ?? 0) * Fw.T : 0, q: rnd(i + 200) * 0.6 };
+      }).filter((S) => S.F || S.kot);
+      const drawnS = [];                                   // parníky na obrazovce v posledním snímku [x, y, š, v, loď] pro kliknutí
+      const tripPose = (R, tau) => {
+        let k = R.plan.length - 1; while (k > 0 && R.plan[k][0] > tau) k--;
+        const [t0, s0, s1, dwell] = R.plan[k], s = dwell ? s0 : s0 + (tau - t0) * R.V, p = R.at(dwell ? s0 + 1 : s);
         return { x: p[0], y: p[1], h: Math.atan2(p[3], p[2]), moving: !dwell };
+      };
+      const shipPose = (S, now, season) => {                 // null = nekreslit (bez jízdního řádu mimo podíl provozu řeší volající)
+        if (!S.dep) return tripPose(S.F, ((now / 1000 + S.off) % S.F.T + S.F.T) % S.F.T);
+        if (S.F && S.sezona.includes(season)) {
+          const sec = ((now / 1000 + pragueOff(now)) % 86400 + 86400) % 86400;
+          for (let j = S.dep.length - 1; j >= 0; j--) {
+            const d = sec - S.dep[j]; if (d < 0) continue;
+            const R = S.Bw && j % 2 ? S.Bw : S.F;
+            if (d < R.T - R.DW0) return tripPose(R, d + R.DW0);
+            break;
+          }
+        }
+        if (S.kot) { const [a, b] = S.kot; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, h: Math.atan2(b[1] - a[1], b[0] - a[0]), moving: false }; }
+        return { ...tripPose(S.F, 0), moving: false };
       };
 
       // koupající: body ve vodě do 22 m od pláže
@@ -177,7 +273,7 @@
 
       // kajaky a kánoe: smyčka tam a zpět podél břehu (5–30 m od něj, 25 m od trasy parníku), poloha z hodin a z čísla lodi,
       // takže všichni návštěvníci je vidí na stejném místě; domov je u půjčoven a pláží
-      const route = (x, y) => { let m = 1e9; for (const S of D.parniky || []) { const r = S.trasa.map(W); for (let i = 1; i < r.length; i++) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)); } } return m; };
+      const route = (x, y) => { let m = 1e9; for (const S of D.parniky || []) { const r = (S.trasa || []).map(W); for (let i = 1; i < r.length; i++) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)); } } return m; };
       const band = (x, y) => { if (!voda.inside(x, y)) return false; const d = voda.dist(x, y); return d >= 5 && d <= 30 && route(x, y) > 25; };
       const bandLeg = (a, b) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5)); for (let k = 1; k <= n; k++) if (!band(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) return false; return true; };
       const homes = [...(D.pujcovny || []).map((P) => W(P.q)), ...(D.plaze || []).map((P) => { const r = P.q.map(W); return [r.reduce((a, q) => a + q[0], 0) / r.length, r.reduce((a, q) => a + q[1], 0) / r.length]; })];
@@ -291,14 +387,18 @@
 
       unsub = api.onFrame((ctx, view, t) => {
         const dt = Math.min(0.1, view.dt || 0), { sx, ox, oy } = view;
+        drawnS.length = 0;
         if (view.season === 'winter') { drawIce(ctx, view, dt); return; }   // v zimě je jezero zamrzlé: žádné lodě ani koupání
         const day = view.night > 0.45 ? 0 : 1, share = (SEASON[view.season] ?? 0) * (WEATHER[view.weather] ?? 1) * day;
-        if (share <= 0) return;
         const smallShare = share * (view.eco ? 0.5 : 1);
         if (layerOn('l-traffic')) {
           const list = [];
           for (const b of boats) if (b.q < smallShare) { stepBoat(b, dt); list.push(b); }
-          for (const S of ships) if (S.q < share) list.push({ ...shipPose(S, Date.now()), kind: S.kind, c: S.c, len: S.len });
+          for (const S of ships) {                           // s jízdním řádem pluje i za deště a večer, mimo plavbu kotví
+            if (!S.dep && S.q >= share) continue;
+            const p = shipPose(S, Date.now(), view.season);
+            list.push({ ...p, kind: 'P' + S.i + (p.moving ? 'p' : ''), c: S.spec, len: S.len, ship: S });
+          }
           const windF = view.wind && view.wind.strength > 1.5 ? 0.4 : 1;   // od ~4,5 m/s na kajaku jezdí málokdo
           for (const K of kayaks) if (K.q < smallShare * windF) list.push(kayakPose(K, Date.now()));
           if (sx > 0.12) {
@@ -317,6 +417,7 @@
               }
               const k = ((Math.round(b.h / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, spr = sprite(b.kind, b.c, k);
               api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, b.x, b.y, z, view);   // stromy a domy na břehu loď zakryjí
+              if (b.ship) drawnS.push([ox + (ix + spr.x0) * sx, oy + (iy + spr.y0) * sx, spr.c.width * sx, spr.c.height * sx, b.ship]);
               if (b.paddle !== undefined && !api.occluded(b.x, b.y, z + 0.5)) {   // pádla: kajak dvojpádlo kolébavě, kánoe každý na své straně
                 const fx = Math.cos(b.h), fy = Math.sin(b.h), z0 = gz(b.x, b.y), sn = Math.sin(b.paddle), cs = Math.cos(b.paddle), qq = Math.max(1, Math.round(sx * 1.2));
                 const P = (s, t, hh) => { const p = toImg(b.x + fx * s - fy * t, b.y + fy * s + fx * t, z0 + hh); return [Math.round(ox + p[0] * sx), Math.round(oy + p[1] * sx)]; };
@@ -437,7 +538,27 @@
           B(-3, 1, 6, 1, '#f2f0ea'); B(-1, 4, 2, 3, '#2a2c31'); B(-1, 7, 2, 3, b.col); B(-1, 8, 2, 1, '#e8b894'); B(-1, 9, 2, 1, '#1d1f24');
         }
       }
+
+      // kliknutí na parník: bublina se jménem lodi a upozorněním, že poloha je ilustrační (jako u doplňku letiste)
+      const closePop = () => { if (pop) { pop.remove(); pop = null; } };
+      unsubClick = api.onMapClick?.((e) => {
+        closePop();
+        const r = document.getElementById('osd')?.getBoundingClientRect();
+        const hit = [...drawnS].reverse().find(([x, y, w, h]) => e.screenX >= x - 6 && e.screenX <= x + w + 6 && e.screenY >= y - 6 && e.screenY <= y + h + 6);
+        if (!r || !hit || !hit[4].nazev) return false;
+        pop = document.createElement('div');
+        pop.style.cssText = 'position:fixed;z-index:50;max-width:260px;padding:8px 10px;border-radius:6px;background:rgba(24,26,32,.92);color:#f2f2ee;'
+          + 'font:13px/1.35 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+        if (matchMedia('(max-width: 640px)').matches) {   // telefon: dole nad lištou jako karta místa (40-mobil.css), ne přes panel
+          Object.assign(pop.style, { left: '8px', right: '8px', maxWidth: 'none', bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' });
+        } else { pop.style.left = `${Math.min(r.left + e.screenX + 12, innerWidth - 272)}px`; pop.style.top = `${Math.max(8, r.top + e.screenY - 70)}px`; }
+        const b = document.createElement('b'); b.textContent = `${hit[4].nazev} · ilustrační provoz`; pop.appendChild(b);
+        const t = document.createElement('div');
+        t.textContent = `${hit[4].popis ? hit[4].popis + ' ' : ''}Poloha lodi je odvozená z jízdního řádu, ne skutečná.`;
+        pop.appendChild(t); document.body.appendChild(pop);
+        return true;
+      }, { priority: 5 });
     },
-    onDestroy() { if (unsub) unsub(); },
+    onDestroy() { if (unsub) unsub(); if (unsubClick) unsubClick(); if (pop) pop.remove(); },
   });
 })();

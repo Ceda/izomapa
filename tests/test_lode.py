@@ -62,8 +62,10 @@ class HookTest(unittest.TestCase):
 
 class UkazkaTest(unittest.TestCase):
     def test_trasa_parniku_vede_po_vode(self):
-        voda, mola = SAMPLE['voda'], [z for p in SAMPLE['parniky'] for z in p['zastavky']]
+        voda, mola = SAMPLE['voda'], [z for p in SAMPLE['parniky'] for z in p.get('zastavky', [])]
         for p in SAMPLE['parniky']:
+            if 'trasa' not in p:
+                continue
             tr = p['trasa'] + [p['trasa'][0]]
             for a, b in zip(tr, tr[1:]):
                 n = max(1, int(m(a, b) // 10))
@@ -76,7 +78,7 @@ class UkazkaTest(unittest.TestCase):
         voda = SAMPLE['voda']
         bod_u_vody = lambda c, r: any(in_water([c[0] + dy / 111320, c[1] + dx / 70700], voda) for dx in range(-r, r + 1, 5) for dy in range(-r, r + 1, 5))
         for p in SAMPLE['parniky']:
-            for z in p['zastavky']:
+            for z in p.get('zastavky', []):
                 self.assertTrue(min(m(z, q) for q in p['trasa']) < 30, z)
         for P in SAMPLE['pujcovny']:
             self.assertTrue(bod_u_vody(P['q'], 30), P)
@@ -84,6 +86,28 @@ class UkazkaTest(unittest.TestCase):
             self.assertTrue(any(bod_u_vody(q, 10) for q in P['q']), P['nazev'])
         for P in SAMPLE['zima']['bruslari']:
             self.assertTrue(bod_u_vody(P['q'], 30), P['nazev'])
+
+    def test_parniky_vzhled_a_jizdni_rad(self):
+        # lode.js: vzhled z dat (úseky [od, do] jako podíl délky), kotviště na vodě, plavba skončí před dalším odjezdem
+        jmena = [p['nazev'] for p in SAMPLE['parniky']]
+        self.assertEqual(len(set(jmena)), len(jmena))
+        for p in SAMPLE['parniky']:
+            self.assertTrue(5 <= p['delka'] <= 60 and 1.5 <= p['sirka'] <= p['delka'] / 3, p['nazev'])
+            for k in ('salon', 'stricha', 'kormidelna'):
+                if k in p:
+                    self.assertTrue(0 <= p[k][0] < p[k][1] <= 1, (p['nazev'], k))
+            for k, c in p.get('barvy', {}).items():
+                self.assertTrue(len(c) == 3 and all(0 <= q <= 255 for q in c), (p['nazev'], k))
+            if 'kotviste' in p:
+                self.assertTrue(all(in_water(q, SAMPLE['voda']) for q in p['kotviste']), p['nazev'])
+                self.assertLess(abs(m(*p['kotviste']) - p['delka']), p['delka'] * 0.3, p['nazev'])   # záď–příď zhruba na délku lodi
+            self.assertTrue('trasa' in p or 'kotviste' in p, p['nazev'])
+            dep = [int(h) * 60 + int(mm) for h, mm in (t.split(':') for t in p.get('odjezdy', []))]
+            self.assertEqual(dep, sorted(dep), p['nazev'])
+            if dep and 'trasa' in p:
+                tr = p['trasa']
+                kolo = (sum(m(a, b) for a, b in zip(tr, tr[1:])) / p.get('rychlost', 2.0) + max(0, len(p.get('zastavky', [])) - 1) * p.get('stani', 60)) / 60
+                self.assertTrue(all(b - a > kolo for a, b in zip(dep, dep[1:])), (p['nazev'], round(kolo)))
 
     def test_kajaky_maji_kde_jezdit(self):
         # lode.js: domov kajaku u půjčovny nebo pláže, pás 5–30 m od břehu a víc než 25 m od trasy parníku, do 150 m od domova
@@ -96,7 +120,7 @@ class UkazkaTest(unittest.TestCase):
             t = max(0, min(1, (px * bx + py * by) / (bx * bx + by * by or 1)))
             return math.hypot(px - t * bx, py - t * by)
         breh = [(r[i - 1], r[i]) for r in voda for i in range(len(r))]
-        trasy = [(t[i - 1], t[i]) for p in SAMPLE['parniky'] for t in [p['trasa']] for i in range(1, len(t))]
+        trasy = [(t[i - 1], t[i]) for p in SAMPLE['parniky'] for t in [p.get('trasa', [])] for i in range(1, len(t))]
         doma = [P['q'] for P in SAMPLE['pujcovny']] + [[sum(q[0] for q in P['q']) / len(P['q']), sum(q[1] for q in P['q']) / len(P['q'])] for P in SAMPLE['plaze']]
         for h in doma:
             ok = sum(1 for dx in range(-150, 151, 15) for dy in range(-150, 151, 15)

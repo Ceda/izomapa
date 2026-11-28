@@ -40,7 +40,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         return False                                   # bez vodní plochy nemají lodě kde jezdit
     out = {k: raw[k] for k in KLICE if k in raw}
     out['voda'] = voda
-    out['parniky'] = [p for p in raw.get('parniky') or [] if len(p.get('trasa') or []) >= 2]
+    out['parniky'] = [p for p in raw.get('parniky') or [] if len(p.get('trasa') or []) >= 2 or len(p.get('kotviste') or []) == 2]   # pluje po trase, nebo jen kotví
     if out.get('plaze') and ctx.get('build_dir'):      # jen ze stavby mapy (overlay.py), ne v testech bez města
         import geo
         out['stromy'] = stromy_plazi(out['plaze'], geo.to_local, geo.CHUNKS, geo.chunk_dir, geo.chunk_center, geo.HALF)
