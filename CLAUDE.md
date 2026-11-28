@@ -15,7 +15,9 @@ jiné město. Komunikuj česky, věcně, a před dlouhými kroky řekni, kolik b
    **Založení:** `.venv/bin/python novy_mesto.py "Název"` (víceslovné nebo nejednoznačné názvy: `--dotaz "Název, okres X"`).
    Vypíše počet čtverců 2,3 × 2,3 km. Řekni uživateli, kolik to je a jak dlouho to potrvá (orientačně: stažení
    10–30 min, render 5–10 min na čtverec na Macu s Apple Silicon). U velkého města nabídni nejdřív centrum:
-   `--max 4` (jen 4 čtverce kolem středu).
+   `--max 4` (jen 4 čtverce kolem středu). Rozšíření na celé město: znovu `novy_mesto.py … --prepsat` (texty v `mesto.json`
+   se přepíšou, záloha je `mesto.json.bak`) a `./postav.sh`; `data_all/` se stáhne znovu samo, odvozená data, která vypíše
+   `novy_mesto.py`, je potřeba smazat ručně.
    **Rozlišení:** vždy se zeptej, než začne stavba, a vysvětli to lidsky (podklad je sekce „Základní, nebo detailní
    rozlišení“ v README, obrázek `priklady/rozliseni_kostel.webp` mu můžeš ukázat). Třeba: „Chceš mapu v základním,
    nebo detailním rozlišení? Detailní (0,1 m na pixel) je při největším přiblížení ostřejší, je na něm vidět víc
@@ -103,6 +105,11 @@ Automaticky z dat vyjde celé město. Ručně je potřeba:
   je opravit ji v OpenStreetMap (a za pár týdnů se propíše do Overture), jinak pravidlo v `prep.py`.
   Budova zakreslená dvakrát přes sebe (např. kostel celý i po částech, věž zvlášť) zkazí vzhled dominanty: duplicity
   skryje `assets/upresneni.json` `"skryt_budovy": ["id budovy z Overture"]`.
+  Úprava jedné budovy: `assets/upresneni.json` `"b": {"id budovy z Overture": {…}}`, klíče `h` výška, `r` tvar střechy,
+  `rs` `"flat"`/`"pitched"` (plochá/šikmá), `rc`/`wc` barva střechy/zdí, `name` název v kartě (oprava překlepu, obchod),
+  `cls` typ v kartě (třída z dat jako `kindergarten`, nebo rovnou česky). `name` a `cls` dlaždice nemění, ale klikací
+  vrstvu ano: kostel (`church`) má obrys i s věží a díly se stejným názvem se slučují. Po změně `name`/`cls` stačí
+  `prep.py` a `overlay.py`, po změně `h`, `r`, `rs`, `rc`, `wc` `./postav.sh render`.
 - **Vlaky:** `"vlak"` v `mesto.json` vybírá model z katalogu `TRAINS` ve `web/js/80-vozidla.js`: `regiopanter`, `regioshark`, `regionova`, `vuz810`, `cityelefant`, `rychlik`. Buď text, nebo `{"vychozi": "regionova", "linky": {"číslo linky": "rychlik"}}`, když na mapě jezdí víc druhů. Bez této volby se vlaky nekreslí, potřebují tvary tras v GTFS. Výchozí model je `regionova`. Nový model je jeden řádek v katalogu.
 - **Barvy střech:** `.venv/bin/python nastroje/strechy.py` (ortofoto po 0,4 m/px, 7 km čtverec ~10 min) vyrobí `assets/strechy_orto.json`, `prep.py` je pak použije u všech budov místo náhodných. Dominanty mají přednost.
 - **Zeleň na zpevněných plochách:** po `nastroje/strechy.py` spusť `nastroje/povrchy.py` (`build/zelen_maska.png`). Zpevněné a průmyslové plochy, které jsou na ortofotu zelené, se změní na trávu a náměstí, které je z více než poloviny zelené, na park se stromy.
@@ -120,7 +127,7 @@ Automaticky z dat vyjde celé město. Ručně je potřeba:
 - **Železniční přejezdy (volitelné):** `.venv/bin/python nastroje/prejezdy.py` vyrobí `assets/prejezdy.json` z OSM (`railway=level_crossing`), `prep.py` je přiřadí silnicím, které tam kříží kolej. Přejezd se zavře asi 25 s před příjezdem vlaku podle jízdních řádů a otevře, až projede poslední vůz; auta před ním čekají ve frontě. Bez souboru nebo bez vlaků v MHD auta nečekají. Render není potřeba, stačí `prep.py`, `overlay.py` a `build_html.py`.
 - **Semafory (volitelné):** `.venv/bin/python nastroje/semafory.py` vyrobí `assets/semafory.json` z Overture (`traffic_signals`, body do 40 m = jedna křižovatka). Prohlížeč je přiřadí silnicím: dvoufázový cyklus 64 s podle hodin (všichni návštěvníci vidí stejnou barvu), auta stojí na červenou ve frontě u stop čáry, u stop čáry stojí sloup se světly. Render není potřeba, stačí `overlay.py` a `build_html.py`.
 - **Vánoční výzdoba (volitelné):** `assets/vanoce.json` (ukázka v `priklady/vanoce.json`): `od`/`do` (měsíc-den), `stromy` [[lat, lon]], `kluziste` [{`lat`, `lon`, `d` délka m, `s` šířka m, `a` natočení delší strany ve ° od východu}], `stanky` [{`lat`, `lon` střed řady, `a` směr řady, `n` počet, `w` šířka stánku, `m` mezera}]. Strom, kluziště a stánky jsou 3D ve zvláštní průhledné vrstvě (`render.html` `mode=xmas`, varianty `xmas_winter` se sněhem a `xmas_autumn` bez), renderují se jen dlaždice, kde něco je. Prohlížeč vrstvu zapíná podle data a jen na podzim a v zimě (při ručně zvoleném jaru nebo létě se nekreslí), v menu jde vypnout, kreslí blikající světýlka, bruslaře a večer osvětlené stánky. Po změně `./vanoce.sh` (jen dotčené čtverce, pár minut; `postav.sh` ho pouští sám). Bez souboru zůstává plochý strom z `vanocni_strom` v `mesto.json`.
-- **Chodci (výchozí zapnuto):** `overlay.py` dá do dat čtverců pěší cesty, schody, pěší zóny a náměstí z Overture (`walk`), prohlížeč k nim přidá chodníky podél ulic. Pixelové postavy (16 bodů po 10 cm) chodí sem tam, někdy ve dvojici, s dítětem nebo se psem, oblečení podle ročního období (v zimě čepice a bundy), v dešti většina dospělých a část dětí pod deštníkem. Počet podle denní doby, v dešti a na slabých zařízeních méně, kreslí se jen zblízka, vrstva „Lidé“. Vypnout: `"chodci": false` v `mesto.json`. Render není potřeba, stačí `overlay.py` a `build_html.py`.
+- **Chodci (výchozí zapnuto):** `overlay.py` dá do dat čtverců pěší cesty, schody, pěší zóny a náměstí z Overture (`walk`), prohlížeč k nim přidá chodníky podél ulic. Stromy u všech pěších cest jdou do dat čtverce, aby za nimi chodci zmizeli; lesní cesty a cyklotrasy po cestách (`t`, `d`) z víc než poloviny pod korunami se vynechají (chodec by šel přes koruny). Pixelové postavy (16 bodů po 10 cm) chodí sem tam, někdy ve dvojici, s dítětem nebo se psem, oblečení podle ročního období (v zimě čepice a bundy), v dešti většina dospělých a část dětí pod deštníkem. Počet podle denní doby, v dešti a na slabých zařízeních méně, kreslí se jen zblízka, vrstva „Lidé“. Vypnout: `"chodci": false` v `mesto.json`. Render není potřeba, stačí `overlay.py` a `build_html.py`.
 - **Lidé na nástupišti (volitelné, výchozí vypnuto):** `"nastupiste": true` v `mesto.json`. Když je v mapě MHD s vlaky, přicházejí asi 3 minuty před příjezdem vlaku na nástupiště lidé, nastoupí a vystoupivší se rozejdou (podle jízdního řádu, všichni návštěvníci vidí totéž). Hodí se na menší stanice s jednou nebo dvěma kolejemi; na velkém nádraží s mnoha kolejemi by lidé stáli a chodili přes koleje, tam ho nezapínej. Render není potřeba, stačí `build_html.py`.
 - **Letadla (volitelné, výchozí vypnuto):** `"letadla": true` v `mesto.json` zobrazí v prohlížeči letadla v úrovni mraků (menší sportovní letadla) a nad nimi (dopravní proudová letadla). Polohy stahuje každých 20 s z `api/flights` v okruhu města, s plynulou interpolací pohybu. Prohlížeč se na adsb.lol ani OpenSky přímo nedostane (CORS), proto data z adsb.lol (ODbL, bez klíče) podává prostředník `functions/api/flights.js` s 15s cache pro všechny návštěvníky. Na Cloudflare Pages se nasadí sám, když se `wrangler pages deploy site` spouští z kořene repa; s workerem z `hlaseni/` ho obslouží worker. U proudových letadel kreslí kondenzační čáry unášené větrem, vrhá stín na terén a v noci bliká pozičními a výstražnými světly. Kliknutím na letadlo se zapne jeho plynulé sledování kamerou. Bez prostředníka (jiný statický hosting) se letadla nekreslí a prohlížeč se po první odpovědi 404 přestane ptát. Typ letadla (kód ICAO z ADS-B) určuje kategorii a název podle seznamu ICAO Doc 8643 (`web/js/87-letadla-typy.js`, obnova: `.venv/bin/python nastroje/letadla_typy.py`); neznámý typ se odhadne podle výšky a rychlosti. Vymyšlená letadla mapa neukazuje.
 - **Sypače ŘSD (volitelné, výchozí vypnuto):** `"pluhy": true` v `mesto.json` zobrazí živé polohy sypačů a pluhů zimní údržby z veřejné mapy ŘSD (https://udrzba.rsd.cz, jen dálnice a silnice I. třídy) a jejich trasy za posledních 12 h: oranžově zásah (posyp, pluhování) podle stáří, šedě pojezd bez zásahu. API ŘSD je bez klíče, ale bez CORS, proto ho podává prostředník `functions/api/pluhy.js` (polohy cache 5 s, trasy 60 s, ořez na výřez mapy; s workerem z `hlaseni/` ho obslouží worker). Prohlížeč se ptá každých 10 s a vůz mezi polohami plynule dojíždí; je to oranžová Tatra se sypací nástavbou (modrý pruh, nádrže se solankou), šikmou radlicí (spuštěnou při zásahu), dvěma blikajícími majáky a posypem za vozem; model je typ 11 ve `web/js/80-vozidla.js`. Vrstva má v panelu přepínač s počtem vozů v okolí, v patičce je zdroj ŘSD ČR. Bez prostředníka (404) se prohlížeč přestane ptát.
@@ -155,16 +162,17 @@ Ukazuj uživateli výřezy před a po.
 
 Role a postupy jsou v obyčejných návodech, takže platí pro libovolného agenta:
 
-- `navody/kontrola_mapy.md` kontrola postavené mapy, `navody/pribehy.md` rešerše příběhů míst,
+- `navody/kontrola_mapy.md` kontrola postavené mapy, `navody/kontrola_budov.md` významné budovy proti skutečnosti, `navody/pribehy.md` rešerše příběhů míst,
   `navody/review.md` kontrola změny před pull requestem, `pamatky/ZADANI_MODELARE.md` modelář a rešeršér památek.
-- Skills (vstupní body postupů): `nove-mesto`, `mhd`, `pamatky`, `kontrola-mapy`, `pred-pr` v `.claude/skills/`
+- Skills (vstupní body postupů): `nove-mesto`, `mhd`, `pamatky`, `kontrola-mapy`, `kontrola-budov`, `pred-pr` v `.claude/skills/`
   (Claude Code) a stejně v `.agents/skills/` (Codex). Obě kopie musí být stejné (`tests/test_navody.py`).
-- Claude Code má navíc agenty v `.claude/agents/`: `modelar`, `reserser`, `kontrolor-mapy`, `pribehy`, `reviewer`.
+- Claude Code má navíc agenty v `.claude/agents/`: `modelar`, `reserser`, `kontrolor-mapy`, `kontrolor-budov`, `pribehy`, `reviewer`.
   Jsou to tenké odkazy na návody výše; model dědí od hlavní session (`inherit`), levnější jde zadat při spuštění.
 
 ## Změny obecného kódu (pull request autorovi)
 
-- Testy: `./tests/run.sh` (Windows: `sh tests/run.sh`). Projít musí před každým PR.
+- Testy: `./tests/run.sh` (Windows: `sh tests/run.sh`) a kontrola chyb v Pythonu `ruff check .` (jednou `.venv/bin/pip install ruff`,
+  nastavení v `ruff.toml`, formátovač se nepoužívá). Obojí pusť před commitem; totéž u každého PR spouští GitHub Actions (`.github/workflows/testy.yml`).
 - `prep.py` je deterministický: změnu, která nemá měnit vzhled, ověř porovnáním `scene.json` postaveného čtverce
   před a po (`cmp`).
 - Práce ve forku a ve vlastní větvi z `upstream/main`, jedno téma na PR, bez dat a úprav města. Kontrola podle
@@ -216,6 +224,15 @@ Role a postupy jsou v obyčejných návodech, takže platí pro libovolného age
   si ho vezme odtud). Klikací vrstva, animace prohlížeče a kresby stromů jsou vždy v pixelech 0,2 m (`geo.MPP_OVERLAY`,
   v prohlížeči `UM`), detailní dlaždice prohlížeč jen zobrazí v přesnějším měřítku. Proto se prahy přiblížení a velikosti
   aut v prohlížeči (`web/js/`) mezi rozlišeními nemění.
+- Stromy: `render.html` (blok „stromy“) při každém renderu vygeneruje atlas kreseb podle druhu (tabulka `DRUHY`: javor/lípa, bříza, dub,
+  buk, ovocný strom, borovice, smrk, sloupovitý strom, křoví), 2–3 velikosti a 4–6 jedinců na druh (náklon, větvení, nesouměrnost
+  ze seedu), stejný jedinec ve všech obdobích (listí, podzimní barvy druhu, holé větve se sněhem, květy). Druh, velikost a jedince
+  vybírá `stromKresba` z polohy stromu; funkce je ve stejném znění v `render.html` a `web/js/82-stromy-u-cest.js` (hlídá
+  `tests/test-stromy.mjs`), aby se auta schovávala za tytéž kresby. Podíly druhů: `STROM_MIX` podle prostředí, které `prep.py`
+  zapíše jako 7. pole stromu (0 les, 1 u silnice, 2 zahrada a ostatní; scéna bez něj dostane obecnou směs). Jehličnan 2 je vždy borovice;
+  když je ve scéně čtverce aspoň jedna, jsou ostatní jehličnany smrky (`render.html` i `overlay.py` je přepíšou na 3), jinak se borovice
+  a smrk losují. Šířka kresby (`wr` v `DRUHY`) musí sedět s poloměrem koruny v `prep.py` (stromy nad vozovkou: listnatý 0,45 h, jehličnan 0,35 h). Nový druh = řádek
+  v `DRUHY`, sloupec ve `STROM_MIX` a po změně nový render i export `stromy=` (dělá `postav.sh`).
 - `dzi.py`: paleta a Deep Zoom pyramidy (WebP). `compose.py`: složený náhled. `preview.py`: rychlý náhled pro web.
 - `overlay.py` + `plugins.py`: klikací vrstva (obrys budovy = konvexní obal půdorysu dole a nahoře) a zavaděč doplňků (`load_and_run_plugins`). Po úpravě budov nebo doplňků vždy spustit a zkontrolovat v prohlížeči.
 - `build_html.py` vyrobí i `site/og.jpg` (náhled pro sdílení, výřez středu), když je v `mesto.json` vyplněné `url`; vlastní `site/og.jpg` nepřepíše. Pokud existuje složka `obce/*.json` (více obcí v jedné mapě), vyrobí pro každou obec i `site/index_<obec>.html` a `site/obce/<obec>/og.jpg` s vlastním výchozím pohledem (`"pohled": [lat, lon, km]`, volitelně `"domu_celek": true`) a texty.
