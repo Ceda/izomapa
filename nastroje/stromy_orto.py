@@ -1,9 +1,12 @@
-# jednotlivé stromy mimo les z ortofota ČÚZK (CC BY 4.0) po 0,2 m/px a z laseru (build/dmp/*.laz, třída 5 nad terénem)
+# jednotlivé stromy mimo les z ortofota ČÚZK (CC BY 4.0) po 0,2 m/px; laser (build/dmp/*.laz, třída 5 nad terénem) jen pomáhá:
+# DMP 1G je z let 2009–2013, snímek je novější, takže o tom, kde strom je a jak je široký, rozhoduje snímek
 # -> assets/stromy_orto.json: [[lat, lon, výška m, jehličnan 0/1, poloměr koruny m], …]; prep.py je přidá mimo les
 # stahuje jen dlaždice 300 × 300 m se zástavbou do build/orto_stromy/ (cache, po přerušení pokračuje)
 # jehličnan / listnáč: z archivního ortofota snímaného bez listí (build/orto_bezlisti/), jinak odhadem z barvy
 # spouštět z kořene repa: python nastroje/stromy_orto.py   (stažení ~5 min, výpočet ~10 min)
 import glob, json, os, subprocess, sys
+sys.path.insert(0, '.')
+from nastroje.orto import snimkovani
 import numpy as np
 from scipy import ndimage as nd
 
@@ -101,18 +104,9 @@ def _soubor(geo, X0, Y1, W, H, tx, ty, wms=WMS, slozka='build/orto_stromy'):
 WMS_ARCHIV = 'https://geoportal.cuzk.cz/WMS_ORTOFOTO_ARCHIV/WMService.aspx?SERVICE=WMS&VERSION=1.3.0&STYLES=&CRS=EPSG:4326&REQUEST=GetMap'
 
 
-def rok_bez_listi(lon, lat):
-    """poslední rok archivního ortofota ČÚZK snímaného do konce dubna (listnáče bez listí), podle metadat
-    mapového listu SM5 v bodě; None, když takový není. Ověřuje datum snímkování, ne jen rok."""
-    import re
-    url = ('https://ags.cuzk.gov.cz/arcgis/rest/services/Metadata/MapServer/13/query?geometryType=esriGeometryPoint'
-           f'&geometry={lon},{lat}&inSR=4326&outFields=datum_aktualizace&returnGeometry=false&f=json')
-    try:
-        d = json.loads(subprocess.run(['curl', '-s', '-f', '-m', '60', '-A', UA, url], capture_output=True, text=True).stdout)
-        txt = d['features'][0]['attributes']['datum_aktualizace']
-    except Exception:
-        return None
-    roky = [int(r) for r, mes in re.findall(r'(\d{4}): \d{1,2}\. (\d{2})\. \d{4}', txt) if int(mes) <= 4 and int(r) >= 2015]
+def rok_bez_listi(snimky):
+    """poslední rok ortofota snímaného do konce dubna (listnáče bez listí) ze snimkovani(); None, když takový není"""
+    roky = [r for r, mes in snimky if mes <= 4 and r >= 2015]
     return max(roky) if roky else None
 
 
@@ -184,7 +178,9 @@ def _laser(geo):
 def jehlicnan_laser(con, veg, zem):
     """jehličnan podle snímku bez listí potvrdí laser (taky bez listí): jehličnan vrátí body vegetace, holý listnáč
     často jen zem. Jen zem (veg 0, zem > 0) -> listnáč; snímek tu plete holou korunu nad zeleným dubnovým trávníkem
-    a stín sousedních stromů s jehličnanem. Bez bodů vůbec (mimo laser) zůstane, jak řekl snímek"""
+    a stín sousedních stromů s jehličnanem. Bez bodů vůbec (mimo laser) zůstane, jak řekl snímek.
+    Laser je starší než snímek (2009–2013): jehličnan vysazený až po skenování tak vyjde jako listnáč. Bez pojistky je to horší,
+    v Doksech by přibylo 6 458 jehličnanů (9 535 -> 15 993) a ve vzorku 18 z nich byly asi tři čtvrtiny stíny domů a živé ploty"""
     return con and (veg > 0 or zem == 0)
 
 
@@ -210,14 +206,19 @@ def main():
     for n, (tx, ty) in enumerate(tiles):
         _soubor(geo, X0, Y1, W, H, tx, ty)
         if n % 20 == 0: print('ortofoto', n, len(tiles), flush=True)
-    rok = rok_bez_listi(*geo.to_lonlat((X0 + X1) / 2, (Y0 + Y1) / 2))
+    snimky = snimkovani(*geo.to_lonlat((X0 + X1) / 2, (Y0 + Y1) / 2), UA)
+    rok = rok_bez_listi(snimky)
+    print('ortofoto snímáno', '%d/%d' % snimky[-1][::-1] if snimky else '(datum ČÚZK nevrátil)', flush=True)
     wms_bl = f'{WMS_ARCHIV}&LAYERS={rok}' if rok else None
     print('ortofoto bez listí', rok or 'není, jehličnany jen odhadem z barvy', flush=True)
     if rok:
         for tx, ty in tiles: _soubor(geo, X0, Y1, W, H, tx, ty, wms_bl, f'build/orto_bezlisti/{rok}')
     las, zem = _laser(geo) or (None, None)
     kd = cKDTree(las[:, :2]) if las is not None else None; kz = cKDTree(zem) if zem is not None else None
-    print('laser', 0 if las is None else len(las), 'bodů vegetace', flush=True)
+    # laser je starší než oba snímky: strom nepřidá ani neubere, výšku dává jen v mezích koruny ze snímku (vyska)
+    # a jehličnan ze snímku může jen vrátit na listnáč (jehlicnan_laser)
+    print('laser DMP 1G (skenováno 2009–2013, datum listu ČÚZK neuvádí)', 0 if las is None else len(las), 'bodů vegetace:',
+          'výška stromu v mezích koruny ze snímku, jehličnan jen potvrzuje', flush=True)
     have = set(tiles); out = []
     for tx, ty in tiles:
         a = _soubor(geo, X0, Y1, W, H, tx, ty)
