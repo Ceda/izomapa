@@ -1,0 +1,101 @@
+// Doplněk „Turistické trasy KČT“: značené trasy z OpenStreetMap (nastroje/trasy_kct.py, hook overlay_hook.py) jako pásová
+// značka KČT podél cesty (bílý okraj, barevný střed), jen zblízka a se zapnutými popisky. Souběh tras je v datech rozestoupený
+// vedle sebe, kusy pod korunami lesa hook vynechal; ostatní stromy a domy z čáry vyřízne drawGround. Klik na čáru: bublina s trasou.
+(() => {
+  const ID = 'trasy_kct';
+  const Izomapa = window.Izomapa;
+  if (!Izomapa) return;
+  let unsub = null, unsubClick = null, pop = null;
+  const BARVY = { red: ['#d42a2a', 'červená'], blue: ['#2360c4', 'modrá'], green: ['#239a42', 'zelená'], yellow: ['#f0c419', 'žlutá'] };
+  const DRUH = { peak: 'odbočka na vrchol', interesting_object: 'odbočka k zajímavému místu', ruin: 'odbočka ke zřícenině', spring: 'odbočka k prameni', local: 'místní trasa' };
+  const layerOn = (id) => { const e = document.getElementById(id); return !e || e.checked; };
+  const MIN_SX = 0.3;                                      // od stejného přiblížení jako rozcestníky (89-kresleni.js)
+
+  Izomapa.registerPlugin(ID, {
+    onInit(api) {
+      const D = api.getPluginData(ID);
+      if (!D || !(D.useky || []).length) return;
+      const toImg = api.toImg, gz = api.gz;
+      const segs = D.useky.map((u) => {
+        const xs = u.p.map((p) => p[0]), ys = u.p.map((p) => p[1]);
+        return { t: D.trasy[u.t], p: u.p, q: null, bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+      }).filter((s) => s.t && BARVY[s.t.barva]);
+      const dense = (p) => {                                 // body po 5 m s výškou terénu, ať čára kopíruje svah i na dlouhém rovném kusu
+        const out = [];
+        for (let k = 0; k + 1 < p.length; k++) {
+          const [ax, ay] = p[k], [bx, by] = p[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 5));
+          for (let j = 0; j < n; j++) { const x = ax + (bx - ax) * j / n, y = ay + (by - ay) * j / n; out.push([x, y, gz(x, y)]); }
+        }
+        const [x, y] = p[p.length - 1]; out.push([x, y, gz(x, y)]);
+        return out;
+      };
+      const cv = document.createElement('canvas'), g = cv.getContext('2d');
+      let drawn = [], rozc = [];                           // poslední snímek: [segment, body na obrazovce] a rozcestníky na obrazovce
+
+      unsub = api.onFrame((ctx, view) => {
+        drawn = []; rozc = [];
+        const { sx, ox, oy, cw, ch } = view;
+        if (sx < MIN_SX || !layerOn('l-labels')) return;
+        const bb = [1e9, 1e9, -1e9, -1e9];
+        for (const s of segs) {
+          if (!s.q) s.q = dense(s.p);
+          const P = s.q.map(([x, y, z]) => { const q = toImg(x, y, z); return [ox + q[0] * sx, oy + q[1] * sx]; });
+          if (P.every(([X]) => X < -20) || P.every(([X]) => X > cw + 20) || P.every(([, Y]) => Y < -20) || P.every(([, Y]) => Y > ch + 20)) continue;
+          drawn.push([s, P]);
+          bb[0] = Math.min(bb[0], s.bb[0]); bb[1] = Math.min(bb[1], s.bb[1]); bb[2] = Math.max(bb[2], s.bb[2]); bb[3] = Math.max(bb[3], s.bb[3]);
+        }
+        if (!drawn.length) return;
+        // celá obrazovka do pomocného plátna (rozměr po 128 px, ať se nepřealokuje), pak jedním drawGround s ořezem stromy a domy
+        const PW = Math.ceil(cw / 128) * 128, PH = Math.ceil(ch / 128) * 128;
+        if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; } else g.clearRect(0, 0, PW, PH);
+        const w = Math.max(3, 1.2 / 0.2 * sx);              // pás 1,2 m, barevný střed třetina (jako značka KČT)
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        for (const [col, lw] of [[null, w], [1, Math.max(1, w / 3)]]) {
+          g.lineWidth = lw;
+          for (const [s, P] of drawn) {
+            g.strokeStyle = col ? BARVY[s.t.barva][0] : '#f4f4ef';
+            g.beginPath(); P.forEach(([X, Y], k) => (k ? g.lineTo(X, Y) : g.moveTo(X, Y))); g.stroke();
+          }
+        }
+        ctx.globalAlpha = 1 - 0.55 * view.night;              // v noci tmavne s mapou
+        api.drawGround(cv, -ox / sx, -oy / sx, PW / sx, PH / sx, bb, view);
+        // rozcestník: stejný terč jako rozcAt v 70-animace.js (kruh kolem tabulek 0,6 výšky sloupku 2,6 m, poloměr max(16 px, 20 px obrázku))
+        rozc = (D.rozc || []).map(([x, y]) => { const z = gz(x, y), q = toImg(x, y, z), h = q[1] - toImg(x, y, z + 2.6)[1]; return [ox + q[0] * sx, oy + (q[1] - h * 0.6) * sx, Math.max(16, 20 * sx)]; });
+        drawn.w = w;
+      }, { layer: 'world' });
+
+      // klik na čáru (do 5 px od okraje pásu): bublina s názvem a barvou; rozcestník a čára schovaná za stromem nebo domem ne
+      const closePop = () => { if (pop) { pop.remove(); pop = null; } };
+      const near = (X, Y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], f = Math.max(0, Math.min(1, ((X - a[0]) * dx + (Y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return [Math.hypot(X - a[0] - dx * f, Y - a[1] - dy * f), f]; };
+      unsubClick = api.onMapClick?.((e) => {
+        closePop();
+        const X = e.screenX, Y = e.screenY;
+        if (!drawn.length || rozc.some(([rx, ry, rr]) => Math.hypot(rx - X, ry - Y) < rr)) return false;
+        let best = null;
+        for (const [s, P] of drawn) for (let k = 0; k + 1 < P.length; k++) {
+          const [d, f] = near(X, Y, P[k], P[k + 1]);
+          if (d <= drawn.w / 2 + 5 && (!best || d < best.d)) best = { d, s, x: s.q[k][0] + (s.q[k + 1][0] - s.q[k][0]) * f, y: s.q[k][1] + (s.q[k + 1][1] - s.q[k][1]) * f };
+        }
+        if (!best || api.occluded(best.x, best.y, gz(best.x, best.y) + 0.3)) return false;
+        const r = document.getElementById('osd')?.getBoundingClientRect(), t = best.s.t;
+        if (!r) return false;
+        pop = document.createElement('div');
+        pop.style.cssText = 'position:fixed;z-index:50;max-width:260px;padding:8px 10px;border-radius:6px;background:rgba(24,26,32,.92);color:#f2f2ee;'
+          + 'font:13px/1.35 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+        if (matchMedia('(max-width: 640px)').matches) {      // telefon: dole nad lištou jako karta místa (jako lode)
+          Object.assign(pop.style, { left: '8px', right: '8px', maxWidth: 'none', bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' });
+        } else { pop.style.left = `${Math.min(r.left + X + 12, innerWidth - 272)}px`; pop.style.top = `${Math.max(8, r.top + Y - 70)}px`; }
+        const b = document.createElement('b');
+        b.textContent = (t.nazev || '').replace(/^\[.\]\s*/, '') || 'Turistická trasa';   // OSM píše na začátek zkratku barvy, [Ž] …
+        const sw = document.createElement('span');          // malá pásová značka: bílá, barva, bílá
+        sw.style.cssText = `display:inline-block;width:18px;height:12px;margin-right:6px;vertical-align:-1px;background:linear-gradient(#fff 33%,${BARVY[t.barva][0]} 33% 67%,#fff 67%)`;
+        b.prepend(sw); pop.appendChild(b);
+        const d = document.createElement('div');
+        d.textContent = `Turistická trasa KČT, ${BARVY[t.barva][1]} značka${t.ref ? `, č. ${t.ref}` : ''}${DRUH[t.druh] ? ` (${DRUH[t.druh]})` : ''}. Podle OpenStreetMap.`;
+        pop.appendChild(d); document.body.appendChild(pop);
+        return true;
+      }, { priority: 2 });
+    },
+    onDestroy() { if (unsub) unsub(); if (unsubClick) unsubClick(); if (pop) pop.remove(); },
+  });
+})();
