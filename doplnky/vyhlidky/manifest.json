@@ -1,0 +1,9 @@
+{
+  "id": "vyhlidky",
+  "name": "Vyhlídky a studánky",
+  "version": "1.0.0",
+  "description": "Vyhlídky, studánky, prameny, pítka a lavičky na vyhlídkách z OpenStreetMap (nastroje/vyhlidky.py); zblízka malé ikonky, po najetí název, kliknutím karta s typem a výškou.",
+  "hook": "overlay_hook.py",
+  "scripts": ["vyhlidky.js"],
+  "styles": []
+}
