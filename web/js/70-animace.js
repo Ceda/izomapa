@@ -253,7 +253,7 @@
       const k = Math.min(1, (now - (g.t0 ?? -1e9)) / 6000), dn = g.closed ? k : 1 - k;
       const vx = (o.cx - o.ix) * sx, vy = (o.cy - o.iy) * sx, len = Math.hypot(vx, vy) || 1;
       const px = x + vx / len * q * 1.3, py = y - 5 * sx + vy / len * q * 1.3;   // otočný bod kousek od sloupku směrem k vozovce, ať zvednutá závora nesplyne se sloupkem
-      const a0 = -Math.PI / 2, a1 = Math.atan2(vy, vx), a = a0 + (a1 - a0) * dn;
+      const a0 = -Math.PI / 2, da = (Math.atan2(vy, vx) - a0 + 3 * Math.PI) % (2 * Math.PI) - Math.PI, a = a0 + da * dn;   // kratší oblouk: rameno se sklápí k vozovce, ne přes druhou stranu
       const ex = px + Math.cos(a) * len, ey = py + Math.sin(a) * len;
       ctx.lineCap = 'butt'; ctx.lineWidth = q * 0.55; ctx.strokeStyle = '#f4f4f0'; ctx.setLineDash([]);
       ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(ex, ey); ctx.stroke();
