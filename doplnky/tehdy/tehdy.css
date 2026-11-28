@@ -1,0 +1,20 @@
+/* Tehdy a teď: tlačítko u panelu a okno se dvěma snímky přes sebe (vlevo tehdy, vpravo dnes) */
+.tehdy-fold { width: 22px; height: 52px; min-height: 0; padding: 0; display: grid; place-items: center; font-size: 1rem; border-left: 0; }
+dialog.tehdy-dlg { max-width: 680px; }
+.tehdy-cmp { --p: 50%; position: relative; width: 100%; aspect-ratio: 1; background: #1a1f2b; overflow: hidden; border: 2px solid var(--edge); user-select: none; }
+.tehdy-cmp img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.tehdy-cmp .tehdy-tehdy { clip-path: inset(0 calc(100% - var(--p)) 0 0); }
+.tehdy-cara { position: absolute; top: 0; bottom: 0; left: var(--p); width: 3px; margin-left: -1px; background: #ffca36; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none; }
+.tehdy-cara::after { content: '◀ ▶'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; padding: 4px 6px;
+  background: #ffca36; color: #1a1f2b; font-size: .75rem; border: 2px solid #1a1f2b; }
+.tehdy-rok { position: absolute; top: 8px; padding: 2px 8px; background: rgba(16, 20, 30, .8); color: #fff; font-family: var(--display); pointer-events: none; }
+.tehdy-rok.l { left: 8px; } .tehdy-rok.r { right: 8px; }
+.tehdy-chyba { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0; padding: 6px 8px; background: rgba(120, 20, 20, .85); color: #fff; pointer-events: none; }
+/* průhledný posuvník přes celý snímek: tah prstem nebo myší kdekoli, šipky z klávesnice */
+.tehdy-cmp input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.tehdy-cmp:focus-within .tehdy-cara { background: #fff; }
+.tehdy-zdroj { margin: 10px 0 0; font-size: .75rem; color: var(--muted); line-height: 1.4; }
+@media (max-width: 720px) {
+  .tehdy-fold { width: 32px; height: 48px; border: 2px solid var(--edge); border-right: 0; }
+  dialog.tehdy-dlg { padding: 14px 12px; }
+}

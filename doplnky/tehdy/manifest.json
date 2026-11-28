@@ -1,0 +1,9 @@
+{
+  "id": "tehdy",
+  "name": "Tehdy a teď",
+  "version": "1.0.0",
+  "description": "Porovnání dnešního ortofota ČÚZK s historickou ortofotomapou z 50. let (CENIA) pro střed pohledu: dva snímky shora přes sebe s posuvníkem.",
+  "hook": "overlay_hook.py",
+  "scripts": ["tehdy.js"],
+  "styles": ["tehdy.css"]
+}

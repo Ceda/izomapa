@@ -1,0 +1,5 @@
+{
+ "pozn": "Ukázka pro doplněk tehdy (Tehdy a teď): zkopírovat do assets/doplnky/tehdy.json (tím se doplněk zapne). Klíče jsou nepovinné: rok = záložní rok historického snímku (CENIA, většinou 1952–1954), rok_dnes = záložní rok dnešního ortofota ČÚZK; prohlížeč oba roky zjišťuje sám pro střed pohledu a tyto použije, jen když se služba neozve. Snímky: Historická ortofotomapa © CENIA 2010 a © GEODIS BRNO 2010, letecké snímky VGHMÚř Dobruška © MO ČR 2009 (CC BY 4.0); Ortofoto ČR © ČÚZK – on-line.",
+ "rok": 1953,
+ "rok_dnes": 2025
+}
