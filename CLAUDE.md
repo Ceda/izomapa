@@ -220,7 +220,9 @@ Role a postupy jsou v obyčejných návodech, takže platí pro libovolného age
   ze seedu), stejný jedinec ve všech obdobích (listí, podzimní barvy druhu, holé větve se sněhem, květy). Druh, velikost a jedince
   vybírá `stromKresba` z polohy stromu; funkce je ve stejném znění v `render.html` a `web/js/82-stromy-u-cest.js` (hlídá
   `tests/test-stromy.mjs`), aby se auta schovávala za tytéž kresby. Podíly druhů: `STROM_MIX` podle prostředí, které `prep.py`
-  zapíše jako 7. pole stromu (0 les, 1 u silnice, 2 zahrada a ostatní; scéna bez něj dostane obecnou směs). Nový druh = řádek
+  zapíše jako 7. pole stromu (0 les, 1 u silnice, 2 zahrada a ostatní; scéna bez něj dostane obecnou směs). Jehličnan 2 je vždy borovice;
+  když je ve scéně čtverce aspoň jedna, jsou ostatní jehličnany smrky (`render.html` i `overlay.py` je přepíšou na 3), jinak se borovice
+  a smrk losují. Šířka kresby (`wr` v `DRUHY`) musí sedět s poloměrem koruny v `prep.py` (stromy nad vozovkou: listnatý 0,42 h, jehličnan 0,33 h). Nový druh = řádek
   v `DRUHY`, sloupec ve `STROM_MIX` a po změně nový render i export `stromy=` (dělá `postav.sh`).
 - `dzi.py`: paleta a Deep Zoom pyramidy (WebP). `compose.py`: složený náhled. `preview.py`: rychlý náhled pro web.
 - `overlay.py` + `plugins.py`: klikací vrstva (obrys budovy = konvexní obal půdorysu dole a nahoře) a zavaděč doplňků (`load_and_run_plugins`). Po úpravě budov nebo doplňků vždy spustit a zkontrolovat v prohlížeči.

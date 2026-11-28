@@ -19,6 +19,7 @@ for (const e of [-1, 0, 1, 2]) {                                 // -1 = scéna 
 }
 assert.ok(pocty(2, 0, 6)[4] > pocty(0, 0, 6)[4], 'ovocné stromy jsou v zahradě, ne v lese');
 assert.ok(pocty(1, 0)[0] > pocty(0, 0)[0], 'u silnic převládá javor a lípa');
+assert.equal(pocty(0, 3)[6], 4000, 'jehličnan 3 je smrk (scéna s borovicemi z dat)');
 assert.equal(stromKresba(A, [0, 0, 0, 2, 0, 1], 5, 5)[2], 8); assert.equal(stromKresba(A, [0, 0, 0, 9, 1, 3], 5, 5)[2], 7);   // křoví, sloupovitý
 assert.deepEqual(stromKresba(A, [1, 2, 0, 14, 0, 0, 1], 1234.56, -987.65), stromKresba(A, [1, 2, 0, 14, 0, 0, 1], 1234.5600000001, -987.6499999999), 'zaokrouhlení souřadnic');
 assert.equal(stromKresba(A, [0, 0, 0, 4, 0, 0, 0], 3, 3)[1], 0.75); assert.equal(druhy[stromKresba(A, [0, 0, 0, 30, 0, 0, 0], 3, 3)[2]].s.at(-1).includes(stromKresba(A, [0, 0, 0, 30, 0, 0, 0], 3, 3)[0]), true, 'vysoký strom bere největší kresbu');

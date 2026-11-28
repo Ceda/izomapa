@@ -1691,12 +1691,13 @@ for _o in OBL.values():                      # "skryt": změřené stromy na kon
         x, y = (float(v) for v in to_local(lo, la))
         if EXT_P.contains(Point(x, y)): T.append((x, y, hh, con, 0))
 # koruna nesmí sahat do vozovky, kudy jezdí auta (jinak auta „projíždějí stromy“): strom pryč, když je střed blíž než
-# půl šířky silnice + poloměr koruny (listnatý ~0,33 h, jehličnan ~0,2 h). Platí i pro mostovky a nájezdy.
+# půl šířky silnice + poloměr koruny. Poloměr je podle nejširší kresby v render.html (DRUHY, sloupec wr): listnatý 0,42 h (javor, dub),
+# jehličnan 0,33 h (borovice); druh se losuje až v rendereru, proto se počítá s nejširším. Platí i pro mostovky a nájezdy.
 _drv = [(l, w) for _a, l, c, w, _n in roads if c in DRIVE and c != 'service'] + [(D[0], D[4]) for D in DECKS if D[6] in DRIVE and D[6] != 'service']
 if _drv:
     _dt = shapely.STRtree([l for l, _w in _drv]); _n0 = len(T)
     def _clear(t):
-        r_ = t[2] * (0.2 if t[3] else 0.33); P_ = Point(t[0], t[1])
+        r_ = t[2] * (0.33 if t[3] else 0.42); P_ = Point(t[0], t[1])
         for k in _dt.query(P_.buffer(r_ + 8)):
             l_, w_ = _drv[k]
             if l_.distance(P_) < w_ / 2 + r_: return False

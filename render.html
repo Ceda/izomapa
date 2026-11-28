@@ -1350,7 +1350,7 @@ const STROM_MIX = [[2, 2, 2.5, 4, 0, 3, 7], [6, 1, 1, 1, 1, 2, 8], [2.5, 1.5, 1,
 function stromKresba(A, t, wx, wy) {                          // [slot atlasu, měřítko, druh]; wx, wy světové souřadnice
   const nah = (a, b, s) => { let k = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(s, 83492791); k = Math.imul(k ^ k >>> 15, 0x2c1b3c6d); k = Math.imul(k ^ k >>> 12, 0x297a2d39); return ((k ^ k >>> 15) >>> 0) / 4294967296; };
   const X = Math.round(wx * 100), Y = Math.round(wy * 100), h = t[3], e = t[6] ?? 3, jehl = t[4] ? 1 : 0;
-  let d = t[5] === 1 ? 8 : t[5] === 3 ? 7 : t[4] === 2 ? 5 : -1;   // křoví a sloupovité podle kind, jehličnan 2 = borovice
+  let d = t[5] === 1 ? 8 : t[5] === 3 ? 7 : t[4] === 2 ? 5 : t[4] === 3 ? 6 : -1;   // křoví a sloupovité podle kind, jehličnan 2 = borovice, 3 = smrk
   if (d < 0) {
     // druhy rostou ve skupinách: váhu každého druhu násobí plynulý šum po 64 m (v zahradách ne, tam je každý strom jiný)
     const ix = Math.floor(X / 6400), iy = Math.floor(Y / 6400), fx = X / 6400 - ix, fy = Y / 6400 - iy, i0 = jehl ? 5 : 0, i1 = jehl ? 7 : 5, w = [];
@@ -1548,7 +1548,7 @@ function stromKresba(A, t, wx, wy) {                          // [slot atlasu, m
     };
     const add = (L, x, y, rx) => { const xm = hw * 1.05 - rx; L.push([Math.max(cx - xm, Math.min(cx + xm, x)), y, rx]); };   // koruna nepřeroste šířku (ani buňku atlasu)
     const tuft = (L, x, y, sz) => {   // chomáč: polštář, za ním menší o kus výš a někdy třetí vedle
-      const rx = Math.max((Hpx < 50 ? 4.6 : 4) * Math.min(1, sz), Hpx * 0.105 * sz * J(0.8, 1.2));
+      const rx = Math.max((Hpx < 50 ? 5.5 : 4.6) * Math.min(1, sz), Hpx * (Hpx < 80 ? 0.14 : 0.105) * sz * J(0.8, 1.2));   // malá borovice má chomáče poměrně větší, jinak z ní zbyde kostra větví
       if (rx > 3) add(L, x + J(-0.7, 0.7) * rx, y - rx * J(0.35, 0.55), rx * J(0.6, 0.85));
       if (rx > 5 && R() < 0.3) add(L, x + (R() < 0.5 ? -1 : 1) * rx * J(0.7, 1), y + rx * J(-0.1, 0.25), rx * J(0.5, 0.7));
       add(L, x, y, rx);
@@ -1579,7 +1579,7 @@ function stromKresba(A, t, wx, wy) {                          // [slot atlasu, m
       limb(y0, sd, X, a, sz, bare);
     }
     tuft(front, tx(top), top + Hpx * 0.07, 1.1); for (const d of [-1, 1]) tuft(R() < 0.5 ? back : front, tx(top) + d * Hpx * J(0.07, 0.11), top + Hpx * J(0.11, 0.16), 0.9);   // vrcholek
-    if (Hpx > 60) for (let q = 0; q < 2; q++) { const y = cb - (cb - top) * J(0.25, 0.7); tuft(front, tx(y) + J(-4, 4) * k, y, 0.75); }   // chomáče před kmenem
+    for (let q = 0; q < (Hpx < 80 ? 4 : 2); q++) { const y = cb - (cb - top) * J(0.25, 0.7); tuft(front, tx(y) + J(-4, 4) * k * (Hpx < 80 ? 2 : 1), y, 0.75); }   // chomáče před kmenem
     if (Hpx > 60) for (let q = 0; q < 2; q++) { const y = cb + J(2, 10) * k, d = R() < 0.5 ? -1 : 1; lines.push([tx(y), y, tx(y) + d * J(2, 4), y - J(0, 2), 1]); }   // pahýly pod korunou
     const pad = ([x, y, rx], qi) => {   // plochý polštář po sloupcích: vršek půlelipsa × zuby, spodek skoro rovný
       const per = Math.max(4, Math.round(rx * 0.7)), po = Math.floor(R() * per), xc = Math.round(x), yb0 = Math.round(y), w = Math.round(rx);
@@ -1630,11 +1630,11 @@ function stromKresba(A, t, wx, wy) {                          // [slot atlasu, m
   // back podíl chomáčů za větvemi, rise stoupání větví, vw tloušťka větví, env obálka koruny [kde je nejširší, šířka dole, špičatost],
   // K kůra (tmavá, střední, světlá), st těleso pro stín [kužel?, poloměr / výška, půlvýška koruny / výška]. Pořadí je číslo druhu ve stromKresba.
   const DRUHY = [
-    { n: 'javor', f: listnac, H: [8, 13, 19], nv: 6, wr: 0.8, cb: 0.3, tw: 0.07, zuz: 0.5, lead: 0, np: 9, fill: 3, pr: 0.4, fl: 0.8, open: 0.1, back: 0.25, rise: 0.7, vw: 0.5, rag: 1.6, lean: 0.04, kriv: 0.8, env: [0.4, 0.55, 0.75], K: P('#33271f', '#574536', '#7a6450'), st: [0, 0.34, 0.35] },
+    { n: 'javor', f: listnac, H: [8, 13, 19], nv: 6, wr: 0.72, cb: 0.3, tw: 0.07, zuz: 0.5, lead: 0, np: 9, fill: 3, pr: 0.4, fl: 0.8, open: 0.1, back: 0.25, rise: 0.7, vw: 0.5, rag: 1.6, lean: 0.04, kriv: 0.8, env: [0.4, 0.55, 0.75], K: P('#33271f', '#574536', '#7a6450'), st: [0, 0.34, 0.35] },
     { n: 'briza', f: listnac, H: [7, 12, 17], nv: 6, wr: 0.5, cb: 0.3, tw: 0.04, zuz: 0.7, lead: 1, np: 11, fill: 0, pr: 0.3, fl: 1.25, open: 0.45, back: 0.3, rise: 0.9, vw: 0, rag: 2.6, trasy: 1, lean: 0.1, kriv: 2, env: [0.4, 0.5, 1.1], K: P('#8f8f86', '#c9c9c0', '#f1f1ea'), KO: [112, 112, 106], VK: P('#2a2220', '#3a2e2a', '#4a3a34'), VZ: [84, 58, 60], cary: [38, 36, 34], st: [0, 0.2, 0.34] },
-    { n: 'dub', f: listnac, H: [8, 13, 18], nv: 6, wr: 0.9, cb: 0.28, tw: 0.11, zuz: 0.35, lead: 0, np: 10, fill: 3, pr: 0.36, fl: 0.62, open: 0.1, back: 0.25, rise: 0.3, vw: 0.5, rag: 1.4, lean: 0.03, kriv: 1.2, env: [0.35, 0.8, 0.6], K: P('#2a1c12', '#4a3020', '#684830'), st: [0, 0.4, 0.36] },
+    { n: 'dub', f: listnac, H: [8, 13, 18], nv: 6, wr: 0.8, cb: 0.28, tw: 0.11, zuz: 0.35, lead: 0, np: 10, fill: 3, pr: 0.36, fl: 0.62, open: 0.1, back: 0.25, rise: 0.3, vw: 0.5, rag: 1.4, lean: 0.03, kriv: 1.2, env: [0.35, 0.8, 0.6], K: P('#2a1c12', '#4a3020', '#684830'), st: [0, 0.4, 0.36] },
     { n: 'buk', f: listnac, H: [10, 16, 23], nv: 6, wr: 0.6, cb: 0.36, tw: 0.055, zuz: 0.75, lead: 1, np: 11, fill: 3, pr: 0.42, fl: 0.6, open: 0.1, back: 0.25, rise: 0.6, vw: 0.4, rag: 1.4, lean: 0.02, kriv: 0.4, env: [0.35, 0.55, 0.9], K: P('#3a3a38', '#6b6a64', '#96948a'), st: [0, 0.27, 0.32] },
-    { n: 'ovocny', f: listnac, H: [5, 8], nv: 6, wr: 0.9, cb: 0.3, tw: 0.07, zuz: 0.5, lead: 0, np: 6, fill: 2, pr: 0.5, fl: 0.85, open: 0, back: 0.2, rise: 0.5, vw: 0.5, rag: 1.6, lean: 0.07, kriv: 1, env: [0.45, 0.6, 0.7], kvet: 1, st: [0, 0.4, 0.35] },
+    { n: 'ovocny', f: listnac, H: [5, 8], nv: 6, wr: 0.75, cb: 0.3, tw: 0.07, zuz: 0.5, lead: 0, np: 6, fill: 2, pr: 0.5, fl: 0.85, open: 0, back: 0.2, rise: 0.5, vw: 0.5, rag: 1.6, lean: 0.07, kriv: 1, env: [0.45, 0.6, 0.7], kvet: 1, st: [0, 0.4, 0.35] },
     { n: 'borovice', f: borovice, H: [9, 15, 22], nv: 4, wr: 0.6, st: [0, 0.27, 0.22] },
     { n: 'smrk', f: smrk, H: [9, 15, 22], nv: 4, wr: 0.4, snih: winter, st: [1, 0.19] },
     { n: 'sloup', f: sloup, H: [5, 14], nv: 3, wr: 0.22, st: [1, 0.11] },
@@ -1675,6 +1675,7 @@ function stromKresba(A, t, wx, wy) {                          // [slot atlasu, m
   }), n);
   allMats.push(bb.material);
   const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+  if (T.some((t) => t[4] === 2)) for (const t of T) if (t[4] === 1) t[4] = 3;   // scéna s borovicemi z dat (mesto.json): ostatní jehličnany jsou smrky, borovice se nelosují navíc
   const druh = new Uint8Array(n);
   T.forEach((t, i) => {
     const [x, y, z, h] = t, [sl, s_, d] = stromKresba(META, t, x + OFFX, y + OFFY);   // světové souřadnice
