@@ -1779,6 +1779,13 @@ if _drv:
     print('stromů nad vozovkou odstraněno', _n0 - len(T))
 tz = ground(np.array([t[0] for t in T]), np.array([t[1] for t in T]))
 trees = [[round(t[0], 2), round(t[1], 2), round(float(z), 2), round(t[2], 1), t[3], t[4]] for t, z in zip(T, tz)]
+# prostředí stromu (7. pole: 0 les, 1 u silnice, 2 zahrada a ostatní): podle něj render.html i prohlížeč míchají druhy (stromKresba)
+if trees:
+    _tp = shapely.points([t[:2] for t in trees]); _pros = np.full(len(trees), 2)
+    if _drv: _pros[np.unique(shapely.STRtree(_tp).query([l for l, _w in _drv], predicate='dwithin', distance=12)[1])] = 1
+    _les = shapely.unary_union([r.geom for _, r in land.iterrows() if r['class'] in ('forest', 'wood') and r.geom.geom_type != 'Point'])
+    shapely.prepare(_les); _pros[shapely.contains(_les, _tp)] = 0
+    for t, p in zip(trees, _pros): t.append(int(p))
 print('stromů', len(trees))
 
 # ---------------- hřbitovy: hroby, náhrobky, sochy ----------------
@@ -1787,7 +1794,7 @@ cem_union = shapely.unary_union([r.geom for _, r in lu.iterrows() if r['class'] 
 cem_prep = shapely.prepared.prep(cem_union)
 # skryté stromy zůstávají v seznamu (kind = 2), aby se v rendereru neposunulo pořadí náhodných barev
 # na hřbitovech prořídit stromy (výchozí 70 % skrýt), aby byly vidět hroby
-trees = [t[:5] + [2] if cem_prep.contains(Point(t[0], t[1])) and h01(wkey(t[0], t[1])) >= _cem_cfg.get('tree_keep', 0.3) else t for t in trees]
+trees = [t[:5] + [2] + t[6:] if cem_prep.contains(Point(t[0], t[1])) and h01(wkey(t[0], t[1])) >= _cem_cfg.get('tree_keep', 0.3) else t for t in trees]
 nograve = shapely.geometry.GeometryCollection()
 _hook('cemetery')
 trees = [t for t in trees if EXT_P.contains(Point(t[0], t[1]))]
