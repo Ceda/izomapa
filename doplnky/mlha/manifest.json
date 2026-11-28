@@ -1,0 +1,8 @@
+{
+  "id": "mlha",
+  "name": "Ranní opar nad vodou",
+  "version": "1.0.0",
+  "description": "Za úsvitu na jaře a na podzim (v létě jen občas a slabě) leží nad hladinou jezera nízký opar, vlní se, unáší ho vítr a s postupem rána řídne; jen za klidného počasí bez deště a sněhu, ne každé ráno (podle data, všichni vidí totéž).",
+  "hook": "overlay_hook.py",
+  "scripts": ["mlha.js"]
+}

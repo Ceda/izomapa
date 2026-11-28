@@ -1,0 +1,5 @@
+{
+  "_pozn": "Ranní opar nad vodou. Zapnutí: zkopíruj do assets/doplnky/mlha.json (stačí i {}). Obrys jezera bere doplněk z assets/doplnky/lode.json (voda), rybníky z dat čtverců (rybniky_ha = nejmenší plocha v ha, 0 = bez rybníků). Do voda níže patří jen další ruční plochy jako prstence [[lat, lon], …] obkreslené z ortofota ČÚZK; nesmí se překrývat s jinou vodou. Vyzkoušení: ?mlha=1 v adrese mapy.",
+  "rybniky_ha": 2,
+  "voda": []
+}
