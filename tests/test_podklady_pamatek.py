@@ -1,5 +1,5 @@
 """python -m unittest tests/test_podklady_pamatek.py: přerušené stažení listu DMP ani výpadek Commons nerozbijí podklady památek (bez sítě)."""
-import io, json, os, shutil, sys, tempfile, types, unittest, urllib.request, zipfile
+import io, json, os, shutil, sys, tempfile, types, unittest, zipfile
 from unittest import mock
 from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
