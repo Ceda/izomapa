@@ -156,11 +156,11 @@ Ukazuj uživateli výřezy před a po.
 
 Role a postupy jsou v obyčejných návodech, takže platí pro libovolného agenta:
 
-- `navody/kontrola_mapy.md` kontrola postavené mapy, `navody/pribehy.md` rešerše příběhů míst,
+- `navody/kontrola_mapy.md` kontrola postavené mapy, `navody/kontrola_budov.md` významné budovy proti skutečnosti, `navody/pribehy.md` rešerše příběhů míst,
   `navody/review.md` kontrola změny před pull requestem, `pamatky/ZADANI_MODELARE.md` modelář a rešeršér památek.
-- Skills (vstupní body postupů): `nove-mesto`, `mhd`, `pamatky`, `kontrola-mapy`, `pred-pr` v `.claude/skills/`
+- Skills (vstupní body postupů): `nove-mesto`, `mhd`, `pamatky`, `kontrola-mapy`, `kontrola-budov`, `pred-pr` v `.claude/skills/`
   (Claude Code) a stejně v `.agents/skills/` (Codex). Obě kopie musí být stejné (`tests/test_navody.py`).
-- Claude Code má navíc agenty v `.claude/agents/`: `modelar`, `reserser`, `kontrolor-mapy`, `pribehy`, `reviewer`.
+- Claude Code má navíc agenty v `.claude/agents/`: `modelar`, `reserser`, `kontrolor-mapy`, `kontrolor-budov`, `pribehy`, `reviewer`.
   Jsou to tenké odkazy na návody výše; model dědí od hlavní session (`inherit`), levnější jde zadat při spuštění.
 
 ## Změny obecného kódu (pull request autorovi)
