@@ -1344,6 +1344,54 @@ function pamModely(W, R, X) {
   }
 }
 
+// ---------- skály (prep.py z assets/skaly.json): pískovcové sloupy se zaobleným vrškem, instancovaně ----------
+// sloup [x, y, spodek, vršek, poloměr, odstín]; aw.w = výška v sloupu 0 (pata) .. 1 (vršek) pro vlhkou patu
+if (scene.skaly && scene.skaly.length) {
+  const rockMat = mat(/* glsl */`
+    varying vec3 vC; varying vec3 vN; varying vec3 vW; varying vec4 vA;
+    void main(){
+      if (uLights > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+      vec3 n = fn(normalize(vN));
+      vec3 col = vC;
+      vec2 q = vW.xz + uOff;
+      float lay = vW.y + 0.4 * sin(q.x * 0.5 + q.y * 0.35);           // vodorovné lavice pískovce, mírně zvlněné
+      if (fract(lay / 1.7) < 0.1) col *= 0.8;
+      else if (fract(lay / 1.7) > 0.55 && fract(lay / 1.7) < 0.6) col *= 1.08;
+      float s = hash(floor(q * 1.6));                                   // svislé tmavé pruhy (stékající voda, spáry)
+      if (s > 0.82 && fract(lay / 3.4) < 0.75) col *= 0.8; else if (s < 0.12) col *= 1.06;
+      col *= mix(0.72, 1.0, smoothstep(0.0, 0.3, vA.w));               // vlhká tmavší pata
+      if (vA.w < 0.25 && uSeason < 2.5) col = mix(col, vec3(0.36, 0.40, 0.26), 0.35 * (1.0 - vA.w / 0.25));   // mech u paty
+      if (n.y > 0.5) {                                                   // vršek: mech a lišejník, v zimě sníh
+        float h = hash(floor(q * 1.2));
+        col = winter() ? (n.y > 0.6 && h > 0.15 ? SNOW : col) : mix(col, uSeason > 1.5 ? vec3(0.46, 0.42, 0.30) : vec3(0.38, 0.45, 0.27), h > 0.5 ? 0.55 : 0.15);
+      }
+      gl_FragColor = vec4(shade(col, n, vW), 1.0);
+    }`, {}, THREE.DoubleSide);
+  const K = 6, ring = (r, y) => Array.from({ length: K }, (_, i) => [Math.cos(i / K * Math.PI * 2) * r, y, Math.sin(i / K * Math.PI * 2) * r]);
+  const band = (B, a, b, wa, wb) => {                                   // plášť mezi prstenci a (dole) a b (nahoře)
+    const A = [0, 0, 1, wa], W = [0, 0, 1, wb];
+    for (let i = 0; i < K; i++) { const j = (i + 1) % K; pushTri(B, a[i], b[i], b[j], [1, 1, 1], [A, W, W]); pushTri(B, a[i], b[j], a[j], [1, 1, 1], [A, W, A]); }
+  };
+  // tělo: lehce zúžený hranol výšky 1; vršek: zaoblená čepice výšky 0.5 (v poloměrech)
+  const bodyB = newBuf(); band(bodyB, ring(1, 0), ring(0.92, 1), 0, 1);
+  const capB = newBuf(), cr = [[0.92, 0], [0.86, 0.2], [0.7, 0.38], [0.42, 0.5]];
+  for (let k = 0; k < cr.length - 1; k++) band(capB, ring(...cr[k]), ring(...cr[k + 1]), 1, 1);
+  const top = ring(...cr[cr.length - 1]);
+  for (let i = 1; i < K - 1; i++) pushTri(capB, top[0], top[i + 1], top[i], [1, 1, 1], [0, 0, 1, 1]);
+  const SK = scene.skaly, body = new THREE.InstancedMesh(geom(bodyB), rockMat, SK.length), cap = new THREE.InstancedMesh(geom(capB), rockMat, SK.length);
+  const PAL = [[0.86, 0.72, 0.48], [0.80, 0.72, 0.56], [0.85, 0.65, 0.43], [0.76, 0.68, 0.52]];   // okrový až šedobéžový pískovec
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0);
+  SK.forEach(([x, y, zb, zt, r, v], i) => {
+    const capH = Math.min(0.5 * r, 0.35 * (zt - zb)), bh = zt - zb - capH;
+    q.setFromAxisAngle(Y, v * 7.0);
+    m4.compose(new THREE.Vector3(x, zb, -y), q, new THREE.Vector3(r, bh, r)); body.setMatrixAt(i, m4);
+    m4.compose(new THREE.Vector3(x, zb + bh, -y), q, new THREE.Vector3(r, capH / 0.5, r)); cap.setMatrixAt(i, m4);
+    const a = PAL[Math.floor(v * 4) % 4], b = PAL[(Math.floor(v * 4) + 1) % 4], t = (v * 4) % 1, l = 0.94 + 0.12 * ((v * 13.7) % 1);
+    col.setRGB(...a.map((c, k) => (c + (b[k] - c) * t * 0.5) * l)); body.setColorAt(i, col); cap.setColorAt(i, col);
+  });
+  body.frustumCulled = cap.frustumCulled = false; world.add(body); world.add(cap);
+}
+
 // ---------- stromy: pixel-art sprity (billboardy) + neviditelná tělesa pro stíny ----------
 // Kresby dělá generátor podle druhu: z čísla (druh, velikost, varianta) vyroste kostra (kmen, větve, chomáče listí) a ta se
 // oblékne podle ročního období. Stejné číslo = stejný strom ve všech obdobích. Atlas se kreslí jednou na render.
@@ -1755,6 +1803,7 @@ const ext = (x, h, y) => {
     for (const [x, y] of b.p) ext(x, btop, y);
   }
   for (const t of scene.trees) ext(t[0], t[2] + t[3], t[1]);
+  for (const s of scene.skaly || []) ext(s[0], s[3], s[1]);
   for (const st of Object.values(window.PAM_STATS)) if (st.vrsek > -1e8) {   // vlastní modely památek (věž může být vyšší než budova v datech)
     const [a, b, c, d] = st.obalka; for (const [x, y] of [[a, b], [c, b], [c, d], [a, d]]) ext(x - OFFX, st.vrsek + 2, y - OFFY);
   }
