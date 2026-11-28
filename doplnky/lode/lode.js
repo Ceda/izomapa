@@ -409,22 +409,109 @@
         const spr = { c: cv, x0, y0 }; SPR.set(key, spr); return spr;
       }
 
+      // Lochneska (vtip, "prisera"): v každém okně interval_min minut se s pravděpodobností "sance" (výchozí 0,5) jednou vynoří
+      // u lodi, kajaku nebo plavce na vodě, spolkne ho (do konce okna se nekreslí) a zase se ponoří. Okno a chvíle z hodin;
+      // oběť z kajaků a plavců vyjde všem stejně, šlapadla a plachetnice bloumají u každého návštěvníka jinak. ?lochneska=1 = hned a každých 35 s.
+      const PR = D.prisera, NTEST = new URLSearchParams(location.search).get('lochneska') === '1', T0 = Date.now();
+      const NWIN = NTEST ? 35 : Math.max(3, PR?.interval_min ?? 20) * 60, NEP = 26, GULP = 8;
+      let nes = null;                                      // {w, t0, ref, x, y (oběť), mx, my (příšera), p (zastavená poloha kajaku)}
+      const drawnN = [];                                   // příšera na obrazovce [x, y, š, v] pro kliknutí
+      if (NTEST) window.lochneska = () => nes;           // test: stav epizody v konzoli
+      const nesWindow = (now) => {
+        if (NTEST) { const w = Math.floor((now - T0) / 1000 / NWIN); return { w, t0: T0 + (w * NWIN + 1.5) * 1000 }; }
+        if (!PR) return null;
+        const w = Math.floor(now / 1000 / NWIN);
+        return rnd(w * 1.7 + 11) < (PR.sance ?? 0.5) ? { w, t0: (w * NWIN + 60 + rnd(w * 3.1 + 7) * (NWIN - NEP - 120)) * 1000 } : null;
+      };
+      const nesSpot = (x, y) => {                          // příšera 4 m od oběti směrem od břehu, sama aspoň 4 m od břehu a nezakrytá korunami u břehu
+        const nq = voda.near(x, y), d0 = Math.atan2(y - nq[1], x - nq[0]);
+        for (const da of [0, 0.7, -0.7, 1.4, -1.4, Math.PI]) { const p = [x + Math.cos(d0 + da) * 4, y + Math.sin(d0 + da) * 4]; if (ok(p[0], p[1], 4) && !api.occluded(p[0], p[1], gz(p[0], p[1]) + 1)) return p; }
+        return null;
+      };
+      const nesStart = (W0, view, cand) => {
+        let c = cand[Math.floor(rnd(W0.w * 5.3 + 2) * cand.length)];
+        if (NTEST) {                                       // test: oběť nejblíž středu obrazovky, bez oběti jen vynoření
+          const cx = (view.cw / 2 - view.ox) / view.sx, cy = (view.ch / 2 - view.oy) / view.sx, dd = (q) => { const p = toImg(q[1], q[2], 0); return Math.hypot(p[0] - cx, p[1] - cy); };
+          c = cand.sort((a, b) => dd(a) - dd(b)).find((q) => nesSpot(q[1], q[2]));   // nejbližší, u které se příšera vynoří na očích
+          for (let k = 0; k < 1500 && !c; k++) {             // nikdo na vodě: místo na vodě nejblíž středu obrazovky
+            const q = [null, voda.box[0] + rnd(k * 2) * (voda.box[2] - voda.box[0]), voda.box[1] + rnd(k * 2 + 1) * (voda.box[3] - voda.box[1])];
+            if (ok(q[1], q[2], 8)) cand.push(q);
+            if (k === 1499) c = cand.sort((a, b) => dd(a) - dd(b)).find((q) => nesSpot(q[1], q[2]));
+          }
+        }
+        const m = c && nesSpot(c[1], c[2]);
+        return m ? { w: W0.w, t0: W0.t0, ref: c[0], x: c[1], y: c[2], p: c[3], mx: m[0], my: m[1] } : { w: W0.w, none: true };
+      };
+      const NG = '#3f8f4a', ND = '#2c6b37', NL = '#8fc47a', NO = 'rgba(24,26,32,0.9)';
+      function drawNessie(ctx, view, nt) {
+        drawnN.length = 0;
+        const { sx, ox, oy } = view, hpx = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]), bp = hpx * 0.25 * sx;   // článek 25 cm
+        const z = gz(nes.mx, nes.my), A = toImg(nes.mx, nes.my, z), V = toImg(nes.x, nes.y, gz(nes.x, nes.y));
+        if (bp < 0.5 || !view.vis(A[0], A[1], 80) || api.occluded(nes.mx, nes.my, z + 1)) return;
+        const X = ox + A[0] * sx, Y = oy + A[1] * sx, vx = (V[0] - A[0]) * sx / bp, vy = (V[1] - A[1]) * sx / bp, dir = vx < 0 ? -1 : 1;
+        const ring = (px, py, a) => {                      // kruhy na vodě: elipsy 2:1, rozbíhají se a blednou
+          if (a < 0 || a > 5) return;
+          ctx.strokeStyle = 'rgba(236,246,255,0.8)'; ctx.lineWidth = Math.max(1, bp * 0.3);
+          for (let k = 0; k < 3; k++) { const r = (a * 1.8 - k * 1.1) * hpx * sx; if (r <= 0) continue; ctx.globalAlpha = 0.7 * (1 - a / 5); ctx.beginPath(); ctx.ellipse(px, py, r, r / 2, 0, 0, 6.2832); ctx.stroke(); }
+          ctx.globalAlpha = 1;
+        };
+        ring(X, Y, nt); ring(X + vx * bp, Y + vy * bp, nt - GULP); ring(X, Y, nt - 15);
+        const rise = Math.max(0, Math.min(1, nt / 3, (19 - nt) / 4)), sink = (1 - rise) * 22;
+        if (rise <= 0) return;
+        const H0 = [dir * 9, -16], ease = (f) => f * f * (3 - 2 * f), lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+        const neckUp = ease(Math.max(0, Math.min(1, (nt - 3) / 3))), Vt = [vx, vy - 1];
+        let head = lerp([dir * 6, -2], H0, neckUp), open = nt > 5.5 && nt < GULP;
+        if (nt > 6.5 && nt < GULP) head = lerp(H0, Vt, ease((nt - 6.5) / 1.5));                  // výpad k oběti
+        else if (nt >= GULP && nt < 9.5) head = lerp(Vt, H0, ease((nt - GULP) / 1.5));          // a zpátky nahoru
+        else if (nt >= 9.5 && nt < 14) head = [H0[0], H0[1] + (Math.sin(nt * 9) > 0 ? 1 : 0)]; // žvýká
+        const clip = rise < 1;                             // při vynořování a ponoru je vidět jen část nad hladinou
+        if (clip) { ctx.save(); ctx.beginPath(); ctx.rect(X - 60 * bp, Y - 60 * bp, 120 * bp, 60 * bp); ctx.clip(); }
+        const R = (bx, by, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(X + (dir > 0 ? bx : -bx - w) * bp), Math.round(Y + (by + sink) * bp), Math.ceil(w * bp), Math.ceil(h * bp)); };
+        const RO = (bx, by, w, h, c) => { const e = Math.max(1, bp * 0.4) / bp; R(bx - e, by - e, w + 2 * e, h + 2 * e, NO); R(bx, by, w, h, c); };
+        for (const [cx, w, h] of [[-16, 2, 1], [-11, 4, 2], [-5, 6, 4], [1, 6, 3]]) for (let i = 0; i < h; i++) {   // ocas a hrby, stupňovitě
+          const ww = Math.max(1, Math.round(w * Math.sqrt(1 - (i / h) ** 2))); RO(cx - ww / 2, -i - 1, ww, 1, i === h - 1 ? NL : NG);
+        }
+        const P0 = [6, 0], P2 = [head[0] * dir, head[1]], C = [6, P2[1] * 0.6], segs = [];   // krk: Bézierova křivka v souřadnicích bez zrcadlení
+        for (let k = 0; k <= 14; k++) { const f = k / 14, g = 1 - f; segs.push([g * g * P0[0] + 2 * g * f * C[0] + f * f * P2[0], g * g * P0[1] + 2 * g * f * C[1] + f * f * P2[1], 3.2 - f * 1.2]); }
+        for (const [x, y, w] of segs) RO(x - w / 2, y - w / 2, w, w, NG);
+        for (const [x, y, w] of segs) R(x + w / 2 - 0.8, y - w / 2 + 0.3, 0.8, w - 0.6, NL);   // světlejší hrdlo vpředu
+        const [hx, hy] = P2;                                // hlava: čumák dopředu, oko vzadu nahoře, otevřená tlama
+        RO(hx - 1.5, hy - 2, 5, 2, NG); RO(hx - 1.5, hy + (open ? 1 : 0), 4.5, 1, ND);
+        if (open) R(hx - 1, hy, 4, 1, '#a8323a');
+        R(hx - 0.5, hy - 1.6, 1, 1, '#f2f0ea'); R(hx, hy - 1.6, 0.5, 0.6, '#1b1c22'); R(hx + 2.8, hy - 1.8, 0.4, 0.4, '#1b1c22');
+        if (clip) ctx.restore();
+        const sp = nt - GULP;                               // šplouchnutí v místě oběti
+        if (sp >= 0 && sp < 1.2) { ctx.fillStyle = '#eef6ff'; for (let k = 0; k < 10; k++) { const a = rnd(k + 70) * 6.28, v = 3 + rnd(k + 80) * 4; R(dir * (vx + Math.cos(a) * v * sp), vy - (v * 2.2 * sp - 9 * sp * sp) + Math.sin(a) * sp * 2 - sink, 0.8, 0.8, '#eef6ff'); } }
+        drawnN.push(X - 18 * bp, Y - 22 * bp + sink * bp, 36 * bp, 24 * bp);
+      }
+
       unsub = api.onFrame((ctx, view, t) => {
         const dt = Math.min(0.1, view.dt || 0), { sx, ox, oy } = view;
         drawnS.length = 0;
         if (view.season === 'winter') { drawIce(ctx, view, dt); return; }   // v zimě je jezero zamrzlé: žádné lodě ani koupání
         const day = view.night > 0.45 ? 0 : 1, share = (SEASON[view.season] ?? 0) * (WEATHER[view.weather] ?? 1) * day;
-        const smallShare = share * (view.eco ? 0.5 : 1);
+        const smallShare = share * (view.eco ? 0.5 : 1), nowMs = Date.now();
+        const windF = view.wind && view.wind.strength > 1.5 ? 0.4 : 1;   // od ~4,5 m/s na kajaku jezdí málokdo
+        const swimOn = view.season === 'summer' && view.weather === 'clear' && view.night <= 0.3 && layerOn('l-people'), swimQ = (view.eco ? 0.5 : 1) * (1 - 0.8 * view.night);
+        const W0 = (PR || NTEST) && nesWindow(nowMs);
+        if (!W0 || nowMs < W0.t0 || (nes && nes.w !== W0.w)) nes = null;
+        else if (!nes && (day || NTEST)) {                  // začátek epizody: kandidáti, kteří jsou právě na vodě
+          const cand = [], tr = layerOn('l-traffic');
+          if (tr) for (const K of kayaks) if (K.q < smallShare * windF) { const p = kayakPose(K, W0.t0); cand.push([K, p.x, p.y, p]); }
+          if (swimOn) for (const s of swimmers) if (s.q <= swimQ) cand.push([s, s.x + Math.sin(view.now / 1000 * 0.05 + s.ph) * 2, s.y + Math.cos(view.now / 1000 * 0.04 + s.ph * 1.3) * 2]);
+          if (tr) for (const b of boats) if (b.q < smallShare) cand.push([b, b.x, b.y]);
+          nes = nesStart(W0, view, cand);
+        }
+        const nt = nes && !nes.none ? (nowMs - nes.t0) / 1000 : -1, held = (o) => nt >= 0 && nes.ref === o, gone = (o) => held(o) && nt >= GULP;
         if (layerOn('l-traffic')) {
           const list = [...moored];
-          for (const b of boats) if (b.q < smallShare) { stepBoat(b, dt); list.push(b); }
+          for (const b of boats) if (b.q < smallShare && !gone(b)) { if (held(b)) b.moving = false; else stepBoat(b, dt); list.push(b); }   // oběť příšery ztuhne
           for (const S of ships) {                           // s jízdním řádem pluje i za deště a večer, mimo plavbu kotví
             if (!S.dep && S.q >= share) continue;
             const p = shipPose(S, Date.now(), view.season);
             list.push({ ...p, kind: 'P' + S.i + (p.moving ? 'p' : ''), c: S.spec, len: S.len, ship: S });
           }
-          const windF = view.wind && view.wind.strength > 1.5 ? 0.4 : 1;   // od ~4,5 m/s na kajaku jezdí málokdo
-          for (const K of kayaks) if (K.q < smallShare * windF) list.push(kayakPose(K, Date.now()));
+          for (const K of kayaks) if (K.q < smallShare * windF && !gone(K)) list.push(held(K) ? { ...nes.p, moving: false, paddle: undefined } : kayakPose(K, nowMs));
           if (sx > 0.12) {
             const q = Math.max(1, Math.round(sx));
             const drawn = list.map((b) => { const [ix, iy] = toImg(b.x, b.y, gz(b.x, b.y)); return [b, ix, iy]; }).filter((e) => view.vis(e[1], e[2], 200)).sort((p, r) => p[2] - r[2]);
@@ -455,17 +542,17 @@
             }
           }
         }
+        if (nt >= 0 && nt < NEP && sx > 0.12) drawNessie(ctx, view, nt); else drawnN.length = 0;
         // koupající: jen v létě za jasna ve dne
-        if (view.season !== 'summer' || view.weather !== 'clear' || view.night > 0.3 || (!swimmers.length && !beach.length) || !layerOn('l-people')) return;
+        if (!swimOn || (!swimmers.length && !beach.length)) return;
         const hpx = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]), u = hpx * 0.1 * sx;   // bod 10 cm jako u chodců
         if (u < 0.3) return;
         const tt = view.now / 1000, list = [];
         for (const s of swimmers) {
-          if (s.q > (view.eco ? 0.5 : 1) * (1 - 0.8 * view.night)) continue;
-          const x = s.x + Math.sin(tt * 0.05 + s.ph) * 2, y = s.y + Math.cos(tt * 0.04 + s.ph * 1.3) * 2, ip = toImg(x, y, gz(x, y));
+          if (s.q > swimQ || gone(s)) continue;
+          const x = held(s) ? nes.x : s.x + Math.sin(tt * 0.05 + s.ph) * 2, y = held(s) ? nes.y : s.y + Math.cos(tt * 0.04 + s.ph * 1.3) * 2, ip = toImg(x, y, gz(x, y));
           if (view.vis(ip[0], ip[1], 30) && !api.occluded(x, y, gz(x, y) + 0.3)) list.push([s, ip]);
         }
-        const nowMs = Date.now();
         for (const o of beach) {
           if (o.q > (view.eco ? 0.5 : 1) * (1 - 0.8 * view.night)) continue;
           const [x, y, mv] = beachPos(o, nowMs), z = gz(x, y), ip = toImg(x, y, z);
@@ -569,16 +656,18 @@
         closePop();
         const r = document.getElementById('osd')?.getBoundingClientRect();
         const hit = [...drawnS].reverse().find(([x, y, w, h]) => e.screenX >= x - 6 && e.screenX <= x + w + 6 && e.screenY >= y - 6 && e.screenY <= y + h + 6);
-        if (!r || !hit || !hit[4].nazev) return false;
+        const [nx, ny, nw, nh] = drawnN, nHit = drawnN.length && e.screenX >= nx && e.screenX <= nx + nw && e.screenY >= ny && e.screenY <= ny + nh;
+        if (!r || (!nHit && (!hit || !hit[4].nazev))) return false;
         pop = document.createElement('div');
         pop.style.cssText = 'position:fixed;z-index:50;max-width:260px;padding:8px 10px;border-radius:6px;background:rgba(24,26,32,.92);color:#f2f2ee;'
           + 'font:13px/1.35 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.4)';
         if (matchMedia('(max-width: 640px)').matches) {   // telefon: dole nad lištou jako karta místa (40-mobil.css), ne přes panel
           Object.assign(pop.style, { left: '8px', right: '8px', maxWidth: 'none', bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' });
         } else { pop.style.left = `${Math.min(r.left + e.screenX + 12, innerWidth - 272)}px`; pop.style.top = `${Math.max(8, r.top + e.screenY - 70)}px`; }
-        const b = document.createElement('b'); b.textContent = `${hit[4].nazev} · ilustrační provoz`; pop.appendChild(b);
+        const b = document.createElement('b'); b.textContent = nHit ? 'Lochneska · smyšlená postava' : `${hit[4].nazev} · ilustrační provoz`; pop.appendChild(b);
         const t = document.createElement('div');
-        t.textContent = `${hit[4].popis ? hit[4].popis + ' ' : ''}Poloha lodi je odvozená z jízdního řádu, ne skutečná.`;
+        t.textContent = nHit ? 'Jezerní příšera je jen vtip mapy, stejně jako celý ilustrační provoz na jezeře. Nikoho doopravdy nesnědla: spolknutá loď nebo plavec se za pár minut vrátí v pořádku. Koupat se dá klidně dál.'
+          : `${hit[4].popis ? hit[4].popis + ' ' : ''}Poloha lodi je odvozená z jízdního řádu, ne skutečná.`;
         pop.appendChild(t); document.body.appendChild(pop);
         return true;
       }, { priority: 5 });
