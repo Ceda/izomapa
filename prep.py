@@ -11,6 +11,8 @@ import geo
 from geo import HALF, HREF
 from nastroje.tabulky import radky
 from nastroje.tenis import tenis_mrizka
+from nastroje.budovy import karta, vychozi_zdi
+from nastroje.zastavky import nastupiste_pas, pristresky
 
 DATA = sys.argv[1] if len(sys.argv) > 1 else 'data'
 CHUNK = tuple(int(v) for v in sys.argv[2].split(',')) if len(sys.argv) > 2 else (0, 0)
@@ -59,7 +61,7 @@ RUIAN = json.load(open('assets/ruian_budovy.json', encoding='utf-8')) if os.path
 # oblasti podle skutečnosti (tuning/oblast.py): stromy z ortofota a DMP, barvy střech, ruční úpravy budov
 OBL = json.load(open('assets/oblasti.json', encoding='utf-8')) if os.path.exists('assets/oblasti.json') else {}
 for _o in OBL.values():
-    for _k, _v in list(_o['b_auto'].items()) + list(_o['b'].items()): SAT['b'][_k] = {**SAT['b'].get(_k, {}), **_v}
+    for _k, _v in list(_o.get('b_auto', {}).items()) + list(_o.get('b', {}).items()): SAT['b'][_k] = {**SAT['b'].get(_k, {}), **_v}
 HREBENY = json.load(open('assets/hrebeny.json', encoding='utf-8')) if os.path.exists('assets/hrebeny.json') else {}   # nastroje/hrebeny.py
 # tvar střechy z laseru (nastroje/tvary_strech.py): id -> [tvar, sklon °, [[lon, lat, úhel hřebene °, délka, šířka], …]], jen jisté
 TVARY = json.load(open('assets/tvary_strech.json', encoding='utf-8')) if os.path.exists('assets/tvary_strech.json') else {}
@@ -386,6 +388,8 @@ for _, r in inf.iterrows():                             # autobusové nádraží
     if r['class'] == 'bus_station' and r.geom.geom_type in ('Polygon', 'MultiPolygon'): fill(r.geom, C['parking'], block=True)
 for _, r in inf.iterrows():
     if r['class'] == 'platform' and r.subtype == 'transit' and r.geom.geom_type in ('Polygon', 'MultiPolygon') and r.geom.area < 2000: fill(r.geom, C['paved'], block=True)
+    elif r['class'] == 'platform' and dict(r.source_tags if r.get('source_tags') is not None else {}).get('railway') == 'platform':
+        for l in lines(r.geom): fill(nastupiste_pas(l), C['paved'], block=True)    # nástupiště vlaku zakreslené čarou: pás 3 m
 for q in UP['paved']: fill(Polygon([to_local(lo, la) for la, lo in q]), C['paved'], block=True)
 
 wat = load('water')
@@ -927,7 +931,9 @@ CLS_CZ = {'house': 'rodinný dům', 'detached': 'rodinný dům', 'residential': 
           'shed': 'kůlna', 'barn': 'stodola', 'service': 'technická budova', 'office': 'kanceláře',
           'semidetached_house': 'dvojdům', 'terrace': 'řadový dům', 'bungalow': 'bungalov', 'hotel': 'hotel',
           'dormitory': 'kolej', 'hospital': 'zdravotnictví', 'greenhouse': 'skleník', 'roof': 'přístřešek',
-          'cabin': 'chata', 'farm': 'usedlost', 'farm_auxiliary': 'hospodářská budova', 'transportation': 'stavba pro dopravu'}
+          'cabin': 'chata', 'farm': 'usedlost', 'farm_auxiliary': 'hospodářská budova', 'transportation': 'stavba pro dopravu',
+          'train_station': 'nádraží', 'toilets': 'toalety', 'public': 'veřejná budova', 'transformer_tower': 'trafostanice',
+          'shelter': 'přístřešek', 'allotment_house': 'zahradní chatka', 'bunker': 'bunkr', 'hut': 'chatka', 'carport': 'přístřešek pro auta'}
 
 
 def hexcol(s, fallback):
@@ -1350,7 +1356,8 @@ for _, r in bld.iterrows():
         else:
             total = {'garage': 2.6, 'garages': 2.6, 'shed': 2.4, 'carport': 2.4, 'apartments': 16, 'industrial': 7,
                      'warehouse': 7, 'school': 12, 'university': 14, 'civic': 9, 'commercial': 9, 'retail': 6}.get(c)
-            if total is None: total = 2.8 if area < 30 else (6.0 + roofh) if area < 300 else 9.0
+            # bez typu a laseru: malá stavba (chatka v kempu, zahradní domek) přízemní, ne dvoupatrová
+            if total is None: total = 2.8 if area < 30 else ((vychozi_zdi(area) if c in ('', 'yes') and r.id not in DMP else 6.0) + roofh) if area < 300 else 9.0
         if dsp and 'rh' in dsp and parts: roofh = float(dsp['rh'])
         eave = max(2.2, total - roofh) if rs != 'flat' else max(2.2, total)
         if dsp and 'h' in dsp: eave = float(dsp['h'])
@@ -1471,7 +1478,8 @@ for _, r in bld.iterrows():
             if b.get('dz'): top_ = max(top_, b['e'] + max(q[6] for q in b['dz']))
         pam_ = pam_vrsek(key)                                          # vlastní model památky: vršek modelu (i s věží)
         if pam_ is not None: top_ = pam_
-        binfo.append({'id': bid, 'oid': key, 'name': nm, 'cls': CLS_CZ.get(c, 'budova' if not c else c), 'floors': floors,
+        nm_, cls_ = karta(nm, c, so, CLS_CZ)                          # název a typ v kartě: ruční upřesnění (upresneni.json b) má přednost
+        binfo.append({'id': bid, 'oid': key, 'name': nm_, 'cls': cls_, 'floors': floors,
                       'h': round(total, 1), 'roof': rs, 'addr': adrs, 'lon': round(float(lon), 6), 'lat': round(float(lat), 6),
                       'ring': ring_, 'top': round(top_, 2), 'base': round(base, 2), **({'pam': 1} if pam_ is not None else {}),
                       **({'roof_geometry': {'eave': b['e'], 'height': b['rh'], 'parts': b['parts']}}
@@ -1561,7 +1569,7 @@ print('budov', len(buildings), 'z toho od sousedů', sum(1 for b in buildings if
 
 # ---------------- mobiliář, lampy, oplocení ----------------
 props = {'bench': [], 'lamp': [], 'bin': [], 'recycling': [], 'shelter': [], 'tower': [], 'pole': []}
-lamp_pts = []
+lamp_pts = []; _zast = []
 for _, r in inf.iterrows():
     g = r.geom; k = r['class']
     if g.geom_type != 'Point' or not AREA.contains(g): continue
@@ -1575,9 +1583,9 @@ for _, r in inf.iterrows():
     elif k == 'power_tower': props['tower'].append([g.x, g.y, z, ang])
     elif k == 'power_pole': props['pole'].append([g.x, g.y, z, ang])
     elif k in ('bus_stop', 'platform'):
-        if any(math.hypot(g.x - s[0], g.y - s[1]) < 14 for s in props['shelter']): continue
         nd2 = nearest_dir(g, drive_tree, drive_lines, 20)
-        props['shelter'].append([g.x, g.y, z, nd2[0] if nd2 else ang])
+        _zast.append((g.x, g.y, dict(r.source_tags if r.get('source_tags') is not None else {}).get('shelter'), [g.x, g.y, z, nd2[0] if nd2 else ang]))
+props['shelter'] = [_zast[i][3] for i in pristresky(_zast)]   # OSM shelter=no bez přístřešku, z bodů do 14 m přednost shelter=yes
 # lampy podél ulic (v datech jich je jen pár desítek)
 lamp_tree = shapely.STRtree(lamp_pts) if lamp_pts else None
 bm_arr = np.asarray(bmask)

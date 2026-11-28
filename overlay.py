@@ -233,7 +233,7 @@ for chunk in chunks:
             c0 = bpoly.representative_point()
             hits = [AREAS[i] for i in AREA_TREE.query(c0) if AREAS[i][2].contains(c0) and AREAS[i][0] < 400000]
             if hits: name = min(hits, key=lambda a: a[0])[1]
-        pl = list(dict.fromkeys(p[2] for p in inside if p[2] != name))[:4]
+        pl = list(dict.fromkeys(p[2] for p in inside if (p[2] or "").casefold() != (name or "").casefold()))[:4]   # název opravený v upresneni.json (jiná velká písmena) se neopakuje
         cxi, cyi = round(float(np.mean([p[0] for p in pts]))), round(float(np.mean([p[1] for p in pts])))
         for a in b['addr']:
             addr_index.append([a, K, cxi, cyi, len(buildings)])
