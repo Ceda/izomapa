@@ -5,7 +5,7 @@
 // Kajaky a kánoe jezdí tam a zpět podél břehu (5–30 m od něj, mimo trasu parníku) a jejich poloha se počítá z hodin.
 // V létě za jasného počasí se u pláží koupou lidé a na plážích leží, sedí a chodí k vodě (slunečníky, deky). Jen ve dne a v sezóně (v létě nejvíc, na jaře a na podzim málo,
 // v zimě nic), za deště a mlhy méně. Lodě se kreslí jako vozidla mapy (kvádry stínované sluncem, obrys 1 px, cache
-// podle druhu a směru), plavci jako chodci (bod 10 cm). Lodě patří k vrstvě Doprava, plavci k vrstvě Lidé.
+// podle druhu a směru), plavci po bodech 10 cm; lidé, kteří stojí, jdou nebo bruslí, jsou postavy chodců mapy (api.drawPerson). Lodě patří k vrstvě Doprava, plavci k vrstvě Lidé.
 // V zimě (zimní dlaždice kreslí jezero jako led) jezdí po ledu ve dne za jasna lední jachty a snowkiteři (podle větru,
 // v bezvětří skoro nikdo) a u břehu bruslí lidé ("zima" v datech). Ilustrační provoz, na led se smí jen v mrazivé zimě.
 (() => {
@@ -204,7 +204,8 @@
 
       // lidé na plážích (plaze[].lezaci): leží na dekách, sedí, chodí k vodě a zpět, děti; slunečníky. Místa pevně podle čísla pláže
       // a postavy, chůze k vodě podle hodin: všichni návštěvníci vidí totéž
-      const beachC = document.createElement('canvas'), beachG = beachC.getContext('2d');
+      // zakrytí stromem nebo domem se u postav neptá každý snímek: stojící stačí jednou za 2 s, jdoucí za 0,3 s (rozložené podle q)
+      const skryte = (o, x, y, z, now, ms) => { if (!(now < o.hT)) { o.hid = api.occluded(x, y, z); o.hT = now + ms * (0.75 + 0.5 * o.q); } return o.hid; };
       const kmen = (x, y) => (D.stromy || []).some((t) => Math.hypot(t[0] - x, t[1] - y) < 1.2);   // deka pod korunou ano, postava v kmeni ne
       const TOWEL = ['#e8402a', '#2f6fd1', '#f2c230', '#f2f0ea', '#2aa36b', '#e0629a', '#7a3fa8'], beach = [];
       (D.plaze || []).forEach((P, bi) => {
@@ -212,7 +213,7 @@
         for (let k = 0, t = 0; k < N && t < N * 80; t++) {
           const z = 3000 + bi * 7001 + t * 3, x = x0 + rnd(z) * (x1 - x0), y = y0 + rnd(z + 1) * (y1 - y0);
           if (!A.inside(x, y) || A.dist(x, y) < 1.5 || voda.inside(x, y) || kmen(x, y)) continue;
-          const w = bi * 1000 + k++, r = rnd(w + 7), o = { x, y, q: rnd(w + 8), d: rnd(w + 9) < 0.5 ? 1 : -1, skin: SKIN[w % SKIN.length], hair: HAIR[w % HAIR.length], suit: CAPS[(w + 1) % CAPS.length], towel: TOWEL[w % TOWEL.length] };
+          const w = bi * 1000 + k++, r = rnd(w + 7), o = { x, y, q: rnd(w + 8), d: rnd(w + 9) < 0.5 ? 1 : -1, skin: SKIN[w % SKIN.length], hair: HAIR[w % HAIR.length], suit: CAPS[(w + 1) % CAPS.length], towel: TOWEL[w % TOWEL.length], oi: w % 160 };
           o.m = r < 0.45 ? 'lie' : r < 0.7 ? 'sit' : r < 0.85 ? 'walk' : 'kid';
           if (o.m === 'walk') { const wq = voda.near(x, y), d = Math.hypot(wq[0] - x, wq[1] - y); o.wq = [x + (wq[0] - x) * (d + 1.5) / d, y + (wq[1] - y) * (d + 1.5) / d]; o.T = 2 * (d + 1.5) / 1.1 + 40 + rnd(w + 10) * 60; o.off = rnd(w + 11) * o.T; }
           beach.push(o);
@@ -222,7 +223,7 @@
       const beachPos = (o, now) => {
         if (o.m !== 'walk') return [o.x, o.y, 0];
         const ph = ((now / 1000 + o.off) % o.T + o.T) % o.T, d = Math.hypot(o.wq[0] - o.x, o.wq[1] - o.y), tw = d / 1.1, rest = (o.T - 2 * tw) / 2;
-        const f = ph < tw ? ph / tw : ph < tw + rest ? 1 : ph < 2 * tw + rest ? 1 - (ph - tw - rest) / tw : 0, mv = (ph < tw || (ph >= tw + rest && ph < 2 * tw + rest)) ? 1 : 0;
+        const f = ph < tw ? ph / tw : ph < tw + rest ? 1 : ph < 2 * tw + rest ? 1 - (ph - tw - rest) / tw : 0, mv = ph < tw ? 1 : ph >= tw + rest && ph < 2 * tw + rest ? -1 : 0;   // k vodě, zpět, stojí
         return [o.x + (o.wq[0] - o.x) * f, o.y + (o.wq[1] - o.y) * f, mv];
       };
 
@@ -238,13 +239,12 @@
         }
         return pick(b.x, b.y, 300, b.mg, null, [b.x, b.y]);
       };
-      const SUITS = ['#d8352a', '#2f6fd1', '#2aa36b', '#e0a020', '#7a3fa8', '#1d1f24'];
       (Z.bruslari || []).forEach((P, bi) => {
         const h = W(P.q);
         for (let k = 0; k < (P.pocet ?? 12); k++) {
           const z = 500 + bi * 100 + k, p = pick(h[0], h[1], P.radius ?? 140, 8); if (!p) continue;
-          ice.push({ kind: 'br', x: p[0], y: p[1], home: h, R: P.radius ?? 140, mg: 8, v: 2 + rnd(z) * 2.5, tr: 3, q: rnd(z + 1), h: rnd(z + 2) * 6.28, wait: rnd(z + 3) * 8,
-            col: SUITS[z % SUITS.length], hat: CAPS[(z + 3) % CAPS.length], skin: SKIN[z % SKIN.length], ph: rnd(z + 4) * 6.28, next: (b) => pick(b.home[0], b.home[1], b.R, b.mg, null, [b.x, b.y]), pause: () => 1 + Math.random() * 6 });
+          ice.push({ kind: 'br', oi: z % 160, x: p[0], y: p[1], home: h, R: P.radius ?? 140, mg: 8, v: 2 + rnd(z) * 2.5, tr: 3, q: rnd(z + 1), h: rnd(z + 2) * 6.28, wait: rnd(z + 3) * 8,
+            ph: rnd(z + 4) * 6.28, next: (b) => pick(b.home[0], b.home[1], b.R, b.mg, null, [b.x, b.y]), pause: () => 1 + Math.random() * 6 });
         }
       });
       for (let k = 0; k < (Z.jachty ?? 0); k++) {            // lední jachty: napříč větrem (nejrychlejší kurz), dlouhé dráhy
@@ -254,8 +254,8 @@
       }
       for (let k = 0; k < (Z.kitari ?? 0); k++) {            // snowkiting: jízdy napříč větrem tam a zpět (jen po větru by se za hodinu všichni sjeli u závětrného břehu)
         const z = 800 + k, p = pick(bc[0], bc[1], bR, 30); if (!p) continue;
-        ice.push({ kind: 'kt', x: p[0], y: p[1], mg: 30, v: 6 + rnd(z) * 4, tr: 1.5, q: rnd(z + 1), h: rnd(z + 2) * 6.28, wait: rnd(z + 3) * 10, len: 2,
-          col: SUITS[(z + 1) % SUITS.length], kite: [['#e8402a', '#f2c230'], ['#2f6fd1', '#f2f0ea'], ['#2aa36b', '#f2c230'], ['#e0629a', '#1d1f24']][k % 4], ph: rnd(z + 4) * 6.28,
+        ice.push({ kind: 'kt', oi: z % 160, x: p[0], y: p[1], mg: 30, v: 6 + rnd(z) * 4, tr: 1.5, q: rnd(z + 1), h: rnd(z + 2) * 6.28, wait: rnd(z + 3) * 10, len: 2,
+          kite: [['#e8402a', '#f2c230'], ['#2f6fd1', '#f2f0ea'], ['#2aa36b', '#f2c230'], ['#e0629a', '#1d1f24']][k % 4], ph: rnd(z + 4) * 6.28,
           next: (b) => legTo(b, [1.2, 1.95], 150, 450), pause: () => 3 + Math.random() * 10 });
       }
 
@@ -338,23 +338,25 @@
         for (const s of swimmers) {
           if (s.q > (view.eco ? 0.5 : 1) * (1 - 0.8 * view.night)) continue;
           const x = s.x + Math.sin(tt * 0.05 + s.ph) * 2, y = s.y + Math.cos(tt * 0.04 + s.ph * 1.3) * 2, ip = toImg(x, y, gz(x, y));
-          if (view.vis(ip[0], ip[1], 30) && !api.occluded(x, y, gz(x, y) + 0.3)) list.push([s, ip]);
+          if (view.vis(ip[0], ip[1], 30) && !skryte(s, x, y, gz(x, y) + 0.3, view.now, 2000)) list.push([s, ip]);
         }
         const nowMs = Date.now();
         for (const o of beach) {
           if (o.q > (view.eco ? 0.5 : 1) * (1 - 0.8 * view.night)) continue;
           const [x, y, mv] = beachPos(o, nowMs), z = gz(x, y), ip = toImg(x, y, z);
-          if (view.vis(ip[0], ip[1], 40) && !(o.m === 'umb' && api.occluded(x, y, z + 1.2))) list.push([o, ip, mv, x, y, z]);   // slunečník se spodkem za korunou celý pryč (samotná stříška nad korunou mate)
+          if (view.vis(ip[0], ip[1], 40) && !skryte(o, x, y, z + (o.m === 'umb' ? 1.2 : 0.3), view.now, mv ? 300 : 2000)) list.push([o, ip, mv, x, y, z]);   // slunečník se spodkem za korunou celý pryč (samotná stříška nad korunou mate)
         }
         list.sort((a, b) => a[1][1] - b[1][1]);
-        let g = ctx;                                          // pláž se kreslí do pomocného plátna, stromy a domy před postavou ji po pixelech oříznou
-        const R = (X, Y, x0, y0, w, h, c) => { g.fillStyle = c; g.fillRect(X + x0 * u, Y + y0 * u, w * u, h * u); };
-        const OUT = 'rgba(24,26,32,0.85)', PX = Math.ceil(13 * u) + 1, PY = Math.ceil(29 * u) + 1, PW = 2 * PX, PH = PY + Math.ceil(3 * u) + 1;   // okraj postavy i slunečníku v bodech
-        if (beachC.width !== PW || beachC.height !== PH) { beachC.width = PW; beachC.height = PH; }
+        const R = (X, Y, x0, y0, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(X + x0 * u, Y + y0 * u, w * u, h * u); };
+        const OUT = 'rgba(24,26,32,0.85)';
         for (const [s, ip, mv, wx, wy, wz] of list) {
-          if (s.m) {                                          // pláž: postavy po 10 cm jako plavci; d zrcadlí ležící a sedící
-            g = beachG; g.clearRect(0, 0, PW, PH);
-            const X = PX, Y = PY, M = (x0, y0, w, h, c) => R(X, Y, s.d > 0 ? x0 : -x0 - w, y0, w, h, c);
+          const X = Math.round(ox + ip[0] * sx), Y = Math.round(oy + ip[1] * sx);
+          if (s.m === 'walk' || s.m === 'kid') {             // stojí nebo jde k vodě: postava chodce mapy v plavkách
+            api.drawPerson(wx, wy, wz, s.oi, { kid: s.m === 'kid', swim: s.suit, season: 'summer', dx: s.m === 'walk' ? (s.wq[0] - s.x) * (mv || 1) : s.d, dy: s.m === 'walk' ? (s.wq[1] - s.y) * (mv || 1) : -1, frame: mv ? Math.floor(nowMs / 250 + s.oi) % 4 : 0 }, view);
+            continue;
+          }
+          if (s.m) {                                          // deka, ležící, sedící, slunečník: body po 10 cm; d zrcadlí ležící a sedící
+            const M = (x0, y0, w, h, c) => R(X, Y, s.d > 0 ? x0 : -x0 - w, y0, w, h, c);
             if (s.m === 'umb') {
               R(X, Y, -9, -1, 18, 3, 'rgba(60,44,20,0.18)'); R(X, Y, -0.5, -23, 1, 23, '#e8e4da');
               R(X, Y, -12.5, -26.5, 25, 5, OUT); R(X, Y, -4, -28, 8, 2, OUT);
@@ -364,15 +366,10 @@
               M(-7.5, -2.5, 15, 5, OUT); M(-7, -2, 14, 4, s.towel);
               if (s.m === 'lie') { M(-4.5, -3, 10, 3, OUT); M(-4, -2.5, 9, 2, s.skin); M(-0.5, -2.5, 3, 2, s.suit); M(-6.5, -3.5, 3, 3, OUT); M(-6, -3, 2, 2, s.skin); M(-6, -3, 2, 1, s.hair); }
               else { M(-1, -3, 5, 2.5, OUT); M(-0.5, -2.5, 4, 1.5, s.skin); M(-3, -9, 4, 7, OUT); M(-2.5, -8.5, 3, 5, s.skin); M(-2.5, -4.5, 3, 2, s.suit); M(-3, -12, 4, 4, OUT); M(-2.5, -11.5, 3, 3, s.skin); M(-2.5, -11.5, 3, 1, s.hair); }
-            } else {                                          // stojí nebo jde k vodě; dítě menší
-              const k = s.m === 'kid' ? 0.65 : 1, Q = (x0, y0, w, h, c) => R(X, Y, x0 * k, y0 * k, w * k, h * k, c), st = mv && Math.sin(nowMs / 160 + s.x) > 0 ? 1 : 0;
-              Q(-2.5, -16.5, 5, 16.5, OUT); Q(-1.5, -6, 1, 6 - st, s.skin); Q(0.5, -6, 1, 5 + st, s.skin); Q(-2, -9, 4, 3, s.suit); Q(-2, -13, 4, 4, s.skin); Q(-1.5, -16, 3, 3, s.skin); Q(-1.5, -16, 3, 1, s.hair);
             }
-            g = ctx;
-            api.drawOccluded(beachC, ip[0] - PX / sx, ip[1] - PY / sx, PW / sx, PH / sx, wx, wy, wz + 0.3, view);
             continue;
           }
-          const X = Math.round(ox + ip[0] * sx), Y = Math.round(oy + ip[1] * sx), bob = Math.sin(tt * 2 + s.ph * 5) > 0.6 ? 1 : 0, Yb = Y + bob * u;
+          const bob = Math.sin(tt * 2 + s.ph * 5) > 0.6 ? 1 : 0, Yb = Y + bob * u;
           R(X, Y, -4, 0, 2, 1, 'rgba(236,246,255,0.7)'); R(X, Y, 2, 0, 2, 1, 'rgba(236,246,255,0.7)'); R(X, Y, -2, 1, 4, 1, 'rgba(236,246,255,0.45)');
           if (s.kind === 1) {                                 // stojí po pás ve vodě: trup v plavkách a ruce
             R(X, Yb, -3, -6, 6, 6, 'rgba(24,26,32,0.85)'); R(X, Yb, -2, -5, 4, 5, s.skin); R(X, Yb, -2, -3, 4, 3, s.suit); R(X, Yb, -3, -5, 1, 3, s.skin); R(X, Yb, 2, -5, 1, 3, s.skin);
@@ -392,7 +389,7 @@
         setWind(w);
         const eco = view.eco ? 0.5 : 1, windShare = Math.max(0, Math.min(1, (st - 0.3) / 0.7)) * eco;
         const traffic = layerOn('l-traffic') && sx > 0.12, people = layerOn('l-people');
-        const hpx = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]), u = hpx * 0.2125 * sx;   // postava 1,7 m = 8 bodů jako bruslaři na kluzišti
+        const u = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * sx;   // bod 10 cm jako u chodců
         const list = [];
         for (const b of ice) {
           const on = b.kind === 'br' ? people && b.q < eco : traffic && b.q < windShare;
@@ -411,12 +408,12 @@
             api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, b.x, b.y, gz(b.x, b.y) + 0.5, view);
             continue;
           }
-          const hid = api.occluded(b.x, b.y, gz(b.x, b.y) + 1);   // postava za stromem na břehu
-          const uu = Math.max(u, 0.5), B = (bx, by, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(X + bx * uu, Y - by * uu, ww * uu, hh * uu); };
-          if (b.kind === 'br') {                             // bruslař: zimní bunda, čepice, ruce se při jízdě kývají
-            if (u < 0.5 || hid) continue;
-            const sw = b.moving && Math.sin(tt * 3 + b.ph) > 0 ? 1 : 0;
-            B(-1, 1, 3, 1, '#9aa0a8'); B(-1, 4, 2, 3, '#2a2c31'); B(-1, 7, 2, 3, b.col); B(-2 + sw * 3, 6, 1, 2, b.col); B(-1, 8, 2, 1, b.skin); B(-1, 9, 2, 1, b.hat);
+          // bruslaři a kiteři jsou stejné postavy jako chodci mapy v zimním oblečení; za stromem nebo domem na břehu se nekreslí
+          const z = gz(b.x, b.y), hid = skryte(b, b.x, b.y, z + 1, view.now, 300), dx = Math.cos(b.h), dy = Math.sin(b.h);
+          if (b.kind === 'br') {                             // bruslař: při jízdě střídá nohy pomaleji než chodec
+            if (hid) continue;
+            ctx.fillStyle = 'rgba(236,246,255,0.7)'; ctx.fillRect(X - 3 * u, Y, 6 * u, Math.max(1, u));   // rýha v ledu pod bruslemi
+            api.drawPerson(b.x, b.y, z, b.oi, { season: 'winter', dx, dy, frame: b.moving ? Math.floor(tt * 3 + b.ph) % 4 : 0 }, view);
             continue;
           }
           // snowkiter: postava na prkně, drak výš po větru na dvou šňůrách, oblouk napříč větrem
@@ -433,8 +430,9 @@
           arc.forEach((a, i) => { ctx.fillStyle = b.kite[i % 2]; ctx.fillRect(Math.round(ox + a[0] * sx) - kq / 2, Math.round(oy + a[1] * sx) - kq / 2, kq, kq); });
           }
           if (hid) continue;
-          if (b.moving) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; for (let k = 1; k <= 4; k++) { const p = toImg(b.x - Math.cos(b.h) * k * 1.5, b.y - Math.sin(b.h) * k * 1.5, gz(b.x, b.y)); ctx.globalAlpha = 1 - k / 5; ctx.fillRect(Math.round(ox + p[0] * sx), Math.round(oy + p[1] * sx), Math.max(1, uu * 2), Math.max(1, uu)); } ctx.globalAlpha = 1; }
-          B(-3, 1, 6, 1, '#f2f0ea'); B(-1, 4, 2, 3, '#2a2c31'); B(-1, 7, 2, 3, b.col); B(-1, 8, 2, 1, '#e8b894'); B(-1, 9, 2, 1, '#1d1f24');
+          if (b.moving) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; for (let k = 1; k <= 4; k++) { const p = toImg(b.x - Math.cos(b.h) * k * 1.5, b.y - Math.sin(b.h) * k * 1.5, z); ctx.globalAlpha = 1 - k / 5; ctx.fillRect(Math.round(ox + p[0] * sx), Math.round(oy + p[1] * sx), Math.max(1, u * 4), Math.max(1, u * 2)); } ctx.globalAlpha = 1; }
+          ctx.fillStyle = '#1b1c22'; ctx.fillRect(X - 7.5 * u, Y - 1.5 * u, 15 * u, 3 * u); ctx.fillStyle = '#f2f0ea'; ctx.fillRect(X - 7 * u, Y - u, 14 * u, 2 * u);   // prkno 1,4 m
+          api.drawPerson(b.x, b.y, z, b.oi, { season: 'winter', dx, dy }, view);
         }
       }
     },
