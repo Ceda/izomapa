@@ -1,0 +1,6 @@
+{
+  "pozn": "Ilustrační rybáři (doplněk rybari). Obrys vody, pláže, parníky, půjčovny a bruslaře bere z assets/doplnky/lode.json, nebo z vlastního \"voda\" (prstence [lat, lon]). pocet = nejvýš rybářů najednou (lodky = loděk), rozestup = m mezi místy na břehu, mista = ruční místa na břehu [lat, lon], breh_auto: false = jen ruční místa.",
+  "pocet": {"breh": 24, "lodky": 4, "led": 16},
+  "rozestup": 30,
+  "mista": []
+}
