@@ -41,9 +41,14 @@
       return true;
     },
     drawOccluded: (img, ix, iy, iw, ih, x, y, z, view) => drawBehindTrees(img, ix, iy, iw, ih, x, y, z, view.sx, view.ox, view.oy),   // obrázek v pixelech mapy, ořízne ho, co je před bodem (x, y, z)
-    drawGround(img, ix, iy, iw, ih, bbox, view) {                        // plocha ležící na terénu (stopa, skvrna) v pixelech mapy, oříznutá stromy a domy, které na ní stojí nebo před ní; bbox = [x0, y0, x1, y1] plochy v m
+    // plocha ležící na terénu (stopa, skvrna) v pixelech mapy, oříznutá stromy a domy, které na ní stojí nebo před ní; bbox = [x0, y0, x1, y1]
+    // plochy v m. Ořez je drahý: s plátnem out se výsledek nekreslí do mapy, ale uloží do něj (mezipaměť, ve snímku ho pak stačí vložit)
+    drawGround(img, ix, iy, iw, ih, bbox, view, out) {
       const c = (v, d) => Math.floor(v / 16) + d;                        // buňky stromů +-2 (32 m) kolem plochy: korunu přes ni může mít i strom stojící vedle
-      drawBehindTrees(img, ix, iy, iw, ih, 0, 0, 0, view.sx, view.ox, view.oy, [c(bbox[0], -2), c(bbox[1], -2), c(bbox[2], 2), c(bbox[3], 2)]);
+      const cells = [c(bbox[0], -2), c(bbox[1], -2), c(bbox[2], 2), c(bbox[3], 2)];
+      if (!out) return drawBehindTrees(img, ix, iy, iw, ih, 0, 0, 0, view.sx, view.ox, view.oy, cells);
+      out.width = Math.round(iw * view.sx); out.height = Math.round(ih * view.sx);   // nastavení rozměru plátno i smaže
+      drawBehindTrees(img, ix, iy, iw, ih, 0, 0, 0, view.sx, -ix * view.sx, -iy * view.sx, cells, out.getContext('2d'));
     },
     addTrees(list) {                                                     // stromy [x, y, z, výška, jehličnan, druh] (jako trees v datech čtverce) navíc pro occluded a drawOccluded
       for (const t of list || []) {

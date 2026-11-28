@@ -60,7 +60,10 @@ def postav(raw: dict[str, Any], zab: dict[str, Any], to_local: Callable[[float, 
     return {'pole': pole, 'louky': louky, 'stroje': int(raw.get('stroje', 5))}
 
 
-def stromy_u_poli(polygony: list, scene_trees, okraj: float = 15.0) -> list[list]:
+OKRAJ = 15.0                                              # m: pás před polem k jihozápadu, odkud koruna stromu zasáhne do stopy
+
+
+def stromy_u_poli(polygony: list, scene_trees, okraj: float = OKRAJ) -> list[list]:
     """Stromy ze scén čtverců na polích a do `okraj` m od nich k jihozápadu (remízky, stromy na kraji), aby jimi prohlížeč ořízl
     stopu. Pohled je od jihozápadu: korunu přes pole má jen strom na něm nebo před ním, stromy za polem by jen zvětšily data
     (v Doksech 22 500 stromů v pásu kolem polí, z toho 13 700 na poli a před ním).
@@ -108,6 +111,20 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         for c in geo.CHUNKS:
             f = Path(geo.chunk_dir(c), 'scene.json')
             if f.is_file():
-                sc.append((*geo.chunk_center(c), H, json.loads(f.read_text(encoding='utf-8'))['trees']))
-        out['stromy'] = stromy_u_poli(polys, sc)
+                sc.append((c, (*geo.chunk_center(c), H, json.loads(f.read_text(encoding='utf-8'))['trees'])))
+        # stromy po čtvercích do site/doplnky/pole/stromy_<i>_<j>.json (prohlížeč je stáhne, až je pole vidět zblízka), v overlay.json
+        # jen otisk souboru (verze v adrese) a u pole seznam čtverců, jejichž stromy potřebuje
+        cil = Path(ctx['site_dir'], 'doplnky', ctx['plugin_id'])
+        cil.mkdir(parents=True, exist_ok=True)
+        out['stromy'] = {}
+        for c, s in sc:
+            t = stromy_u_poli(polys, [s])
+            if t:
+                txt = json.dumps(t, separators=(',', ':'))
+                (cil / f'stromy_{c[0]}_{c[1]}.json').write_text(txt, encoding='utf-8')
+                out['stromy'][f'{c[0]}_{c[1]}'] = hashlib.md5(txt.encode()).hexdigest()[:8]
+        for P, g in zip(out['pole'] + out['louky'], polys):
+            x0, y0, x1, y1 = g.buffer(OKRAJ + 3).bounds
+            P['st'] = [f'{i}_{j}' for (i, j), s in sc if f'{i}_{j}' in out['stromy']
+                       and s[0] - H < x1 and s[0] + H > x0 and s[1] - H < y1 and s[1] + H > y0]
     return out
