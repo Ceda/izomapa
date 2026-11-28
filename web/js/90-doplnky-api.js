@@ -1,3 +1,4 @@
+  const SWIM = {};                                             // oblečení chodce přepsané na plavky (drawPerson)
   window.Izomapa = {
     libs: pluginLibs,
     registerLib(id, api) { if (id) pluginLibs[id] = api; },
@@ -45,6 +46,20 @@
         const q = tgk(t[0], t[1]); if (!TG.has(q)) TG.set(q, []);
         const c = TG.get(q); if (!c.some((s) => s[0] === t[0] && s[1] === t[1])) c.push(t);   // strom u cesty už v datech čtverce je
       }
+    },
+    // postava jako chodci mapy (75-chodci.js: body po 10 cm, oblečení podle období) v bodě světa; i = číslo postavy (oblečení),
+    // o = { kid, dx, dy: směr pohybu ve světě, frame: krok 0–3, season, swim: barva plavek }. Zakrytí neřeší (occluded);
+    // vrátí false, když je mapa moc oddálená a postava se nekreslí
+    drawPerson(x, y, z, i, o, view) {
+      const u = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * view.sx;
+      if (u < 0.3) return false;
+      const season = o.season || state.season, kid = !!o.kid, key = season + (kid ? 'k' : '') + i + (o.swim ? 's' + o.swim : '');
+      let f = outfitOf(season, i, kid);
+      if (o.swim) f = SWIM[key] || (SWIM[key] = { ...f, top: 'tank', topC: i % 2 ? o.swim : f.skin, bot: 'shorts', botC: o.swim, shoes: f.skin, bag: null, hat: null, scarf: null, gloves: null, glasses: false });
+      const ip = toImg(x, y, z), s1 = toImg(x + (o.dx || 0), y + (o.dy || 0), z), X = view.ox + ip[0] * view.sx, Y = view.oy + ip[1] * view.sx;
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(X - 2.5 * u, Y - 0.6 * u, 5 * u, Math.max(1, u));
+      ctx.drawImage(personSprite(f, key, s1[1] < ip[1], s1[0] < ip[0], o.frame || 0, Math.min(4, Math.round(state.night * 5)), false), X - (PCX + 1.5) * u, Y - (PBASE + 2) * u, (PGW + 2) * u, (PGH + 2) * u);
+      return true;
     },
     latLonToWorld: (lat, lon) => [(lon - cam.lon0) * cam.kx, (lat - cam.lat0) * cam.ky],
     worldToLatLon: (x, y) => { const [lon, lat] = lonlat(x, y); return [lat, lon]; },
