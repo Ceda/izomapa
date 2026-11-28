@@ -16,6 +16,7 @@ if info['mpp'] != MPP_OVERLAY:          # detailní rozlišení: dlaždice jsou 
     info = {**info, 'mpp': MPP_OVERLAY, 'width': round(info['width'] * k), 'height': round(info['height'] * k)}
 im = Image2D(info)
 W, H = info['width'], info['height']
+ROZC_ = json.load(open('assets/rozcestniky.json', encoding='utf-8')) if os.path.exists('assets/rozcestniky.json') else []   # nastroje/rozcestniky.py
 OFF = (0.0, 0.0)          # posun aktuálně zpracovávaného čtverce (lokální -> společné souřadnice)
 
 
@@ -300,7 +301,8 @@ for chunk in chunks:
     _wk = walk_of(chunk).get('walk', {})   # stromy u všech pěších cest, ať se za ně chodci schovají (cesty lesem vypadly výš)
     ln_ = [shapely.LineString([(x - OFF[0], y - OFF[1]) for x, y in w_]) for w_ in _wk.get('l', []) if len(w_) > 1] + \
       [shapely.LineString([(x, y) for x, y, _ in r['p']]) for r in src['roads'] if len(r['p']) > 1] + \
-          [shapely.LineString([(x, y) for x, y, _ in l]) for l in src.get('trams', []) + src.get('pistes', []) if len(l) > 1]
+          [shapely.LineString([(x, y) for x, y, _ in l]) for l in src.get('trams', []) + src.get('pistes', []) if len(l) > 1] + \
+            [shapely.Point(*(np.subtract(to_local(lo, la), OFF))) for la, lo, *_ in ROZC_]   # rozcestníky: za korunou se schovají
     vtrees = []
     if ln_ and T_:
         # vysoký strom zakryje i silnici daleko za sebou (pohled shora z jihozápadu): bere se strom, který je od cesty blíž než 1,7 × výška
