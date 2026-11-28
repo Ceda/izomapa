@@ -21,7 +21,7 @@
   function stromKresba(A, t, wx, wy) {                          // [slot atlasu, měřítko, druh]; wx, wy světové souřadnice
     const nah = (a, b, s) => { let k = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(s, 83492791); k = Math.imul(k ^ k >>> 15, 0x2c1b3c6d); k = Math.imul(k ^ k >>> 12, 0x297a2d39); return ((k ^ k >>> 15) >>> 0) / 4294967296; };
     const X = Math.round(wx * 100), Y = Math.round(wy * 100), h = t[3], e = t[6] ?? 3, jehl = t[4] ? 1 : 0;
-    let d = t[5] === 1 ? 8 : t[5] === 3 ? 7 : t[4] === 2 ? 5 : -1;   // křoví a sloupovité podle kind, jehličnan 2 = borovice
+    let d = t[5] === 1 ? 8 : t[5] === 3 ? 7 : t[4] === 2 ? 5 : t[4] === 3 ? 6 : -1;   // křoví a sloupovité podle kind, jehličnan 2 = borovice, 3 = smrk
     if (d < 0) {
       // druhy rostou ve skupinách: váhu každého druhu násobí plynulý šum po 64 m (v zahradách ne, tam je každý strom jiný)
       const ix = Math.floor(X / 6400), iy = Math.floor(Y / 6400), fx = X / 6400 - ix, fy = Y / 6400 - iy, i0 = jehl ? 5 : 0, i1 = jehl ? 7 : 5, w = [];

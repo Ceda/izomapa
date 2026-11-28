@@ -293,7 +293,8 @@ for chunk in chunks:
         _lt = shapely.STRtree(ln_); _pt = shapely.points([(t[0], t[1]) for t in T_])
         hit_ = _lt.query(_pt, predicate='dwithin', distance=45)
         _ok = sorted({int(i) for i, k in zip(*hit_) if ln_[k].distance(_pt[i]) < max(9.0, 1.7 * T_[i][3])})
-        vtrees = [[round(T_[i][0] + OFF[0], 2), round(T_[i][1] + OFF[1], 2), round(T_[i][2], 1), T_[i][3], T_[i][4], T_[i][5] if len(T_[i]) > 5 else 0, *T_[i][6:7]] for i in _ok]   # 2 desetinná místa: prohlížeč podle nich vybere stejnou kresbu stromu jako renderer
+        _bor = any(t[4] == 2 for t in sc_['trees'] if len(t) < 6 or t[5] != 2)       # scéna s borovicemi z dat (i v okrajovém pásu): ostatní jehličnany jsou smrky (3), stejně jako v render.html
+        vtrees = [[round(T_[i][0] + OFF[0], 2), round(T_[i][1] + OFF[1], 2), round(T_[i][2], 1), T_[i][3], 3 if _bor and T_[i][4] == 1 else T_[i][4], T_[i][5] if len(T_[i]) > 5 else 0, *T_[i][6:7]] for i in _ok]   # 2 desetinná místa: prohlížeč podle nich vybere stejnou kresbu stromu jako renderer
     # svíčky na hrobech (prohlížeč je rozsvítí večer; kolem Dušiček a na Štědrý den skoro na každém hrobě): bod na desce před náhrobkem,
     # bez těch, které by na obrázku ležely v koruně stromu; [x, y obrázku, náhoda 0–1 pro podíl, barvu a mihotání]
     svicky = []
