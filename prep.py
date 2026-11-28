@@ -10,9 +10,9 @@ from PIL import Image, ImageDraw, ImageFilter
 import geo
 from geo import HALF, HREF
 from nastroje.tabulky import radky
-from nastroje.tenis import tenis_mrizka
-from nastroje.budovy import karta, vychozi_zdi
 from nastroje.zastavky import nastupiste_pas, pristresky
+from nastroje.budovy import karta, vychozi_zdi
+from nastroje.tenis import tenis_mrizka
 
 DATA = sys.argv[1] if len(sys.argv) > 1 else 'data'
 CHUNK = tuple(int(v) for v in sys.argv[2].split(',')) if len(sys.argv) > 2 else (0, 0)
@@ -133,7 +133,10 @@ def sname(r):
 def dem_sampler():
     import glob
     tiles = {}
-    for f in glob.glob(f'{DATA}/dem/*.png') or glob.glob('data/dem/*.png'):
+    # bez vlastního terénu čtverce ne terén středu (data/dem): ten čtverec nepokrývá a kreslil by se špatný terén bez chyby
+    fs = glob.glob(f'{DATA}/dem/*.png')
+    if not fs: raise SystemExit(f'{DATA}/dem/: chybí terén čtverce, spusť fetch_data.py --vse')
+    for f in fs:
         _, x, y = os.path.basename(f)[:-4].split('_')
         a = np.asarray(Image.open(f).convert('RGB')).astype(np.float64)
         tiles[(int(x), int(y))] = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
@@ -263,7 +266,7 @@ for _, r in lu.iterrows():
     k = SAT['lu'].get(r.id) or LU.get(r['class'])
     if not SAT['lu'].get(r.id) and r['class'] == 'pitch' and _tag(r, 'sport') == 'tennis': k = TENIS_POVRCH.get(_tag(r, 'surface'), 'court_blue')
     elif not SAT['lu'].get(r.id) and r['class'] == 'pitch' and _tag(r, 'surface') == 'sand': k = 'sand'          # plážový volejbal
-    elif not SAT['lu'].get(r.id) and r['class'] == 'beach_resort' and _green_share(r.geom, trava=True) <= 0.5: k = 'sand'   # pláž; travnaté koupaliště zůstane trávou
+    elif not SAT['lu'].get(r.id) and r['class'] == 'beach_resort' and os.path.exists('build/zelen_maska.png') and _green_share(r.geom, trava=True) <= 0.5: k = 'sand'   # pláž; travnaté koupaliště zůstane trávou (bez masky z povrchy.py beze změny)
     block_ = r['class'] in NOTREE_LU
     if k == 'cobble' and _green_share(r.geom) > 0.5: k = 'park'; block_ = False; _PARK_Z.add(r.id)      # náměstí, které je ve skutečnosti park
     if k: fill(r.geom, C[k], block=block_)
@@ -739,7 +742,7 @@ def deck_runs(pts):
 
 
 def deck_line(D):
-    lz, d, z = D[0], D[1], D[2]
+    lz, z = D[0], D[2]
     return [[round(x, 1), round(y, 1), round(float(h), 2)] for (x, y), h in zip(np.array(lz.coords)[:, :2], z)]
 drive_tree = shapely.STRtree([l for l, *_ in drive_lines])
 all_tree = shapely.STRtree([l for l, *_ in all_lines])
