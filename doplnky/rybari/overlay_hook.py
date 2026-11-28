@@ -1,0 +1,166 @@
+"""Rybáři (doplněk): místa pro ilustrační rybáře u jezera. Obrys vody, pláže, trasy parníků, půjčovny a bruslaře bere
+z assets/doplnky/lode.json (nebo z vlastního "voda" v assets/doplnky/rybari.json), budovy a stromy ze scén čtverců.
+Prohlížeči předá místa ve světových souřadnicích (metry jako overlay/*.json): břeh, loďky na kotvě a díry v ledu."""
+from __future__ import annotations
+
+import json
+import math
+import random
+from pathlib import Path
+from typing import Any
+
+POCET = {'breh': 24, 'lodky': 4, 'led': 16}        # nejvýš rybářů (loděk) najednou
+
+
+def mista(voda, plaze=(), budovy=(), kmeny=(), trasy=(), vyhnout=(), uvnitr=lambda x, y: True, rozestup=30.0, rucne=(), seed=7) -> dict:
+    """Místa v lokálních metrech. voda: prstence [(x, y)…] (první obrys, další ostrovy), plaze a budovy: polygony,
+    kmeny: body stromů, trasy: čáry parníků, vyhnout: [(x, y, r)] (půjčovny, bruslaři). Vrací
+    {'breh': [[x, y, wx, wy, L]] (rybář na souši, jednotkový směr k vodě, splávek L m od břehu), 'lodky': [[x, y, h]], 'led': [[x, y, a]]}."""
+    import shapely
+    from shapely.geometry import LineString, Point, Polygon
+    jezero = Polygon(voda[0], holes=[r for r in voda[1:] if len(r) >= 3]).buffer(0)
+    hrana = jezero.boundary
+    pl = shapely.union_all([Polygon(p) for p in plaze if len(p) >= 3]) if plaze else Polygon()
+    domy = shapely.STRtree([Polygon(p) for p in budovy if len(p) >= 3]) if budovy else None
+    lin = shapely.union_all([LineString(t) for t in trasy if len(t) >= 2]) if trasy else LineString()
+    strom = shapely.STRtree([Point(p) for p in kmeny]) if kmeny else None
+    for g in (jezero, pl):
+        shapely.prepare(g)
+
+    def volno(x, y, r):                                 # mimo pláže, půjčovny a bruslaře
+        p = Point(x, y)
+        return (pl.is_empty or p.distance(pl) > r) and all(math.hypot(x - a, y - b) > r + rr for a, b, rr in vyhnout)
+
+    def na_brehu(x, y, w):                             # rybář na souši, ne v kmeni, splávek ve vodě
+        if jezero.contains(Point(x, y)) or not uvnitr(x, y) or not volno(x, y, 40) or (domy is not None and len(domy.query(Point(x, y), 'dwithin', 20))):   # zástavba: 20 m od domů
+            return None
+        if strom is not None and len(strom.query(Point(x, y).buffer(2.5))):
+            return None
+        for L in (9.0, 7.0, 5.0):
+            f = Point(x + w[0] * L, y + w[1] * L)
+            if jezero.contains(f) and f.distance(hrana) > 2.5:
+                return [round(x, 2), round(y, 2), round(w[0], 3), round(w[1], 3), L]
+        return None
+
+    breh = []
+    ext = LineString(jezero.exterior.coords) if jezero.geom_type == 'Polygon' else LineString(max(jezero.geoms, key=lambda g: g.area).exterior.coords)   # ostrovy vynechá
+    d = rozestup / 2
+    while rozestup > 0 and d < ext.length:          # rozestup 0 = jen ruční místa
+        a, b = ext.interpolate(d - 1), ext.interpolate(d + 1)
+        tx, ty = b.x - a.x, b.y - a.y
+        n = math.hypot(tx, ty) or 1
+        nx, ny = -ty / n, tx / n
+        p = ext.interpolate(d)
+        w = (nx, ny) if jezero.contains(Point(p.x + nx * 2, p.y + ny * 2)) else (-nx, -ny) if jezero.contains(Point(p.x - nx * 2, p.y - ny * 2)) else None
+        if w:
+            s = na_brehu(p.x - w[0] * 1.2, p.y - w[1] * 1.2, w)
+            if s:
+                breh.append(s)
+        d += rozestup
+    for x, y in rucne:                                  # ruční místa: rybář tam, kde je zadaný, splávek k nejbližší vodě
+        q = hrana.interpolate(hrana.project(Point(x, y)))
+        n = math.hypot(q.x - x, q.y - y) or 1
+        w = ((q.x - x) / n, (q.y - y) / n)
+        L = next((L for L in (9.0, 7.0, 5.0) if jezero.contains(Point(q.x + w[0] * L, q.y + w[1] * L))), 6.0)
+        breh.append([round(x, 2), round(y, 2), round(w[0], 3), round(w[1], 3), round(n + L, 1)])
+
+    rng = random.Random(seed)
+    x0, y0, x1, y1 = jezero.bounds
+
+    def bod(dmin, dmax, ok):
+        for _ in range(4000):
+            x, y = rng.uniform(x0, x1), rng.uniform(y0, y1)
+            p = Point(x, y)
+            if uvnitr(x, y) and jezero.contains(p) and dmin <= p.distance(hrana) <= dmax and ok(x, y):
+                return x, y
+        return None
+
+    lodky = []                                          # na kotvě 35–180 m od břehu: dál než kajaky (5–30 m), mimo parníky
+    for _ in range(12):
+        p = bod(35, 180, lambda x, y: volno(x, y, 60) and (lin.is_empty or Point(x, y).distance(lin) > 30) and all(math.hypot(x - a, y - b) > 60 for a, b, _h in lodky))
+        if p:
+            lodky.append((round(p[0], 2), round(p[1], 2), round(rng.uniform(0, 2 * math.pi), 2)))
+    led = []                                            # na ledu hloučky po 3–6 kolem děr 20–200 m od břehu, mimo bruslaře
+    for _ in range(7):
+        c = bod(20, 200, lambda x, y: volno(x, y, 30))
+        if not c:
+            continue
+        for _ in range(rng.randint(3, 6)):
+            for _ in range(30):
+                a, r = rng.uniform(0, 2 * math.pi), rng.uniform(3, 22)
+                x, y = c[0] + math.cos(a) * r, c[1] + math.sin(a) * r
+                if jezero.contains(Point(x, y)) and Point(x, y).distance(hrana) > 12 and all(math.hypot(x - u, y - v) > 4 for u, v, _a in led):
+                    led.append((round(x, 2), round(y, 2), round(rng.uniform(0, 2 * math.pi), 2)))
+                    break
+    return {'breh': breh, 'lodky': [list(q) for q in lodky], 'led': [list(q) for q in led]}
+
+
+def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
+    f = ctx['data_file']
+    if not f.is_file():
+        return False
+    raw = json.loads(f.read_text(encoding='utf-8'))
+    lf = f.with_name('lode.json')
+    lode = json.loads(lf.read_text(encoding='utf-8')) if lf.is_file() else {}
+    voda = [r for r in raw.get('voda') or lode.get('voda') or [] if len(r) >= 3]
+    if raw.get('enabled', True) is False or not voda:
+        return False                                    # bez obrysu vody nemají rybáři kde chytat
+    import geo
+    import shapely
+    from shapely.geometry import Point, Polygon
+    loc = lambda q: tuple(float(v) for v in geo.to_local(q[1], q[0]))   # [lat, lon] -> (x, y); to_local bere lon první
+    centra = [geo.chunk_center(c) for c in geo.CHUNKS]
+    uvnitr = lambda x, y: any(abs(x - cx) <= geo.HALF and abs(y - cy) <= geo.HALF for cx, cy in centra)
+    budovy, kmeny, stromy = [], [], []
+    for c in geo.CHUNKS:
+        sf = Path(geo.chunk_dir(c), 'scene.json')
+        if not sf.is_file():
+            continue
+        ox, oy = geo.chunk_center(c)
+        try:
+            sc = json.loads(sf.read_text(encoding='utf-8'))
+        except ValueError:                              # scéna se právě přepisuje (prep.py běží): čtverec bez budov a stromů
+            print(f'rybari: {sf} nejde přečíst, čtverec bez budov a stromů')
+            continue
+        budovy += [[(x + ox, y + oy) for x, y in b['p']] for b in sc.get('buildings', []) if len(b.get('p') or []) >= 3]
+        T = [t for t in sc.get('trees', []) if len(t) < 6 or t[5] != 2]                 # jako v overlay.py: bez druhu 2
+        bor = any(t[4] == 2 for t in T)                                                 # scéna s borovicemi: ostatní jehličnany jsou smrky (3)
+        for t in T:
+            if abs(t[0]) > geo.HALF or abs(t[1]) > geo.HALF:                            # bez pásu sousedů
+                continue
+            kmeny.append((t[0] + ox, t[1] + oy))
+            stromy.append([round(t[0] + ox, 2), round(t[1] + oy, 2), round(t[2], 1), t[3], 3 if bor and t[4] == 1 else t[4], t[5] if len(t) > 5 else 0, *t[6:7]])
+    vyhnout = [(*loc(p['q']), p.get('radius', 30)) for p in lode.get('pujcovny') or []]
+    vyhnout += [(*loc(p['q']), p.get('radius', 140)) for p in (lode.get('zima') or {}).get('bruslari') or []]
+    out = mista([[loc(q) for q in r] for r in voda],
+                plaze=[[loc(q) for q in p['q']] for p in lode.get('plaze') or [] if len(p.get('q') or []) >= 3],
+                budovy=budovy, kmeny=kmeny, vyhnout=vyhnout, uvnitr=uvnitr,
+                trasy=[[loc(q) for q in p['trasa']] for p in lode.get('parniky') or [] if len(p.get('trasa') or []) >= 2],
+                rozestup=0.0 if raw.get('breh_auto', True) is False else float(raw.get('rozestup', 30)), rucne=[loc(m['q'] if isinstance(m, dict) else m) for m in raw.get('mista') or []])
+    if out['breh'] and stromy:                          # stromy u rybářů (data čtverců mají jen stromy u cest): koruna před rybářem ho schová
+        okoli = shapely.union_all([Point(s[0], s[1]).buffer(30) for s in out['breh']])   # vysoký strom zakryje rybáře až z ~30 m
+        shapely.prepare(okoli)
+        strom_u = shapely.STRtree([Point(s[0], s[1]) for s in out['breh']])
+        out['stromy'] = [t for t in stromy if okoli.contains(Point(t[0], t[1])) and any(   # jen stromy na straně ke kameře (od jihozápadu), za rybářem jen do 6 m
+            (t[0] - s[0]) + (t[1] - s[1]) < 0 or math.hypot(t[0] - s[0], t[1] - s[1]) < 6 for s in (out['breh'][k] for k in strom_u.query(Point(t[0], t[1]), 'dwithin', 30)))]
+    out['pocet'] = {k: int((raw.get('pocet') or {}).get(k, v)) for k, v in POCET.items()}
+    return out
+
+
+if __name__ == '__main__':                             # samokontrola bez města: čtvercové jezero 200 × 200 m
+    from shapely.geometry import Point, Polygon
+    jez = [(0, 0), (200, 0), (200, 200), (0, 200)]
+    r = mista([jez], plaze=[[(80, -10), (120, -10), (120, 0), (80, 0)]], budovy=[[(-15, 90), (-5, 90), (-5, 110), (-15, 110)]],
+              kmeny=[(201.5, 100)], vyhnout=[(100, 200, 10)], rucne=[(100, 203)])
+    P = Polygon(jez)
+    assert r['breh'] and r['lodky'] and r['led'], r
+    for x, y, wx, wy, L in r['breh']:
+        assert not P.contains(Point(x, y)) and P.exterior.distance(Point(x, y)) < 4, (x, y)       # na souši u vody
+        assert P.contains(Point(x + wx * L, y + wy * L)), (x, y)                                  # splávek ve vodě
+        assert not (60 < x < 140 and y < 0), (x, y)                                               # ne u pláže (40 m)
+        assert not (x < 0 and 70 < y < 130), (x, y)                                               # ne u domu (20 m)
+        assert math.hypot(x - 201.5, y - 100) > 2.5, (x, y)                                       # ne v kmeni
+    assert [100, 203, 0, -1, 12.0] in r['breh'], r['breh'][-1]                                     # ruční místo, splávek 3 + 9 m
+    for x, y, *_ in r['lodky'] + r['led']:
+        assert P.contains(Point(x, y)), (x, y)
+    print('ok', {k: len(v) for k, v in r.items()})
