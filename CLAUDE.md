@@ -223,6 +223,15 @@ Role a postupy jsou v obyčejných návodech, takže platí pro libovolného age
   si ho vezme odtud). Klikací vrstva, animace prohlížeče a kresby stromů jsou vždy v pixelech 0,2 m (`geo.MPP_OVERLAY`,
   v prohlížeči `UM`), detailní dlaždice prohlížeč jen zobrazí v přesnějším měřítku. Proto se prahy přiblížení a velikosti
   aut v prohlížeči (`web/js/`) mezi rozlišeními nemění.
+- Stromy: `render.html` (blok „stromy“) při každém renderu vygeneruje atlas kreseb podle druhu (tabulka `DRUHY`: javor/lípa, bříza, dub,
+  buk, ovocný strom, borovice, smrk, sloupovitý strom, křoví), 2–3 velikosti a 4–6 jedinců na druh (náklon, větvení, nesouměrnost
+  ze seedu), stejný jedinec ve všech obdobích (listí, podzimní barvy druhu, holé větve se sněhem, květy). Druh, velikost a jedince
+  vybírá `stromKresba` z polohy stromu; funkce je ve stejném znění v `render.html` a `web/js/82-stromy-u-cest.js` (hlídá
+  `tests/test-stromy.mjs`), aby se auta schovávala za tytéž kresby. Podíly druhů: `STROM_MIX` podle prostředí, které `prep.py`
+  zapíše jako 7. pole stromu (0 les, 1 u silnice, 2 zahrada a ostatní; scéna bez něj dostane obecnou směs). Jehličnan 2 je vždy borovice;
+  když je ve scéně čtverce aspoň jedna, jsou ostatní jehličnany smrky (`render.html` i `overlay.py` je přepíšou na 3), jinak se borovice
+  a smrk losují. Šířka kresby (`wr` v `DRUHY`) musí sedět s poloměrem koruny v `prep.py` (stromy nad vozovkou: listnatý 0,45 h, jehličnan 0,35 h). Nový druh = řádek
+  v `DRUHY`, sloupec ve `STROM_MIX` a po změně nový render i export `stromy=` (dělá `postav.sh`).
 - `dzi.py`: paleta a Deep Zoom pyramidy (WebP). `compose.py`: složený náhled. `preview.py`: rychlý náhled pro web.
 - `overlay.py` + `plugins.py`: klikací vrstva (obrys budovy = konvexní obal půdorysu dole a nahoře) a zavaděč doplňků (`load_and_run_plugins`). Po úpravě budov nebo doplňků vždy spustit a zkontrolovat v prohlížeči.
 - `build_html.py` vyrobí i `site/og.jpg` (náhled pro sdílení, výřez středu), když je v `mesto.json` vyplněné `url`; vlastní `site/og.jpg` nepřepíše. Pokud existuje složka `obce/*.json` (více obcí v jedné mapě), vyrobí pro každou obec i `site/index_<obec>.html` a `site/obce/<obec>/og.jpg` s vlastním výchozím pohledem (`"pohled": [lat, lon, km]`, volitelně `"domu_celek": true`) a texty.

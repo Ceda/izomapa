@@ -1740,12 +1740,13 @@ for _o in OBL.values():                      # "skryt": změřené stromy na kon
         x, y = (float(v) for v in to_local(lo, la))
         if EXT_P.contains(Point(x, y)): T.append((x, y, hh, con, 0))
 # koruna nesmí sahat do vozovky, kudy jezdí auta (jinak auta „projíždějí stromy“): strom pryč, když je střed blíž než
-# půl šířky silnice + poloměr koruny (listnatý ~0,33 h, jehličnan ~0,2 h). Platí i pro mostovky a nájezdy.
+# půl šířky silnice + poloměr koruny. Poloměr je podle nejširší kresby v render.html (DRUHY, sloupec wr): listnatý 0,45 h (dub),
+# jehličnan 0,35 h (borovice); druh se losuje až v rendereru, proto se počítá s nejširším. Platí i pro mostovky a nájezdy.
 _drv = [(l, w) for _a, l, c, w, _n in roads if c in DRIVE and c != 'service'] + [(D[0], D[4]) for D in DECKS if D[6] in DRIVE and D[6] != 'service']
 if _drv:
     _dt = shapely.STRtree([l for l, _w in _drv]); _n0 = len(T)
     def _clear(t):
-        r_ = t[2] * (0.2 if t[3] else 0.33); P_ = Point(t[0], t[1])
+        r_ = t[2] * (0.35 if t[3] else 0.45); P_ = Point(t[0], t[1])
         for k in _dt.query(P_.buffer(r_ + 8)):
             l_, w_ = _drv[k]
             if l_.distance(P_) < w_ / 2 + r_: return False
@@ -1754,6 +1755,13 @@ if _drv:
     print('stromů nad vozovkou odstraněno', _n0 - len(T))
 tz = ground(np.array([t[0] for t in T]), np.array([t[1] for t in T]))
 trees = [[round(t[0], 2), round(t[1], 2), round(float(z), 2), round(t[2], 1), t[3], t[4]] for t, z in zip(T, tz)]
+# prostředí stromu (7. pole: 0 les, 1 u silnice, 2 zahrada a ostatní): podle něj render.html i prohlížeč míchají druhy (stromKresba)
+if trees:
+    _tp = shapely.points([t[:2] for t in trees]); _pros = np.full(len(trees), 2)
+    if _drv: _pros[np.unique(shapely.STRtree(_tp).query([l for l, _w in _drv], predicate='dwithin', distance=12)[1])] = 1
+    _les = shapely.unary_union([r.geom for _, r in land.iterrows() if r['class'] in ('forest', 'wood') and r.geom.geom_type != 'Point'])
+    shapely.prepare(_les); _pros[shapely.contains(_les, _tp)] = 0
+    for t, p in zip(trees, _pros): t.append(int(p))
 print('stromů', len(trees))
 
 # ---------------- hřbitovy: hroby, náhrobky, sochy ----------------
@@ -1762,7 +1770,7 @@ cem_union = shapely.unary_union([r.geom for _, r in lu.iterrows() if r['class'] 
 cem_prep = shapely.prepared.prep(cem_union)
 # skryté stromy zůstávají v seznamu (kind = 2), aby se v rendereru neposunulo pořadí náhodných barev
 # na hřbitovech prořídit stromy (výchozí 70 % skrýt), aby byly vidět hroby
-trees = [t[:5] + [2] if cem_prep.contains(Point(t[0], t[1])) and h01(wkey(t[0], t[1])) >= _cem_cfg.get('tree_keep', 0.3) else t for t in trees]
+trees = [t[:5] + [2] + t[6:] if cem_prep.contains(Point(t[0], t[1])) and h01(wkey(t[0], t[1])) >= _cem_cfg.get('tree_keep', 0.3) else t for t in trees]
 nograve = shapely.geometry.GeometryCollection()
 _hook('cemetery')
 trees = [t for t in trees if EXT_P.contains(Point(t[0], t[1]))]
