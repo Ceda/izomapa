@@ -33,6 +33,7 @@ class Prichyceni(unittest.TestCase):
         self.assertLess(podobnost('Lhota,Horní,hl.sil.', 'Lhota, Horní, otočka'), 0.65)
         self.assertLess(podobnost('Lhota', 'Lhota, škola'), 0.65)            # jednoslovný název nesedí na každou zastávku obce
         self.assertGreaterEqual(podobnost('Lhota,Dolní,rybník', 'Dolní, rybník'), 0.65)
+        self.assertLess(podobnost('Lhota,U školy', 'Lhota, U kostela'), 0.65)  # předložka „u“ nestačí na shodu
 
     def test_prichyt(self):
         sxy = {'a': (0.0, 0.0), 'b': (0.0, 0.0), 'c': (0.0, 0.0), 'd': (0.0, 0.0)}

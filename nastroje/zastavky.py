@@ -18,8 +18,12 @@ def nastupiste_pas(l, sirka=3.0):
     return l.buffer(sirka / 2, cap_style='flat')
 
 
+_PREDLOZKY = {'u', 'v', 've', 'k', 'ke', 'na', 'nad', 'pod', 'za', 'před', 'od', 'do', 's', 'se', 'z', 'ze', 'a'}
+
+
 def _slova(n):
-    return [w for w in re.split(r'[\s,.\-]+', (n or '').lower()) if w]
+    # předložky se nepočítají: „U školy“ a „U kostela“ by jinak měly polovinu slov společnou
+    return [w for w in re.split(r'[\s,.\-]+', (n or '').lower()) if w and w not in _PREDLOZKY]
 
 
 def podobnost(gtfs, osm):
