@@ -1,0 +1,9 @@
+{
+  "pozn": "Ilustrační ptáci na jezeře (doplněk ptaci). Vodní plocha: vlastní \"voda\" [prstence [lat, lon]; první obrys, další ostrovy], jinak se vezme \"voda\" z assets/doplnky/lode.json. Volavky stojí v rákosí z assets/rakosi.json (plochy u vody). hnizdiste: [{\"druh\": \"kachny\"|\"labute\", \"q\": [lat, lon]}] = kolem těchto míst (do 60 m) se drží hloučky toho druhu. pocet = [nejméně, nejvíc] ptáků v hloučku.",
+  "kachny": {"hloucky": 6, "pocet": [3, 8]},
+  "labute": {"hloucky": 3, "pocet": [2, 4]},
+  "volavky": 3,
+  "racci": {"hloucky": 4, "pocet": [5, 12]},
+  "hejna": {"interval_min": 12, "sance": 0.6},
+  "hnizdiste": []
+}
