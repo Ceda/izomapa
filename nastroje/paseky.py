@@ -1,6 +1,7 @@
 # čerstvé paseky: kde byl na archivním ortofotu ČÚZK les a na dnešním už není (těžba za poslední ~2 roky).
 # Porovnává build/orto_cele.jpg (dnešní ortofoto po 2 m z nastroje/les.py) s archivním snímkem stejného rozsahu.
-# -> assets/doplnky/paseky.json {"rok": [archiv, dnes], "paseky": [{"q": [[lat, lon], …], "ha": …}]}
+# -> assets/paseky.json {"rok": [archiv, dnes], "paseky": [{"q": [[lat, lon], …], "ha": …}]}
+#    Doplněk tezba (ilustrační těžba dřeva) z nich bere pracoviště.
 #    + build/paseky_kontrola.jpg (dnešní ortofoto, červeně paseky) na kontrolu.
 # spouštět z kořene repa po nastroje/les.py: python nastroje/paseky.py [rok_archivu]   (stažení ~2 min)
 import json, os, subprocess, sys
@@ -90,8 +91,8 @@ def main():
         g = (max(g.geoms, key=lambda q: q.area) if g.geom_type == 'MultiPolygon' else g).simplify(M)
         out.append({'q': [[round(la, 6), round(lo, 6)] for lo, la in (geo.to_lonlat(x, y) for x, y in g.exterior.coords)], 'ha': round(c * M * M / 1e4, 2)})
     out.sort(key=lambda p: -p['ha'])
-    os.makedirs('assets/doplnky', exist_ok=True)
-    json.dump({'rok': [int(rok), 2025], 'paseky': out}, open('assets/doplnky/paseky.json', 'w', encoding='utf-8'), ensure_ascii=False)
+    os.makedirs('assets', exist_ok=True)
+    json.dump({'rok': [int(rok), 2025], 'paseky': out}, open('assets/paseky.json', 'w', encoding='utf-8'), ensure_ascii=False)
     kon = novy.copy(); sel = np.isin(lab, [i for i, _ in P])
     kon[sel] = (kon[sel] * 0.4 + np.array([255, 0, 0]) * 0.6).astype(np.uint8)
     Image.fromarray(kon).save('build/paseky_kontrola.jpg', quality=80)
