@@ -4,13 +4,14 @@
 // bez=… vypne doplňky (jejich skripty se nenačtou), takže dva běhy s bez= a bez něj dají srovnání „bez / s doplňkem“.
 // profil: navíc nejdražší funkce z CPU profilu (vlastní čas), ať je vidět, co snímek zdržuje.
 // posun: během měření táhne mapu myší sem a tam (mezipaměti doplňků se obnovují při pohybu).
+// snimky=složka: po měření uloží snímek obrazovky <místo>.png (s bez=… snímek bez doplňku, do popisu PR před a po).
 // limit=ms: návratový kód 1, když průměr na některém místě limit překročí (brána před PR, navody/review.md).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
-const arg = Object.fromEntries(process.argv.slice(2).filter((a) => /^(cas|bez|limit|cpu|doba|site|okno)=/.test(a)).map((a) => a.split(/=(.*)/s).slice(0, 2)));
+const arg = Object.fromEntries(process.argv.slice(2).filter((a) => /^(cas|bez|limit|cpu|doba|site|okno|snimky)=/.test(a)).map((a) => a.split(/=(.*)/s).slice(0, 2)));
 const mista = process.argv.slice(2).filter((a) => /^[^=]+=-?[\d.]+,-?[\d.]+,[\d.]+$/.test(a)).map((a) => { const [n, v] = a.split('='); return [n, v]; });
 const noc = process.argv.includes('noc') ? '-noc' : '', PROFIL = process.argv.includes('profil'), POSUN = process.argv.includes('posun');
 if (!mista.length) { console.error('Zadej aspoň jedno místo: "název=lat,lon,km" (km = šířka výřezu)'); process.exit(2); }
@@ -68,6 +69,7 @@ for (const [nazev, at] of mista) {
     for (const [k, v] of [...self].filter(([k]) => !/^\((idle|program|garbage collector)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 8)) console.log(`    ${v.toFixed(0).padStart(6)} ms  ${k}`);
   }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  if (arg.snimky) { fs.mkdirSync(arg.snimky, { recursive: true }); await page.screenshot({ path: path.join(arg.snimky, `${nazev}.png`) }); }
   const prum = t.reduce((a, b) => a + b, 0) / (t.length || 1), p95 = [...t].sort((a, b) => a - b)[Math.floor(t.length * 0.95)] || 0;
   const nad = arg.limit && prum > +arg.limit;
   if (nad || !t.length) st = 1;
