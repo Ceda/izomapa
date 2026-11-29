@@ -107,7 +107,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         return False                                    # bez obrysu vody nemají rybáři kde chytat
     import geo
     import shapely
-    from shapely.geometry import Point, Polygon
+    from shapely.geometry import Point
     loc = lambda q: tuple(float(v) for v in geo.to_local(q[1], q[0]))   # [lat, lon] -> (x, y); to_local bere lon první
     centra = [geo.chunk_center(c) for c in geo.CHUNKS]
     uvnitr = lambda x, y: any(abs(x - cx) <= geo.HALF and abs(y - cy) <= geo.HALF for cx, cy in centra)
