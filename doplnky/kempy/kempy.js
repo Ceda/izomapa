@@ -9,7 +9,7 @@
   if (!Izomapa) return;
   let unsub = null, unsubClick = null, pop = null;
 
-  const NDIR = 16, MIN_SX = 0.6;                       // oddálená mapa: stan by měl pár pixelů a drawOccluded v lese je drahé
+  const NDIR = 16, MIN_SX = 0.6, MAX_OBJ = 600;         // oddálená mapa: stan by měl pár pixelů a drawOccluded v lese je drahé; MAX_OBJ = strop objektů na snímek
   const SUNV = (() => { const v = [0.38, -0.68, 0.62], n = Math.hypot(...v); return v.map((q) => q / n); })();
   const lit = (rgb, d, f) => { const k = (0.62 + 0.42 * Math.max(0, d)) / 0.88 * f; return `rgb(${rgb.map((q) => Math.min(255, Math.round(q * k))).join(',')})`; };
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -169,9 +169,11 @@
           if (!view.vis(c[0], c[1], C.r / 0.2 * sx + 80)) continue;
           const P = plan(C, view.season, day);
           for (const u of P.units) {
+            if (view.eco && (u.sd & 1)) continue;             // úsporný režim: polovina míst (auto se stanem spolu)
+            if (list.length > MAX_OBJ) break;
             const z = gz(u.x, u.y), ip = toImg(u.x, u.y, z);
             if (!view.vis(ip[0], ip[1], 60)) continue;
-            if (!u.free && view.now - (u.hidT ?? -1e9) > 3000) { u.hid = api.occluded(u.x, u.y, z + 0.3, 1.2, 2); u.hidT = view.now; }   // celý pod korunou: nekreslit (jednou za 3 s, data čtverců se dohrávají)
+            if (!u.free && view.now - (u.hidT ?? -1e9) > 3000 * (0.75 + 0.5 * rnd(u.sd + 0.5))) { u.hid = api.occluded(u.x, u.y, z + 0.3, 1.2, 2); u.hidT = view.now; }   // celý pod korunou: nekreslit (jednou za 3 s, data čtverců se dohrávají)
             if (!u.hid) list.push({ t: 0, u, z, ip });
             if (u.fire && fireOn) {
               const fz = gz(u.fx, u.fy), fp = toImg(u.fx, u.fy, fz);

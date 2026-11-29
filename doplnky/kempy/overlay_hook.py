@@ -109,10 +109,11 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
             for b in sc['buildings']:
                 if len(b.get('p') or []) >= 3:
                     budovy.append(Polygon([(x + ox, y + oy) for x, y in b['p']]).buffer(0))
+            bor = any(t[4] == 2 for t in sc['trees'] if len(t) < 6 or t[5] != 2)   # jako v overlay.py: s borovicí jsou ostatní jehličnany smrky (3)
             for t in sc['trees']:
                 if (len(t) > 5 and t[5] == 2) or abs(t[0]) > geo.HALF or abs(t[1]) > geo.HALF:   # jako v overlay.py
                     continue
-                stromy.append([round(t[0] + ox, 2), round(t[1] + oy, 2), round(t[2], 1), t[3], t[4], t[5] if len(t) > 5 else 0])
+                stromy.append([round(t[0] + ox, 2), round(t[1] + oy, 2), round(t[2], 1), t[3], 3 if bor and t[4] == 1 else t[4], t[5] if len(t) > 5 else 0, *t[6:7]])   # stejný tvar jako stromy z overlay.py (stejná kresba)
     pitche = [W(*q) for q in raw.get('mista') or []]
     out, plochy = [], []
     for k in raw['kempy']:

@@ -1,7 +1,7 @@
 # kempy z OpenStreetMap (Overpass, ODbL, bez registrace) -> assets/doplnky/kempy.json pro doplněk kempy
 # OSM tourism=camp_site / caravan_site (plochy i body), tourism=camp_pitch (místa pro stan), leisure=firepit/fireplace (ohniště)
 # spouštět z kořene repa: python nastroje/kempy.py   (pak overlay.py a build_html.py)
-import json, sys; sys.path.insert(0, '.')
+import json, os, sys; sys.path.insert(0, '.')
 import geo
 from nastroje.overpass import overpass
 
@@ -69,6 +69,7 @@ if __name__ == '__main__':
         old = json.load(open(f, encoding='utf-8'))
     except (OSError, ValueError):
         old = {}
+    os.makedirs('assets/doplnky', exist_ok=True)
     json.dump({**old, **res}, open(f, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('kempů', len(res['kempy']), '(plochou', sum(1 for k in res['kempy'] if 'q' in k), ') míst pro stan', len(res['mista']), 'ohnišť', len(res['ohniste']))
     for k in res['kempy']:
