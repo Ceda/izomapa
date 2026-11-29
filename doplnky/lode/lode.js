@@ -35,6 +35,7 @@
     }
     return off;
   };
+  const pragueDay = (t) => new Date(t + pragueOff(t) * 1000).toISOString().slice(0, 10);   // pražské datum YYYY-MM-DD
 
   // modely lodí: kvádry [s0, s1, t0, t1, z0, z1, rgb] (s podél lodi dopředu, t napříč, z nahoru; metry)
   const WHITE = [238, 240, 238], GL = [64, 84, 108], DK = [44, 46, 50], WOOD = [150, 108, 66], BLUE = [40, 86, 160], SKN = [222, 172, 136];
@@ -90,7 +91,7 @@
         }
       }
     } else if (kind[0] === 'P') {                            // parník podle vzhledu z dat (c = spec lodi, viz shipModel)
-      return shipModel(c, kind.endsWith('p'));
+      return shipModel(c, kind.includes('p'));
     }
     return B;
   }
@@ -166,7 +167,37 @@
       }
       s = Math.max(s, b + 0.3);
     }
+    if (P.xmas && sa && P.horni_paluba) for (const s0 of treeS(P, X)) {                  // vánoční stromky na horní palubě
+      box(s0 - 0.05, s0 + 0.05, -0.05, 0.05, top, top + 0.3, WOOD);
+      for (let k = 0; k < 4; k++) { const r = 0.5 - k * 0.11; box(s0 - r, s0 + r, -r, r, top + 0.3 + k * 0.35, top + 0.7 + k * 0.35, [34, 96, 56]); }
+    }
     return B;
+  }
+  const treeS = (P, X) => [X(P.salon[0]) + 0.9, X(P.stricha?.[1] ?? P.salon[1]) + 0.8];
+
+  // vánoční výzdoba parníku ("vyzdoba"): řetězy světýlek po zábradlí přídě a horní paluby, po okraji a sloupcích stříšky,
+  // ze stožáru k přídi a k zádi, na stromcích teplé; body [s, t, z, teplé] po ~0,5 m ve stejných souřadnicích jako shipModel
+  function xmasLights(P) {
+    const L = P.delka, hw = (P.sirka ?? L * 0.2) / 2, F = P.bok ?? (L > 20 ? 1.3 : 0.9), X = (f) => -L / 2 + f * L, nb = Math.min(L * 0.14, 3.5), bb = L / 2 - nb;
+    const pts = [], line = (a, b) => { const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.5)); for (let k = 0; k <= n; k++) pts.push(a.map((v, i) => v + (b[i] - v) * k / n)); };
+    const sa = P.salon, top = sa ? F + (P.salon_vyska ?? 2.0) + 0.15 : F, w = hw - 0.1, sa1 = sa ? Math.min(X(sa[1]), bb + nb / 3) : X(0.6), zr0 = F + 0.95;
+    for (const t of [-w, w]) line([sa1, t, zr0], [bb + nb, 0, zr0]);
+    if (sa && P.horni_paluba) {
+      const a = X(sa[0]), z = top + 0.97;
+      for (const [p, q] of [[[a, -w], [sa1, -w]], [[a, w], [sa1, w]], [[a, -w], [a, w]], [[sa1, -w], [sa1, w]]]) line([...p, z], [...q, z]);
+      if (P.stricha) {
+        const [c0, c1] = [X(P.stricha[0]), X(P.stricha[1])], zr = top + 2.22, ws = hw - 0.3;
+        for (const [p, q] of [[[c0, -ws], [c1, -ws]], [[c0, ws], [c1, ws]], [[c0, -ws], [c0, ws]], [[c1, -ws], [c1, ws]]]) line([...p, zr], [...q, zr]);
+        for (let s = c0; s <= c1 + 0.01; s += Math.max(2, (c1 - c0) / 4)) for (const t of [-ws, ws]) line([s, t, top], [s, t, zr]);
+      }
+      for (const s0 of treeS(P, X)) for (let k = 0; k < 10; k++) { const r = 0.5 - k * 0.04, an = k * 2.4; pts.push([s0 + Math.cos(an) * r, Math.sin(an) * r, top + 0.4 + k * 0.13, 1]); }
+    } else for (const t of [-w, w]) line([X(0), t, zr0], [sa1, t, zr0]);
+    if (P.stozar && P.kormidelna) {
+      const a = X(P.kormidelna[0]), m = (a + X(P.kormidelna[1])) / 2, z = sa && m > X(sa[0]) && m < X(sa[1]) ? top : F, hk = z > F && P.horni_paluba && P.stricha ? 2.6 : 1.9;
+      const tip = [a + 0.37, 0, z + hk + 0.15 + P.stozar];
+      line(tip, [bb + nb, 0, zr0]); line(tip, [X(0), 0, top + 0.97]);
+    }
+    return pts;
   }
 
   Izomapa.registerPlugin(ID, {
@@ -257,8 +288,11 @@
         const P = S.delka ? S : { ...TYP[S.typ] || TYP.maly, ...S, barvy: { ...(TYP[S.typ] || TYP.maly).barvy, ...S.barvy } };
         const pts = (S.trasa || []).map(W), Fw = pts.length >= 2 ? tripOf(pts, S) : null;
         const kot = S.kotviste?.length === 2 ? S.kotviste.map(W) : null;
-        const dep = S.odjezdy ? S.odjezdy.map((hm) => { const [h, m] = String(hm).split(':'); return +h * 3600 + +(m || 0) * 60; }) : null;
-        return { i, nazev: S.nazev, popis: S.popis, spec: P, len: P.delka, F: Fw, Bw: Fw && S.strida ? tripOf(pts.slice().reverse(), S) : null, kot, dep, sezona: S.sezona || ['summer'],
+        const hms = (a) => a.map((hm) => { const [h, m] = String(hm).split(':'); return +h * 3600 + +(m || 0) * 60; });
+        const dep = S.odjezdy ? hms(S.odjezdy) : S.odjezdy_dny ? [] : null;
+        const dny = S.odjezdy_dny ? Object.fromEntries(Object.entries(S.odjezdy_dny).map(([d, a]) => [d, hms(a)])) : null;
+        const vyz = S.vyzdoba ? { ...S.vyzdoba, lights: xmasLights(P), spec: { ...P, xmas: 1 }, specW: { ...P, xmas: 1, barvy: { ...P.barvy, okna: [255, 204, 110] } } } : null;
+        return { i, nazev: S.nazev, popis: S.popis, spec: P, len: P.delka, F: Fw, Bw: Fw && S.strida ? tripOf(pts.slice().reverse(), S) : null, kot, dep, dny, vyz, sezona: S.sezona || ['summer'],
           off: Fw ? (S.posun ?? 0) * Fw.T : 0, q: rnd(i + 200) * 0.6 };
       }).filter((S) => S.F || S.kot);
       const drawnS = [];                                   // parníky na obrazovce v posledním snímku [x, y, š, v, loď] pro kliknutí
@@ -267,12 +301,14 @@
         const [t0, s0, s1, dwell] = R.plan[k], s = dwell ? s0 : s0 + (tau - t0) * R.V, p = R.at(dwell ? s0 + 1 : s);
         return { x: p[0], y: p[1], h: Math.atan2(p[3], p[2]), moving: !dwell };
       };
-      const shipPose = (S, now, season) => {                 // null = nekreslit (bez jízdního řádu mimo podíl provozu řeší volající)
+      // "odjezdy_dny" {"2026-12-06": ["16:00"], …}: zvláštní plavby v ty dny i mimo "sezona"; jen za dobrého počasí a ne po ledu (zima)
+      const shipPose = (S, now, season, weather) => {        // null = nekreslit (bez jízdního řádu mimo podíl provozu řeší volající)
         if (!S.dep) return tripPose(S.F, ((now / 1000 + S.off) % S.F.T + S.F.T) % S.F.T);
-        if (S.F && S.sezona.includes(season)) {
+        const dz = S.dny?.[pragueDay(now)], deps = [...(S.sezona.includes(season) ? S.dep : []), ...(dz && season !== 'winter' && weather !== 'rain' && weather !== 'fog' ? dz : [])].sort((a, b) => a - b);
+        if (S.F && deps.length) {
           const sec = ((now / 1000 + pragueOff(now)) % 86400 + 86400) % 86400;
-          for (let j = S.dep.length - 1; j >= 0; j--) {
-            const d = sec - S.dep[j]; if (d < 0) continue;
+          for (let j = deps.length - 1; j >= 0; j--) {
+            const d = sec - deps[j]; if (d < 0) continue;
             const R = S.Bw && j % 2 ? S.Bw : S.F;
             if (d < R.T - R.DW0) return tripPose(R, d + R.DW0);
             break;
@@ -485,10 +521,43 @@
         drawnN.push(X - 18 * bp, Y - 22 * bp + sink * bp, 36 * bp, 24 * bp);
       }
 
+      // vánoční výzdoba ("vyzdoba" {od, do} jako "MM-DD", přes Nový rok taky): podle pražského data, jen v podzimním a zimním pohledu
+      const xmasOn = (S, view) => {
+        if (!S.vyz || (view.season !== 'autumn' && view.season !== 'winter')) return false;
+        const md = pragueDay(Date.now()).slice(5), { od, do: dd } = S.vyz;
+        return od <= dd ? md >= od && md <= dd : md >= od || md <= dd;
+      };
+      const shipItem = (S, p, view) => {
+        const x = xmasOn(S, view), warm = x && view.night > 0.3;
+        return { ...p, kind: 'P' + S.i + (p.moving ? 'p' : '') + (x ? (warm ? 'xw' : 'x') : ''), c: x ? (warm ? S.vyz.specW : S.vyz.spec) : S.spec, len: S.len, ship: S, xl: x ? S.vyz.lights : null };
+      };
+      function drawShip(ctx, view, b, ix, iy, z) {
+        const { sx, ox, oy } = view;
+        if (ix === undefined) { [ix, iy] = toImg(b.x, b.y, gz(b.x, b.y)); z = gz(b.x, b.y) + 0.5; if (!view.vis(ix, iy, 200)) return; }
+        const k = ((Math.round(b.h / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, spr = sprite(b.kind, b.c, k);
+        api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, b.x, b.y, z, view);   // stromy a domy na břehu loď zakryjí
+        if (b.ship) drawnS.push([ox + (ix + spr.x0) * sx, oy + (iy + spr.y0) * sx, spr.c.width * sx, spr.c.height * sx, b.ship]);
+        if (!b.xl || sx < 0.2) return;
+        const z0 = gz(b.x, b.y); if (api.occluded(b.x, b.y, z0 + 3)) return;          // světýlka: za stromem na břehu celá loď schovaná
+        const fx = Math.cos(b.h), fy = Math.sin(b.h), n = view.night || 0, q = Math.max(1, Math.round(sx * 0.7)), tt = view.now / 1000;
+        for (let i = 0; i < b.xl.length; i++) {
+          const [s, t, zz, warm] = b.xl[i], p = toImg(b.x + fx * s - fy * t, b.y + fy * s + fx * t, z0 + zz);
+          const X = Math.round(ox + p[0] * sx), Y = Math.round(oy + p[1] * sx), tw = 0.75 + 0.25 * Math.sin(tt * 2.3 + i * 1.7);
+          ctx.fillStyle = warm ? '#ffd27a' : i % 5 ? '#e6f2ff' : '#8fc4ff';
+          ctx.globalAlpha = (0.35 + 0.65 * n) * tw; ctx.fillRect(X - (q >> 1), Y - (q >> 1), q, q);
+          if (n > 0.3) { ctx.globalAlpha = 0.3 * n * tw; ctx.fillRect(X - q, Y - q, q * 3, q * 3); }   // záře za tmy
+        }
+        ctx.globalAlpha = 1;
+      }
+
       unsub = api.onFrame((ctx, view, t) => {
         const dt = Math.min(0.1, view.dt || 0), { sx, ox, oy } = view;
         drawnS.length = 0;
-        if (view.season === 'winter') { drawIce(ctx, view, dt); return; }   // v zimě je jezero zamrzlé: žádné lodě ani koupání
+        if (view.season === 'winter') {                    // v zimě je jezero zamrzlé: žádné lodě ani koupání, jen ozdobené parníky u mola
+          drawIce(ctx, view, dt);
+          if (layerOn('l-traffic') && view.sx > 0.12) for (const S of ships) if (S.kot && xmasOn(S, view)) drawShip(ctx, view, shipItem(S, shipPose(S, Date.now(), 'winter', view.weather), view));
+          return;
+        }
         const day = view.night > 0.45 ? 0 : 1, share = (SEASON[view.season] ?? 0) * (WEATHER[view.weather] ?? 1) * day;
         const smallShare = share * (view.eco ? 0.5 : 1), nowMs = Date.now();
         const windF = view.wind && view.wind.strength > 1.5 ? 0.4 : 1;   // od ~4,5 m/s na kajaku jezdí málokdo
@@ -508,8 +577,7 @@
           for (const b of boats) if (b.q < smallShare && !gone(b)) { if (held(b)) b.moving = false; else stepBoat(b, dt); list.push(b); }   // oběť příšery ztuhne
           for (const S of ships) {                           // s jízdním řádem pluje i za deště a večer, mimo plavbu kotví
             if (!S.dep && S.q >= share) continue;
-            const p = shipPose(S, Date.now(), view.season);
-            list.push({ ...p, kind: 'P' + S.i + (p.moving ? 'p' : ''), c: S.spec, len: S.len, ship: S });
+            list.push(shipItem(S, shipPose(S, nowMs, view.season, view.weather), view));
           }
           for (const K of kayaks) if (K.q < smallShare * windF && !gone(K)) list.push(held(K) ? { ...nes.p, moving: false, paddle: undefined } : kayakPose(K, nowMs));
           if (sx > 0.12) {
@@ -526,9 +594,7 @@
                 }
                 ctx.globalAlpha = 1;
               }
-              const k = ((Math.round(b.h / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, spr = sprite(b.kind, b.c, k);
-              api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, b.x, b.y, z, view);   // stromy a domy na břehu loď zakryjí
-              if (b.ship) drawnS.push([ox + (ix + spr.x0) * sx, oy + (iy + spr.y0) * sx, spr.c.width * sx, spr.c.height * sx, b.ship]);
+              drawShip(ctx, view, b, ix, iy, z);
               if (b.paddle !== undefined && !api.occluded(b.x, b.y, z + 0.5)) {   // pádla: kajak dvojpádlo kolébavě, kánoe každý na své straně
                 const fx = Math.cos(b.h), fy = Math.sin(b.h), z0 = gz(b.x, b.y), sn = Math.sin(b.paddle), cs = Math.cos(b.paddle), qq = Math.max(1, Math.round(sx * 1.2));
                 const P = (s, t, hh) => { const p = toImg(b.x + fx * s - fy * t, b.y + fy * s + fx * t, z0 + hh); return [Math.round(ox + p[0] * sx), Math.round(oy + p[1] * sx)]; };
