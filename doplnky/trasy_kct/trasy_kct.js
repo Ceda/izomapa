@@ -1,6 +1,7 @@
 // Doplněk „Turistické trasy KČT“: značené trasy z OpenStreetMap (nastroje/trasy_kct.py, hook overlay_hook.py) jako pásová
 // značka KČT podél cesty (bílý okraj, barevný střed), jen zblízka a se zapnutými popisky. Souběh tras je v datech rozestoupený
-// vedle sebe, kusy pod korunami lesa hook vynechal; ostatní stromy a domy z čáry vyřízne drawGround. Klik na čáru: bublina s trasou.
+// vedle sebe; kusy pod korunami lesa (hook je označí `les`) jsou poloprůhledná přerušovaná čára přes koruny, u ostatních
+// vyřízne stromy a domy drawGround. Klik na čáru: bublina s trasou.
 (() => {
   const ID = 'trasy_kct';
   const Izomapa = window.Izomapa;
@@ -18,7 +19,7 @@
       const toImg = api.toImg, gz = api.gz;
       const segs = D.useky.map((u) => {
         const xs = u.p.map((p) => p[0]), ys = u.p.map((p) => p[1]);
-        return { t: D.trasy[u.t], p: u.p, q: null, bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+        return { t: D.trasy[u.t], p: u.p, les: !!u.les, q: null, bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
       }).filter((s) => s.t && BARVY[s.t.barva]);
       const dense = (p) => {                                 // body po 5 m s výškou terénu, ať čára kopíruje svah i na dlouhém rovném kusu
         const out = [];
@@ -42,6 +43,7 @@
           const P = s.q.map(([x, y, z]) => { const q = toImg(x, y, z); return [ox + q[0] * sx, oy + q[1] * sx]; });
           if (P.every(([X]) => X < -20) || P.every(([X]) => X > cw + 20) || P.every(([, Y]) => Y < -20) || P.every(([, Y]) => Y > ch + 20)) continue;
           drawn.push([s, P]);
+          if (s.les) continue;
           bb[0] = Math.min(bb[0], s.bb[0]); bb[1] = Math.min(bb[1], s.bb[1]); bb[2] = Math.max(bb[2], s.bb[2]); bb[3] = Math.max(bb[3], s.bb[3]);
         }
         if (!drawn.length) return;
@@ -53,12 +55,24 @@
         for (const [col, lw] of [[null, w], [1, Math.max(1, w / 3)]]) {
           g.lineWidth = lw;
           for (const [s, P] of drawn) {
+            if (s.les) continue;
             g.strokeStyle = col ? BARVY[s.t.barva][0] : '#f4f4ef';
             g.beginPath(); P.forEach(([X, Y], k) => (k ? g.lineTo(X, Y) : g.moveTo(X, Y))); g.stroke();
           }
         }
         ctx.globalAlpha = 1 - 0.55 * view.night;              // v noci tmavne s mapou
-        api.drawGround(cv, -ox / sx, -oy / sx, PW / sx, PH / sx, bb, view);
+        if (bb[0] < 1e9) api.drawGround(cv, -ox / sx, -oy / sx, PW / sx, PH / sx, bb, view);
+        // les: cesta je pod korunami, tak ji jen naznačit přerušovanou čárou přes ně (jako cesta lesem v turistické mapě)
+        ctx.save(); ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.setLineDash([w * 1.6, w * 1.1]);
+        for (const [col, lw, al] of [[null, w * 0.8, 0.4], [1, Math.max(1, w / 3), 0.7]]) {
+          ctx.lineWidth = lw; ctx.globalAlpha = al * (1 - 0.55 * view.night);
+          for (const [s, P] of drawn) {
+            if (!s.les) continue;
+            ctx.strokeStyle = col ? BARVY[s.t.barva][0] : '#f4f4ef';
+            ctx.beginPath(); P.forEach(([X, Y], k) => (k ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y))); ctx.stroke();
+          }
+        }
+        ctx.restore();
         // rozcestník: stejný terč jako rozcAt v 70-animace.js (kruh kolem tabulek 0,6 výšky sloupku 2,6 m, poloměr max(16 px, 20 px obrázku))
         rozc = (D.rozc || []).map(([x, y]) => { const z = gz(x, y), q = toImg(x, y, z), h = q[1] - toImg(x, y, z + 2.6)[1]; return [ox + q[0] * sx, oy + (q[1] - h * 0.6) * sx, Math.max(16, 20 * sx)]; });
         drawn.w = w;
@@ -76,7 +90,7 @@
           const [d, f] = near(X, Y, P[k], P[k + 1]);
           if (d <= drawn.w / 2 + 5 && (!best || d < best.d)) best = { d, s, x: s.q[k][0] + (s.q[k + 1][0] - s.q[k][0]) * f, y: s.q[k][1] + (s.q[k + 1][1] - s.q[k][1]) * f };
         }
-        if (!best || api.occluded(best.x, best.y, gz(best.x, best.y) + 0.3)) return false;
+        if (!best || (!best.s.les && api.occluded(best.x, best.y, gz(best.x, best.y) + 0.3))) return false;
         const r = document.getElementById('osd')?.getBoundingClientRect(), t = best.s.t;
         if (!r) return false;
         pop = document.createElement('div');
