@@ -1,0 +1,8 @@
+{
+  "id": "tezba",
+  "name": "Těžba dřeva",
+  "version": "1.0.0",
+  "description": "Na čerstvých pasekách (nastroje/paseky.py) se ve všední dny těží: harvestor kácí a odvětvuje stromy na kraji paseky, vyvážecí souprava vozí klády na skládku u cesty, na menších pasekách dřevorubci s pilou a lesní traktor (ilustrační provoz).",
+  "hook": "overlay_hook.py",
+  "scripts": ["tezba.js"]
+}

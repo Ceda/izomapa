@@ -1,0 +1,6 @@
+{
+ "pozn": "Ukázka pro doplněk tezba: zkopírovat do assets/doplnky/tezba.json (tím se doplněk zapne). Paseky bere hook z assets/paseky.json (nastroje/paseky.py). pracoviste = na kolika pasekách se v jeden den těží, min_ha = nejmenší paseka, harvestor_ha = od jaké plochy jezdí harvestor a vyvážečka (menší: dřevorubci a lesní traktor). Ilustrační provoz.",
+ "pracoviste": 3,
+ "min_ha": 0.3,
+ "harvestor_ha": 1
+}
