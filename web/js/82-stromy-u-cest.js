@@ -135,10 +135,10 @@
     return out;
   }
   const occC = document.createElement('canvas'), occX = occC.getContext('2d');
-  function drawBehindTrees(img, ix, iy, iw, ih, x, y, z, sx, ox, oy, cells = null) {
+  function drawBehindTrees(img, ix, iy, iw, ih, x, y, z, sx, ox, oy, cells = null, dst = ctx) {   // dst: kam kreslit (doplněk si výsledek uloží)
     const X0 = Math.round(ox + ix * sx), Y0 = Math.round(oy + iy * sx), w = Math.round(iw * sx), h = Math.round(ih * sx);
     const sh = treeShapes(x, y, z, [ix, iy, ix + iw, iy + ih], 2 / sx, cells);   // pomocné plátno je v pixelech CSS, kraje se zaokrouhlují: 2 px rezerva
-    if (!sh.length) { ctx.drawImage(img, X0, Y0, w, h); return; }
+    if (!sh.length) { dst.drawImage(img, X0, Y0, w, h); return; }
     if (occC.width < w || occC.height < h) { occC.width = Math.max(occC.width, w); occC.height = Math.max(occC.height, h); }
     occX.clearRect(0, 0, w, h); occX.imageSmoothingEnabled = false; occX.globalCompositeOperation = 'source-over';
     occX.drawImage(img, 0, 0, w, h);
@@ -160,7 +160,7 @@
       occX.fill();
     }
     occX.globalCompositeOperation = 'source-over';
-    ctx.drawImage(occC, 0, 0, w, h, X0, Y0, w, h);
+    dst.drawImage(occC, 0, 0, w, h, X0, Y0, w, h);
   }
   // vlak po článcích podle koleje, vzdálenější článek první, aby ho bližší zakryl
   function drawTrain(trip, el, line, sx, ox, oy, night) {
