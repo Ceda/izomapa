@@ -1791,6 +1791,72 @@ nograve = shapely.geometry.GeometryCollection()
 _hook('cemetery')
 trees = [t for t in trees if EXT_P.contains(Point(t[0], t[1]))]
 print('skrytých stromů na hřbitovech', sum(t[5] == 2 for t in trees))
+
+# ---------------- skály (assets/skaly.json z nastroje/skaly.py) ----------------
+# útvar = shluk svislých sloupů na světové mřížce (sousední čtverce kreslí v pásu stejné sloupy); sloup [x, y, spodek, vršek, poloměr, odstín].
+# Terén je hladký (5 m), stěna z laseru v něm je jen mírný svah: vršek = nejnižší terén útvaru do 13 m od sloupu (pata stěny)
+# + výška útvaru, plynule zvlněná po 9 m (sousední sloupy podobně vysoké = souvislý masiv), u kraje útvaru nižší. Nahoře na svahu
+# je tak sloup nízký nebo žádný a dole celá stěna.
+# Strom ve skále: uvnitř útvaru roste na jejím vršku (les na skalní plošině, jak ukazuje ortofoto), u kraje (do 3 m od obrysu, balvany)
+# se skryje (kind = 2, pořadí barev zůstane), takže stěny jsou vidět.
+SKALY = json.load(open('assets/skaly.json', encoding='utf-8')) if os.path.exists('assets/skaly.json') else None
+skaly, _sk_kraj = [], []                              # _sk_kraj: vzdálenost sloupu od obrysu útvaru (m)
+if SKALY is not None:
+    SK_KROK = 3.0                                     # m rozteč sloupů (svislé spáry)
+    _seen = set()
+
+    def _vlna(wx, wy, c=9.0):                         # hladký šum 0..1 na světové mřížce c m (stejný v sousedních čtvercích)
+        fx, fy = wx / c, wy / c; ix, iy = math.floor(fx), math.floor(fy); tx, ty = fx - ix, fy - iy
+        v = [float(ihash(ix + a, iy + b, 43)) for a, b in ((0, 0), (1, 0), (0, 1), (1, 1))]
+        return (v[0] * (1 - tx) + v[1] * tx) * (1 - ty) + (v[2] * (1 - tx) + v[3] * tx) * ty
+    for s in SKALY:
+        h_ = float(s['h'])
+        if 'q' in s:
+            g = Polygon([to_local(lo, la) for la, lo in s['q']]).buffer(0)
+            if g.geom_type == 'MultiPolygon': g = max(g.geoms, key=lambda q: q.area)   # obrys, který protíná sám sebe
+        else: g = Point(*to_local(s['lon'], s['lat'])).buffer(min(max(h_ * (0.35 if s['typ'] == 'vez' else 0.5), 1.2), 4.0))   # balvan, věž
+        if g.is_empty or not g.intersects(EXT): continue
+        mx_, my_, Mx_, My_ = g.bounds
+        kx = np.arange(math.floor((mx_ + CX) / SK_KROK), math.ceil((Mx_ + CX) / SK_KROK) + 1)
+        ky = np.arange(math.floor((my_ + CY) / SK_KROK), math.ceil((My_ + CY) / SK_KROK) + 1)
+        KX, KY = [a.ravel() for a in np.meshgrid(kx, ky)]
+        sx = KX * SK_KROK - CX + (ihash(KX, KY, 41, 1) - 0.5) * 0.6 * SK_KROK
+        sy = KY * SK_KROK - CY + (ihash(KX, KY, 41, 2) - 0.5) * 0.6 * SK_KROK
+        m = shapely.contains_xy(g, sx, sy) & shapely.contains_xy(EXT, sx, sy); bod_ = False
+        if not m.any() and 'q' not in s:              # malý balvan mezi body mřížky: jeden sloup uprostřed
+            c_ = g.centroid; sx, sy, KX, KY = np.array([c_.x]), np.array([c_.y]), np.array([round((c_.x + CX) * 10)]), np.array([round((c_.y + CY) * 10)])
+            m = shapely.contains_xy(EXT, sx, sy); bod_ = True
+        m[m] = free_v(sx[m], sy[m])                   # ne přes silnici, vodu, budovu
+        rr = SK_KROK * (0.7 + 0.2 * ihash(KX, KY, 41, 3)) if 'q' in s else np.full(len(sx), min(g.area ** 0.5 * 0.5, SK_KROK * 0.7))
+        gb = g.buffer(1.5)
+        kraj = shapely.distance(g.exterior, shapely.points(sx, sy)) if 'q' in s else np.zeros(len(sx))
+        okraj = np.minimum(1.0, 0.55 + kraj / 5) if 'q' in s else np.ones(len(sx))
+        for i in np.nonzero(m)[0]:
+            k_ = (bod_, int(KX[i]), int(KY[i]))
+            if k_ in _seen: continue                  # překryv dvou útvarů: sloup jen jednou
+            _seen.add(k_)
+            x, y, r_ = float(sx[i]), float(sy[i]), float(rr[i])
+            ring_ = np.array([(x, y)] + [(x + d * math.cos(a), y + d * math.sin(a)) for d in (r_, 5.0, 9.0, 13.0) for a in np.linspace(0, math.tau, 8, endpoint=False)])
+            zs = ground(ring_[:, 0], ring_[:, 1])
+            zb = float(zs[:9].min()) - 0.4
+            pata = float(zs[shapely.contains_xy(gb, ring_[:, 0], ring_[:, 1]) | (np.arange(len(zs)) < 9)].min())
+            zt = pata + h_ * okraj[i] * (0.8 + 0.3 * _vlna(x + CX, y + CY)) + (float(ihash(KX[i], KY[i], 41, 4)) - 0.5) * 0.8
+            if s['typ'] == 'stena':                   # stěna je schod ve svahu: nad horní hranu (plošinu) vyčnívá jen málo, ne zeď
+                zt = min(zt, float(zs[shapely.contains_xy(gb, ring_[:, 0], ring_[:, 1]) | (np.arange(len(zs)) < 9)].max()) + 1.5)
+            if zt - float(zs[0]) < 0.8: continue      # sloup by zmizel v terénu
+            skaly.append([round(x, 2), round(y, 2), round(zb, 2), round(zt, 2), round(r_, 2), round(float(ihash(KX[i], KY[i], 41, 5)), 2)]); _sk_kraj.append(float(kraj[i]))
+    if skaly and trees:
+        from scipy.spatial import cKDTree
+        _sk = cKDTree(np.array([c[:2] for c in skaly]))
+        _rmax = max(c[4] for c in skaly)
+        _near = _sk.query_ball_point(np.array([t[:2] for t in trees]), _rmax + 1.5)
+        for j_, nb_ in enumerate(_near):
+            t = trees[j_]; k = min(nb_, key=lambda k: math.dist(t[:2], skaly[k][:2]) - skaly[k][4], default=None)
+            if k is None or math.dist(t[:2], skaly[k][:2]) >= skaly[k][4] + 1.5: continue
+            if _sk_kraj[k] > 3 and math.dist(t[:2], skaly[k][:2]) < skaly[k][4] + 0.5:   # na vršku skály
+                trees[j_] = t[:2] + [round(skaly[k][3] - 0.3, 2)] + t[3:]
+            else: trees[j_] = t[:5] + [2] + t[6:]
+    print('skalních sloupů', len(skaly), 'skrytých stromů celkem', sum(t[5] == 2 for t in trees))
 grng = random.Random(7)
 graves, statues = [], []
 tree_pts = shapely.STRtree([Point(t[0], t[1]) for t in trees if t[5] != 2])
@@ -1999,12 +2065,12 @@ for _k in geo.MESTO.get('vanocni_stanky') or []:
     for _i in range(_n):
         _s = (_i - (_n - 1) / 2) * (_w + _m); _sx, _sy = _x + math.cos(_a) * _s, _y + math.sin(_a) * _s
         if AREA.contains(Point(_sx, _sy)): stalls.append([round(float(_sx), 2), round(float(_sy), 2), round(float(ground(_sx, _sy)), 2), round(_a, 4), _w, _i])
-TOP = max([b['e'] + b['rh'] for b in buildings] + [t[2] + t[3] for t in trees] + [float(H.max())])
+TOP = max([b['e'] + b['rh'] for b in buildings] + [t[2] + t[3] for t in trees] + [c[3] for c in skaly] + [float(H.max())])
 json.dump({'chunk': CHUNK, 'center': [CX, CY], 'half': HALF, 'step': STEP, 'n': N, 'hmin': HMIN, 'heights': [round(float(v), 2) for v in H.ravel()],
            'ms': MS, 'hext': [round(float(v), 2) for v in HX.ravel()], 'nb': NB, 'margin': geo.MARGIN, 'skirt': geo.skirt_edges(CHUNK),
            'floor': geo.FLOOR, 'top': round(TOP, 1),
            'buildings': buildings, 'trees': trees, 'props': props, 'cars': cars, 'buses': buses, 'portals': portals, 'lines': lines_out,
-           'herds': herds_out,
+           'herds': herds_out, **({'skaly': skaly} if SKALY is not None else {}),
            'xmas': xmas, 'rinks': rinks, 'stalls': stalls,
            'play': [[round(float(x), 2), round(float(y), 2), round(float(ground(x, y)), 2), round(a, 3), t] for x, y, a, t in play],
            'bridges': [{'p': run, 'w': D[4], 'k': D[5], 'c': D[6], 'wtr': D[8] if len(D) > 8 else 0} for D in DECKS if D[0].intersects(EXT)
