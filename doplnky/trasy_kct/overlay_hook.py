@@ -1,6 +1,6 @@
 """Turistické trasy KČT (doplněk): z assets/doplnky/trasy_kct.json (nastroje/trasy_kct.py) udělá čáry ve světě (m): souběh tras
 na společné cestě rozestoupí vedle sebe a vynechá kusy pod korunami stromů (data čtverců stromy lesa nemají, prohlížeč by
-čáru nakreslil přes les). Rozcestníky (assets/rozcestniky.json) pošle kvůli kliknutí: na ně má přednost karta rozcestníku."""
+čáru nakreslil přes les, proto je označí `les` a prohlížeč je kreslí poloprůhledně přes koruny). Rozcestníky (assets/rozcestniky.json) pošle kvůli kliknutí: na ně má přednost karta rozcestníku."""
 from __future__ import annotations
 
 import json
@@ -16,16 +16,19 @@ def rozestup(n: int, k: int) -> float:
     return (k - (n - 1) / 2) * ROZESTUP
 
 
-def viditelne(line, zakryto) -> list[list[tuple[float, float]]]:
-    """kusy čáry (shapely LineString), kde zakryto(x, y) je False; po KROK m"""
+def kusy(line, zakryto) -> list[tuple[list[tuple[float, float]], bool]]:
+    """čára (shapely LineString) po KROK m rozdělená na kusy (body, pod korunou); sousední kusy sdílejí krajní bod"""
     n = max(1, int(line.length // KROK))
     pts = [line.interpolate(line.length * i / n) for i in range(n + 1)]
-    out, cur = [], []
-    for p in pts + [None]:
-        if p is not None and not zakryto(p.x, p.y): cur.append((p.x, p.y)); continue
-        if len(cur) > 1: out.append(cur)
-        cur = []
-    return out
+    out, cur, stav = [], [], None
+    for p in pts:
+        z = bool(zakryto(p.x, p.y))
+        if stav is not None and z != stav:
+            out.append((cur, stav))
+            cur = cur[-1:]
+        cur.append((p.x, p.y)); stav = z
+    out.append((cur, stav))
+    return [(c, z) for c, z in out if len(c) > 1]
 
 
 def koruny(lines, chunks, chunk_dir, chunk_center, half, view):
@@ -75,8 +78,11 @@ def postav(raw: dict[str, Any], to_local, zakryto=None) -> dict[str, Any]:
             for q in getattr(q, 'geoms', [q]):
                 if q.geom_type != 'LineString' or q.length < 2:
                     continue
-                for kus in (viditelne(q, zakryto) if zakryto else [list(q.coords)]):
-                    useky.append({'t': i, 'p': [[round(x, 1), round(y, 1)] for x, y in shapely.LineString(kus).simplify(0.5).coords]})
+                for kus, les in (kusy(q, zakryto) if zakryto else [(list(q.coords), False)]):
+                    us = {'t': i, 'p': [[round(x, 1), round(y, 1)] for x, y in shapely.LineString(kus).simplify(0.5).coords]}
+                    if les:
+                        us['les'] = 1                      # pod korunami: prohlížeč kreslí poloprůhledně přes stromy
+                    useky.append(us)
     trasy = [{k: t.get(k, '') for k in ('nazev', 'ref', 'barva', 'druh')} for t in raw.get('trasy') or []]
     return {'trasy': trasy, 'useky': [u for u in useky if u['t'] < len(trasy)]}
 
@@ -105,6 +111,7 @@ if __name__ == '__main__':                                # rychlá kontrola bez
     raw = {'trasy': [{'barva': 'red'}, {'barva': 'blue'}], 'useky': [{'t': [0, 1], 'l': [[0, 0], [0, 0.001]]}, {'t': [1], 'l': [[0, 0]]}]}
     o = postav(raw, lambda la, lo: (lo * 70000, la * 111000))
     assert [u['t'] for u in o['useky']] == [0, 1] and o['useky'][0]['p'][0][1] == -0.7 and o['useky'][1]['p'][0][1] == 0.7, o
-    o = postav(raw, lambda la, lo: (lo * 70000, la * 111000), lambda x, y: 30 < x < 40)   # 70 m, uprostřed pod korunou: 2 kusy na trasu
-    assert len(o['useky']) == 4 and all(len(u['p']) >= 2 for u in o['useky']), o
+    o = postav(raw, lambda la, lo: (lo * 70000, la * 111000), lambda x, y: 30 < x < 40)   # 70 m, uprostřed pod korunou: 3 kusy na trasu
+    assert [u.get('les', 0) for u in o['useky']] == [0, 1, 0] * 2 and all(len(u['p']) >= 2 for u in o['useky']), o
+    assert o['useky'][0]['p'][-1] == o['useky'][1]['p'][0], o                              # kusy na sebe navazují
     print('ok')
