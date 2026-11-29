@@ -32,7 +32,8 @@ Kontroluje se rozdíl proti `upstream/main` (nebo `origin/main`): `git diff upst
 8. **Testy a návod.** `./tests/run.sh` a `ruff check .` projdou. Nová volba v `mesto.json` nebo nový nástroj je popsaný v `CLAUDE.md`
    (sekce „Co ladit a jak“) a případně v README.
 9. **Rozsah.** Jedno téma na PR, malý diff. Název česky ve stylu repa („Oprava: …“, „Letadla: …“), v popisu co a proč,
-   jak je to ověřené a co ověřené není.
+   jak je to ověřené a co ověřené není, podle `.github/pull_request_template.md`. U změny prohlížeče chybí čísla
+   výkonu = nález.
 
 ## Zpráva
 
