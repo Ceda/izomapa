@@ -65,7 +65,7 @@ for _o in OBL.values():
 HREBENY = json.load(open('assets/hrebeny.json', encoding='utf-8')) if os.path.exists('assets/hrebeny.json') else {}   # nastroje/hrebeny.py
 # tvar střechy z laseru (nastroje/tvary_strech.py): id -> [tvar, sklon °, [[lon, lat, úhel hřebene °, délka, šířka], …]], jen jisté
 TVARY = json.load(open('assets/tvary_strech.json', encoding='utf-8')) if os.path.exists('assets/tvary_strech.json') else {}
-# změřené výšky z DMP 1G (ČÚZK, CC BY 4.0): id -> [medián, p90] nad terénem. Nerozhodují o typu ani tvaru střechy, jen o výšce
+# změřené výšky z DMP OK a DMR 5G (ČÚZK, CC BY 4.0, dmp_vysky.py): id -> [medián, p90] nad terénem. Nerozhodují o typu ani tvaru střechy, jen o výšce
 DMP = json.load(open('assets/dmp_vysky.json', encoding='utf-8')) if os.path.exists('assets/dmp_vysky.json') else {}
 if os.path.exists('assets/dmp_rucne.json'): DMP.update({k: v for k, v in json.load(open('assets/dmp_rucne.json', encoding='utf-8')).items() if not k.startswith('_')})   # ověřená měření z kontrolního seznamu
 DMP.update(UP.get('dmp', {}))                                 # ruční doplnění měření
