@@ -7,10 +7,11 @@
   const Izomapa = window.Izomapa;
   if (!Izomapa) return;
   let unsub = null, unsubClick = null, pop = null;
+  const closePop = () => { if (pop) { pop.remove(); pop = null; } };
   const BARVY = { red: ['#d42a2a', 'červená'], blue: ['#2360c4', 'modrá'], green: ['#239a42', 'zelená'], yellow: ['#f0c419', 'žlutá'] };
   const DRUH = { peak: 'odbočka na vrchol', interesting_object: 'odbočka k zajímavému místu', ruin: 'odbočka ke zřícenině', spring: 'odbočka k prameni', local: 'místní trasa' };
   const layerOn = (id) => { const e = document.getElementById(id); return !e || e.checked; };
-  const MIN_SX = 0.3;                                      // od stejného přiblížení jako rozcestníky (89-kresleni.js)
+  const MIN_SX = 0.3;                                      // jen zblízka
 
   Izomapa.registerPlugin(ID, {
     onInit(api) {
@@ -42,15 +43,19 @@
       unsub = api.onFrame((ctx, view) => {
         drawn = []; rozc = [];
         const { sx, ox, oy, cw, ch } = view;
-        if (sx < MIN_SX || !layerOn('l-kct')) return;
+        if (sx < MIN_SX || !layerOn('l-kct')) { if (pop) closePop(); return; }
+        // výřez obrazovky v metrech (+40 m na terén): úseky mimo se nepromítají a drawGround dostane jen výřez, ne celé kilometrové úseky
+        const cor = [[0, 0], [cw, 0], [0, ch], [cw, ch]].map(([X, Y]) => api.imgToWorld((X - ox) / sx, (Y - oy) / sx));
+        const vb = [Math.min(...cor.map((p) => p[0])) - 40, Math.min(...cor.map((p) => p[1])) - 40, Math.max(...cor.map((p) => p[0])) + 40, Math.max(...cor.map((p) => p[1])) + 40];
         const bb = [1e9, 1e9, -1e9, -1e9];
         for (const s of segs) {
+          if (s.bb[2] < vb[0] || s.bb[0] > vb[2] || s.bb[3] < vb[1] || s.bb[1] > vb[3]) continue;
           if (!s.q) s.q = dense(s.p);
           const P = s.q.map(([x, y, z]) => { const q = toImg(x, y, z); return [ox + q[0] * sx, oy + q[1] * sx]; });
           if (P.every(([X]) => X < -20) || P.every(([X]) => X > cw + 20) || P.every(([, Y]) => Y < -20) || P.every(([, Y]) => Y > ch + 20)) continue;
           drawn.push([s, P]);
           if (s.les) continue;
-          bb[0] = Math.min(bb[0], s.bb[0]); bb[1] = Math.min(bb[1], s.bb[1]); bb[2] = Math.max(bb[2], s.bb[2]); bb[3] = Math.max(bb[3], s.bb[3]);
+          bb[0] = Math.max(vb[0], Math.min(bb[0], s.bb[0])); bb[1] = Math.max(vb[1], Math.min(bb[1], s.bb[1])); bb[2] = Math.min(vb[2], Math.max(bb[2], s.bb[2])); bb[3] = Math.min(vb[3], Math.max(bb[3], s.bb[3]));
         }
         if (!drawn.length) return;
         // celá obrazovka do pomocného plátna (rozměr po 128 px, ať se nepřealokuje), pak jedním drawGround s ořezem stromy a domy
@@ -79,13 +84,12 @@
           }
         }
         ctx.restore();
-        // rozcestník: stejný terč jako rozcAt v 70-animace.js (kruh kolem tabulek 0,6 výšky sloupku 2,6 m, poloměr max(16 px, 20 px obrázku))
+        // rozcestníky (volitelné, assets/rozcestniky.json, když je mapa kreslí): klik na ně trasa nepřebije (kruh kolem tabulek 0,6 výšky sloupku 2,6 m, poloměr max(16 px, 20 px obrázku))
         rozc = (D.rozc || []).map(([x, y]) => { const z = gz(x, y), q = toImg(x, y, z), h = q[1] - toImg(x, y, z + 2.6)[1]; return [ox + q[0] * sx, oy + (q[1] - h * 0.6) * sx, Math.max(16, 20 * sx)]; });
         drawn.w = w;
       }, { layer: 'world' });
 
-      // klik na čáru (do 5 px od okraje pásu): bublina s názvem a barvou; rozcestník a čára schovaná za stromem nebo domem ne
-      const closePop = () => { if (pop) { pop.remove(); pop = null; } };
+      // klik na čáru (do 2 px od okraje pásu, ať nepřebije zastávku nebo vozidlo na téže ulici): bublina s názvem a barvou; rozcestník a čára schovaná za stromem nebo domem ne
       const near = (X, Y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], f = Math.max(0, Math.min(1, ((X - a[0]) * dx + (Y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return [Math.hypot(X - a[0] - dx * f, Y - a[1] - dy * f), f]; };
       unsubClick = api.onMapClick?.((e) => {
         closePop();
@@ -94,7 +98,7 @@
         let best = null;
         for (const [s, P] of drawn) for (let k = 0; k + 1 < P.length; k++) {
           const [d, f] = near(X, Y, P[k], P[k + 1]);
-          if (d <= drawn.w / 2 + 5 && (!best || d < best.d)) best = { d, s, x: s.q[k][0] + (s.q[k + 1][0] - s.q[k][0]) * f, y: s.q[k][1] + (s.q[k + 1][1] - s.q[k][1]) * f };
+          if (d <= drawn.w / 2 + 2 && (!best || d < best.d)) best = { d, s, x: s.q[k][0] + (s.q[k + 1][0] - s.q[k][0]) * f, y: s.q[k][1] + (s.q[k + 1][1] - s.q[k][1]) * f };
         }
         if (!best || (!best.s.les && api.occluded(best.x, best.y, gz(best.x, best.y) + 0.3))) return false;
         const r = document.getElementById('osd')?.getBoundingClientRect(), t = best.s.t;

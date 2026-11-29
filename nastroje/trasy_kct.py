@@ -2,7 +2,7 @@
 # relace route=hiking s kct_<barva> nebo operator=cz:KČT, bez naučných stezek (jiná značka); úseky po společných cestách,
 # ať prohlížeč souběh tras nakreslí vedle sebe: {"trasy": [{nazev, ref, barva, druh, osm}], "useky": [{"t": [index trasy], "l": [[lat, lon]…]}]}
 # spouštět z kořene repa: python nastroje/trasy_kct.py
-import json, sys; sys.path.insert(0, '.')
+import json, os, sys; sys.path.insert(0, '.')
 import shapely
 from shapely.ops import linemerge
 import geo
@@ -59,6 +59,7 @@ if __name__ == '__main__':
     pouzite = sorted(delka)                              # trasy, které do mapy opravdu zasahují
     nove = {i: k for k, i in enumerate(pouzite)}
     for u in useky: u['t'] = [nove[i] for i in u['t']]
+    os.makedirs('assets/doplnky', exist_ok=True)
     json.dump({'trasy': [trasy[i] for i in pouzite], 'useky': useky}, open('assets/doplnky/trasy_kct.json', 'w', encoding='utf-8'), ensure_ascii=False)
     for i in pouzite: print(f"  {trasy[i]['barva']:6} {trasy[i]['druh']:18} {delka[i] / 1000:5.1f} km  {trasy[i]['nazev'] or trasy[i]['ref']}")
     uniq = sum(shapely.LineString([geo.to_local(lo, la) for la, lo in u['l']]).length for u in useky)
