@@ -1,6 +1,6 @@
 // Doplněk „Ranní opar nad vodou“: za úsvitu (1 h před až 2 h po východu slunce) leží nad hladinou nízký opar.
 // Na jaře a na podzim většinu klidných rán, v létě jen občas a slabě, v zimě nad ledem ne; v dešti, sněhu a ve větru
-// (od ~3 m/s) ne. Které ráno opar je a jak silný, určuje pražské datum, takže všichni návštěvníci vidí totéž.
+// (od ~3 m/s) ne. Období, které ráno opar je a jak silný, určuje pražské datum (ne volba v panelu), takže všichni návštěvníci vidí totéž.
 // Kreslí se do malého plátna jen přes viditelnou část vody: dvě vrstvy šumu (předpočítaná dlaždice) unášené větrem,
 // oříznuté maskou vody, která k břehu slábne (opar tak nepřeleze na domy na břehu). V úsporném režimu se nekreslí.
 // Vyzkoušení: ?mlha=1 v adrese vynutí opar hned (bez ohledu na čas, období a počasí).
@@ -13,6 +13,9 @@
   const SEASON = { spring: [0.6, 1], autumn: [0.7, 1], summer: [0.2, 0.45], winter: [0, 0] };   // [šance za ráno, síla]
   const PRG = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague', year: 'numeric', month: '2-digit', day: '2-digit' });
 
+  // období podle skutečného pražského data, ne podle volby v panelu (opar patří ke skutečnému ránu)
+  const MES = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];
+  const realSeason = (now) => MES[+PRG.format(new Date(now)).slice(5, 7) - 1];
   // východ slunce v hodinách UTC stejným modelem jako denní doba jádra (sunAlt v 10-vrstvy.js: deklinace, sluneční čas bez časové rovnice)
   function sunriseUTC(d, lat, lon) {
     const rad = Math.PI / 180, day = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5;
@@ -78,7 +81,8 @@
 
       api.onFrame((ctx, view) => {
         if (view.eco && !FORCE) return;
-        const s = FORCE ? 1 : strength(Date.now(), view.season, view.weather, view.wind, cam.lat0, cam.lon0);
+        if (view.season === 'winter' && !FORCE) return;                 // zimní dlaždice mají jezero zamrzlé
+        const s = FORCE ? 1 : strength(Date.now(), realSeason(Date.now()), view.weather, view.wind, cam.lat0, cam.lon0);
         if (s < 0.02) return;
         const { sx, ox, oy, cw, ch } = view;
         const vx0 = Math.max(x0, -ox / sx), vy0 = Math.max(y0 + lift, -oy / sx), vx1 = Math.min(x1, (cw - ox) / sx), vy1 = Math.min(y1 + lift, (ch - oy) / sx);
