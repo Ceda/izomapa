@@ -61,7 +61,7 @@ def stahni(url, f, ok, data=None):
 def main():
     sys.path.insert(0, '.')
     import geo, shapely
-    from shapely.geometry import Point, LineString, Polygon, shape
+    from shapely.geometry import Point, LineString, Polygon
     from shapely.ops import polygonize
     from pyproj import Transformer
     from PIL import Image
