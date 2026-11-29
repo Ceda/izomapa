@@ -42,8 +42,8 @@ hlavní session (skill `pamatky`). Jinde je spouštěj s tímto zadáním.
 ## Fronta (aby dva modeláři nedělali totéž)
 
 Modelář si další stavbu vezme tak, že v pořadí najde první slug bez zámku a zamkne ho:
-`mkdir -p podklady-soukrome/pamatky/<slug>` a pak `mkdir podklady-soukrome/pamatky/<slug>/_zamek_<jmeno>`
-(když mkdir selže, protože zámek už je, vezme další). Hotové zapíše řádkem `<slug> <jmeno> <trojúhelníků>` do
+`mkdir -p podklady-soukrome/pamatky/<slug>` a pak `mkdir podklady-soukrome/pamatky/<slug>/_zamek && echo <jmeno> > podklady-soukrome/pamatky/<slug>/_zamek/kdo`
+(když mkdir selže, protože zámek už je, vezme další; zámek má pro všechny stejný název, jinak by si dva modeláři zamkli tutéž stavbu). Hotové zapíše řádkem `<slug> <jmeno> <trojúhelníků>` do
 `podklady-soukrome/pamatky/_hotovo.txt`. Rešeršér slugy se zámkem přeskakuje.
 
 ## Postup modeláře
