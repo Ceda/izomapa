@@ -2,6 +2,14 @@
 
 <!-- Co se mění a proč. Jedno téma na PR, bez dat a úprav města (navody/review.md). -->
 
+## Jak to vypadá
+
+<!-- U změny vzhledu (render, prohlížeč, doplněk) snímky před a po ze stejného místa, jinak smaž.
+     Snímky: node nastroje/vykon.mjs "místo=lat,lon,km" snimky=pred bez=<id>  a  … snimky=po
+     (render: výřez dlaždic, viz „Rychlá kontrola jednoho místa“ v CLAUDE.md).
+     Obrázky nepatří do větve PR: přetáhni je do popisu ve webu GitHubu, nebo je nahraj do samostatné větve
+     ve svém forku a odkaž https://raw.githubusercontent.com/<fork>/<commit>/<soubor>. -->
+
 ## Jak je to ověřené
 
 - [ ] `./tests/run.sh` a `ruff check .` prošly

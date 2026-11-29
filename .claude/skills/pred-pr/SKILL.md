@@ -12,4 +12,7 @@ description: Příprava změny obecného kódu izomapy na pull request do adamkl
    (`gh pr create --body-file` šablonu sám nepoužije): co a proč, jak je to ověřené, u změny `web/js/` nebo doplňku
    tabulka výkonu se skutečnými čísly z `nastroje/vykon.mjs` (bez změny / se změnou), a co ověřené není. Nevyplněnou
    sekci smaž, nenechávej prázdnou tabulku ani komentáře šablony.
+   U změny vzhledu přidej snímky před a po (`nastroje/vykon.mjs … snimky=složka`, s `bez=id` pro stav bez doplňku).
+   Obrázky do větve PR nedávej: nahraj je do samostatné větve ve forku (bez historie kódu, např. `pr-obrazky`)
+   a v popisu je odkaž přes `https://raw.githubusercontent.com/<fork>/<commit>/<soubor>`. Před vložením si je prohlédni.
 5. PR otevři, jen když o to uživatel požádá.
