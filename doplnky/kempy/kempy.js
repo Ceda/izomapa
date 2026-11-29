@@ -10,6 +10,7 @@
   let unsub = null, unsubClick = null, pop = null;
 
   const NDIR = 16, MIN_SX = 0.6, MAX_OBJ = 600;         // oddálená mapa: stan by měl pár pixelů a drawOccluded v lese je drahé; MAX_OBJ = strop objektů na snímek
+  const MAX_OREZ = 4;                                    // ořez stromy a domy (drawOccluded) je drahý: jen u karavanů a obytňáků, nejvýš tolik za snímek
   const SUNV = (() => { const v = [0.38, -0.68, 0.62], n = Math.hypot(...v); return v.map((q) => q / n); })();
   const lit = (rgb, d, f) => { const k = (0.62 + 0.42 * Math.max(0, d)) / 0.88 * f; return `rgb(${rgb.map((q) => Math.min(255, Math.round(q * k))).join(',')})`; };
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -154,6 +155,9 @@
         const p = { key, units, sh }; plans.set(C.ci, p); return p;
       }
 
+      // zakrytí stromem nebo domem se neptá každý snímek (jako lidé na pláži v doplňku lode): jednou za ms (rozložené podle polohy)
+      const skryte = (o, x, y, z, now, ms) => { if (!(now < o.hT)) { o.hid = api.occluded(x, y, z); o.hT = now + ms * (0.75 + 0.5 * rnd(x * 7.1 + y)); } return o.hid; };
+      const VELKE = { karavan: 1, obytnak: 1 };
       const drawn = [];
       unsub = api.onFrame((ctx, view) => {
         drawn.length = 0;
@@ -173,33 +177,36 @@
             if (list.length > MAX_OBJ) break;
             const z = gz(u.x, u.y), ip = toImg(u.x, u.y, z);
             if (!view.vis(ip[0], ip[1], 60)) continue;
-            if (!u.free && view.now - (u.hidT ?? -1e9) > 3000 * (0.75 + 0.5 * rnd(u.sd + 0.5))) { u.hid = api.occluded(u.x, u.y, z + 0.3, 1.2, 2); u.hidT = view.now; }   // celý pod korunou: nekreslit (jednou za 3 s, data čtverců se dohrávají)
+            // se zakrytým středem (pod korunou, za domem) se nekreslí; ptá se jednou za 3 s (data čtverců se dohrávají)
+            if (!u.free && view.now - (u.hidT ?? -1e9) > 3000 * (0.75 + 0.5 * rnd(u.sd + 0.5))) { u.hid = api.occluded(u.x, u.y, z + 0.3); u.hidT = view.now; }
             if (!u.hid) list.push({ t: 0, u, z, ip });
             if (u.fire && fireOn) {
               const fz = gz(u.fx, u.fy), fp = toImg(u.fx, u.fy, fz);
-              list.push({ t: 1, u, x: u.fx, y: u.fy, z: fz, ip: fp });
+              list.push({ t: 1, u, o: u.fo || (u.fo = {}), x: u.fx, y: u.fy, z: fz, ip: fp });
               for (let j = 0; j < u.ppl; j++) {               // lidé kolem ohně, obličejem k němu
                 const an = Math.PI * (0.15 + 0.7 * j / Math.max(1, u.ppl - 1) + rnd(u.sd + j) * 0.2) + (u.k / NDIR) * Math.PI * 2, x = u.fx + Math.cos(an) * 1.2, y = u.fy + Math.sin(an) * 1.2, pz = gz(x, y), pp = toImg(x, y, pz);
-                list.push({ t: 2, u, j, x, y, z: pz, ip: pp, d: pp[0] < fp[0] ? 1 : -1 });
+                list.push({ t: 2, u, j, o: (u.po || (u.po = []))[j] || (u.po[j] = {}), x, y, z: pz, ip: pp, d: pp[0] < fp[0] ? 1 : -1 });
               }
             }
           }
-          if (fireOn && P.sh > 0.05) for (const [x, y] of C.fires) {   // ohniště z OSM hoří, když je v kempu kdo
-            const fz = gz(x, y), fp = toImg(x, y, fz); if (view.vis(fp[0], fp[1], 60)) list.push({ t: 1, u: null, x, y, z: fz, ip: fp });
-          }
+          if (fireOn && P.sh > 0.05) C.fires.forEach(([x, y], i) => {   // ohniště z OSM hoří, když je v kempu kdo
+            const fz = gz(x, y), fp = toImg(x, y, fz); if (view.vis(fp[0], fp[1], 60)) list.push({ t: 1, u: null, o: (C.fo || (C.fo = C.fires.map(() => ({}))))[i], x, y, z: fz, ip: fp });
+          });
         }
         if (!list.length) return;
         list.sort((a, b) => a.ip[1] - b.ip[1]);
         const tt = view.now / 1000, hpx = Math.abs(col3(0, 0, 1)[1]), u10 = hpx * 0.1 * sx;   // bod 10 cm jako u chodců
+        let orez = 0;
         for (const e of list) {
           const X = ox + e.ip[0] * sx, Y = oy + e.ip[1] * sx;
           if (e.t === 0) {
             const u = e.u, glow = dark && u.kind !== 'auto' && u.light < lightShare ? 1 : 0, spr = sprite(u.kind, u.col, u.k, nf, glow);
-            if (u.free) ctx.drawImage(spr.c, Math.round(ox + (e.ip[0] + spr.x0) * sx), Math.round(oy + (e.ip[1] + spr.y0) * sx), Math.round(spr.c.width * sx), Math.round(spr.c.height * sx));   // nic před ním (hook): bez ořezu
-            else api.drawOccluded(spr.c, e.ip[0] + spr.x0, e.ip[1] + spr.y0, spr.c.width, spr.c.height, u.x, u.y, e.z + 0.3, view);
+            const orezat = !u.free && VELKE[u.kind] && orez < MAX_OREZ;
+            if (!orezat) ctx.drawImage(spr.c, Math.round(ox + (e.ip[0] + spr.x0) * sx), Math.round(oy + (e.ip[1] + spr.y0) * sx), Math.round(spr.c.width * sx), Math.round(spr.c.height * sx));   // nic před ním (hook), malý nebo nad strop: bez ořezu
+            else { orez++; api.drawOccluded(spr.c, e.ip[0] + spr.x0, e.ip[1] + spr.y0, spr.c.width, spr.c.height, u.x, u.y, e.z + 0.3, view); }
             drawn.push([ox + (e.ip[0] + spr.x0) * sx, oy + (e.ip[1] + spr.y0) * sx, spr.c.width * sx, spr.c.height * sx, u.C, u, e.z]);
           } else if (e.t === 1) {                               // ohníček: záře na zemi, polena, plameny po pixelech
-            if (api.occluded(e.x, e.y, e.z + 0.3)) continue;
+            if (skryte(e.o, e.x, e.y, e.z + 0.3, view.now, 2000)) continue;
             const p = Math.max(1, Math.round(sx)), fl = rnd(Math.floor(tt * 9) + e.x);
             const rg = ctx.createRadialGradient(X, Y, 0, X, Y, 22 * sx);
             rg.addColorStop(0, `rgba(255,170,80,${0.32 + 0.08 * fl})`); rg.addColorStop(1, 'rgba(255,150,60,0)');
@@ -213,7 +220,7 @@
             }
             if (fl > 0.7) { ctx.fillStyle = '#ffb040'; ctx.fillRect(x0 + Math.floor(fl * 4) * p, y0 - (6 + Math.floor(fl * 3)) * p, p, p); }   // jiskra
           } else {                                              // sedící postava u ohně (body po 10 cm, d zrcadlí)
-            if (u10 < 0.3 || api.occluded(e.x, e.y, e.z + 0.4)) continue;
+            if (u10 < 0.3 || skryte(e.o, e.x, e.y, e.z + 0.4, view.now, 2000)) continue;
             const s = e.u.sd + e.j * 13, M = (x0, y0, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(X + (e.d > 0 ? x0 : -x0 - w) * u10), Math.round(Y + y0 * u10), Math.max(1, Math.round(w * u10)), Math.max(1, Math.round(h * u10))); };
             const OUT = 'rgba(24,26,32,0.85)', skin = SKIN[s % 4], shirt = SHIRT[Math.floor(rnd(s) * SHIRT.length)], hair = HAIR[Math.floor(rnd(s + 1) * HAIR.length)];
             M(-1, -3, 5, 2.5, OUT); M(-0.5, -2.5, 4, 1.5, '#2f3a52'); M(-3, -9, 4, 7, OUT); M(-2.5, -8.5, 3, 5, shirt);
