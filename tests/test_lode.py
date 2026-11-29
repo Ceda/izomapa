@@ -45,7 +45,9 @@ class HookTest(unittest.TestCase):
                 Path(d, f'c{c[0]}', 'scene.json').write_text(json.dumps({'trees': T}), encoding='utf-8')
             out = hook.stromy_plazi([{'q': [[-5, -5], [-5, 5], [5, 5], [5, -5]]}, {'q': [[-5, 85], [5, 85], [5, 95], [-5, 95]]}], lambda lon, lat: (lon, lat), sc,
                                     lambda c: f'{d}/c{c[0]}', lambda c: (c[0] * 200.0, 0.0), 100.0)
+            lod = hook.stromy_plazi([{'q': [[80, 80], [80, 84]]}], lambda lon, lat: (lon, lat), sc, lambda c: f'{d}/c{c[0]}', lambda c: (c[0] * 200.0, 0.0), 100.0)
         self.assertEqual(sorted(t[:2] for t in out), [[2, 3], [20, 0], [110, 0]])   # strom x 98 je v čtverci (1, 0) jen v pásu souseda
+        self.assertEqual([t[:2] for t in lod], [[90, 90]])   # stojící loď (dva body) zakryje strom do 30 m
         self.assertEqual(next(t for t in out if t[0] == 2), [2, 3, 1.0, 12, 0, 0])
 
     def test_bez_souboru_nebo_vody_se_vypne(self):
