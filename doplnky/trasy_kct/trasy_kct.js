@@ -1,5 +1,5 @@
 // Doplněk „Turistické trasy KČT“: značené trasy z OpenStreetMap (nastroje/trasy_kct.py, hook overlay_hook.py) jako pásová
-// značka KČT podél cesty (bílý okraj, barevný střed), jen zblízka a se zapnutými popisky. Souběh tras je v datech rozestoupený
+// značka KČT podél cesty (bílý okraj, barevný střed), jen zblízka a se zapnutým přepínačem „Turistické trasy“ ve Vrstvách (doplněk si ho přidá sám). Souběh tras je v datech rozestoupený
 // vedle sebe; kusy pod korunami lesa (hook je označí `les`) jsou poloprůhledná přerušovaná čára přes koruny, u ostatních
 // vyřízne stromy a domy drawGround. Klik na čáru: bublina s trasou.
 (() => {
@@ -30,13 +30,19 @@
         const [x, y] = p[p.length - 1]; out.push([x, y, gz(x, y)]);
         return out;
       };
+      if (!document.getElementById('l-kct')) {               // vlastní přepínač ve Vrstvách, před „Zvýraznit budovy“
+        const lab = document.createElement('label'), box = document.getElementById('l-hover')?.closest('label');
+        lab.innerHTML = '<input type="checkbox" id="l-kct" checked> Turistické trasy';
+        if (box) box.before(lab); else document.querySelector('.layers')?.append(lab);
+        lab.firstChild.addEventListener('change', () => closePop());
+      }
       const cv = document.createElement('canvas'), g = cv.getContext('2d');
       let drawn = [], rozc = [];                           // poslední snímek: [segment, body na obrazovce] a rozcestníky na obrazovce
 
       unsub = api.onFrame((ctx, view) => {
         drawn = []; rozc = [];
         const { sx, ox, oy, cw, ch } = view;
-        if (sx < MIN_SX || !layerOn('l-labels')) return;
+        if (sx < MIN_SX || !layerOn('l-kct')) return;
         const bb = [1e9, 1e9, -1e9, -1e9];
         for (const s of segs) {
           if (!s.q) s.q = dense(s.p);
