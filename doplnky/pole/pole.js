@@ -1,7 +1,7 @@
 // Doplněk „Práce na polích“: ilustrační provoz zemědělských strojů na orné půdě (pole z assets/zabaged.json, hook overlay_hook.py).
 // Stroj jede v pruzích tam a zpět po delší ose pole, na souvrati se otočí do dalšího pruhu a za sebou nechává stopu
 // (zoraný pás hnědě, sklizený nebo posečený světle; jen uvnitř pole). Co se dělá, určuje roční období: jaro orba, setí
-// a válení, léto žně (kombajn a vedle traktor s vlekem) a podmítka, podzim sklizeň kukuřice (řezačka a vlek) a orba, zima nic.
+// a válení, léto žně (kombajn a vedle traktor s vlekem), podzim sklizeň kukuřice (řezačka a vlek) a orba, zima nic.
 // Které pole a jak daleko je práce, se počítá z data a hodin (od rána), takže všichni návštěvníci vidí totéž. Jen ve dne,
 // ne v dešti a ve sněhu. Stroje se kreslí jako lodě v doplňku lode (kvádry stínované sluncem, obrys 1 px); vrstva Doprava.
 (() => {
@@ -41,8 +41,8 @@
   function job(season, P, r) {                                // co se dnes na poli dělá (null = nic)
     if (P.p === 'louka') return season === 'summer' ? 'seno' : null;
     if (season === 'spring') return GRAIN.has(P.p) ? null : r < 0.45 ? 'orba' : r < 0.8 ? 'seti' : 'valeni';   // ozimy už rostou, jarní práce jen na holé půdě a pod kukuřici
-    if (season === 'summer') return GRAIN.has(P.p) ? 'kombajn' : P.p === 'soil' ? 'orba' : null;   // na holé půdě podmítka
-    if (season === 'autumn') return P.p === 'maize' ? 'rezacka' : r < 0.7 ? 'orba' : 'seti';
+    if (season === 'summer') return GRAIN.has(P.p) ? 'kombajn' : null;   // jen žně: jařina (třída soil) i kukuřice jsou v letních dlaždicích zelené
+    if (season === 'autumn') return P.p === 'maize' ? 'rezacka' : P.p === 'rape' ? null : r < 0.7 ? 'orba' : 'seti';   // řepka už na podzim roste (zelená dlaždice)
     return null;
   }
 
@@ -82,7 +82,9 @@
     onInit(api) {
       const D = api.getPluginData(ID);
       if (!D || !(D.pole || []).length && !(D.louky || []).length) return;
-      api.addTrees?.(D.stromy);                               // stromy na polích a u nich: ořez stopy (drawGround) i strojů
+      // stromy na polích a u nich (ořez stopy i strojů) jsou v souborech po čtvercích a stahují se, až je pole se stopou vidět zblízka
+      const maStromy = new Set();
+      const stromy = (F) => { for (const k of F.st || []) if (!maStromy.has(k)) { maStromy.add(k); fetch(`doplnky/${ID}/stromy_${k}.json?${D.stromy[k]}`).then((r) => (r.ok ? r.json() : [])).then(api.addTrees).catch(() => {}); } };
       const toImg = api.toImg, gz = api.gz, W = (q) => api.latLonToWorld(q[0], q[1]);
 
       // pole ve světových souřadnicích; osa a = delší strana nejmenšího opsaného obdélníku (jako řádky v prep.py)
@@ -184,10 +186,21 @@
       }
 
       // stopa: hotové pruhy jako jeden pás přes celé pole + rozjetý pruh po stroj, ořez obrysem pole; kreslí se do pomocného
-      // plátna (výřez obrazovky s polem) a to se vykreslí přes drawGround, které z ní vyřízne stromy a domy (remízky, stromy na kraji)
+      // plátna (výřez obrazovky s polem) a drawGround z ní vyřízne stromy a domy (remízky, stromy na kraji). Ořez je drahý, proto
+      // má každé pole výsledek v mezipaměti a ve snímku se jen vloží; nově se kreslí po 3 m jízdy, při posunu mapy nejvýš 5× za sekundu
+      // (mezitím se starý obrázek posune s mapou) a jinak jednou za pár sekund (kvůli stromům, které se mezitím načetly)
       const trC = document.createElement('canvas'), trG = trC.getContext('2d');
-      function trail(view, F, J, P, d) {
-        const { sx, ox, oy, cw, ch } = view, S = (x, y) => { const p = toImg(x, y, gz(x, y)); return [ox + p[0] * sx, oy + p[1] * sx]; };
+      function trail(ctx, view, F, J, P, d) {
+        const { sx, ox, oy, cw, ch, now } = view, T = F.tr || (F.tr = { c: document.createElement('canvas') });
+        const key = view.season + J.trail + (d >= P.L ? '' : Math.floor(d / 3)), moved = T.sx !== sx || T.ox !== ox || T.oy !== oy;
+        if (T.key === key && now - T.t < (moved ? 200 : 3000 + F.i % 10 * 100)) {
+          if (!T.q) return;
+          if (moved) ctx.drawImage(T.c, ox + T.q[0] * sx, oy + T.q[1] * sx, T.q[2] * sx, T.q[3] * sx); else ctx.drawImage(T.c, T.X0, T.Y0);
+          return;
+        }
+        Object.assign(T, { key, t: now, sx, ox, oy, q: null });
+        if (sx > 0.2) stromy(F);
+        const S = (x, y) => { const p = toImg(x, y, gz(x, y)); return [ox + p[0] * sx, oy + p[1] * sx]; };
         if (!F.ringZ) {
           F.ringZ = F.ring.map((r) => r.map(([x, y]) => [x, y, gz(x, y)]));
           const o = F.R[0]; F.bb = [Math.min(...o.map((p) => p[0])), Math.min(...o.map((p) => p[1])), Math.max(...o.map((p) => p[0])), Math.max(...o.map((p) => p[1]))];
@@ -217,7 +230,9 @@
         if (done > F.v0) band(F.u0 - 5, F.u1 + 5, F.v0 - 5, done);
         if (gs && gs.k >= 0) { const u = at(F, P, d).u; band(Math.min(gs.a[0], u) - (gs.dir > 0 ? 5 : 0), Math.max(gs.a[0], u) + (gs.dir < 0 ? 5 : 0), gs.a[1] - J.w / 2, gs.a[1] + J.w / 2); }
         g.fill(); g.restore();
-        api.drawGround(trC, (X0 - ox) / sx, (Y0 - oy) / sx, PW / sx, PH / sx, F.bb, view);
+        T.q = [(X0 - ox) / sx, (Y0 - oy) / sx, PW / sx, PH / sx]; T.X0 = X0; T.Y0 = Y0;
+        api.drawGround(trC, ...T.q, F.bb, view, T.c);
+        ctx.drawImage(T.c, X0, Y0);
       }
 
       const draws = [];
@@ -233,12 +248,12 @@
           for (const e of sl.chain) {                         // pole v řetězu postupně; mezi nimi 20 min přejezd
             const J = JOBS[e.j], P = plan(e.F, J.w), t = P.L / J.v;
             const vis = view.vis(...toImg(e.F.mid[0], e.F.mid[1], 0), e.F.rad / 0.2 * sx + 50);
-            if (d >= t) { if (vis) trail(view, e.F, J, P, P.L); d -= t + 1200; if (d < 0) break; continue; }
+            if (d >= t) { if (vis) trail(ctx, view, e.F, J, P, P.L); d -= t + 1200; if (d < 0) break; continue; }
             cur = { e, J, P, dist: d * J.v, vis }; break;
           }
           if (!cur) continue;
           const { e, J, P, dist, vis } = cur;
-          if (vis) trail(view, e.F, J, P, dist);
+          if (vis) trail(ctx, view, e.F, J, P, dist);
           if (sx <= 0.12 || !vis) continue;
           const p = at(e.F, P, dist), off = J.w / 2 + 3.2, side = p.v - off < e.F.v0 ? 1 : -1, sd = side * (p.g.dir ?? 1), kind = e.j;   // vlek po sklizené straně, v prvním pruhu po nesklizené (jinak by jel mimo pole)
           draws.push({ x: p.x, y: p.y, h: p.h, kind, c: (J.komb ? COMBINE : TRACTOR)[sl.c], sd: J.komb ? sd : 1, dust: J.komb, d: dist });

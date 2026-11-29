@@ -134,11 +134,14 @@
     buildingShapes(x, y, z, bb, out, !!cells);
     return out;
   }
-  const occC = document.createElement('canvas'), occX = occC.getContext('2d');
-  function drawBehindTrees(img, ix, iy, iw, ih, x, y, z, sx, ox, oy, cells = null, dst = ctx) {   // dst: kam kreslit (doplněk si výsledek uloží)
+  // pomocné plátno ořezu: malé pro auta a postavy, zvlášť velké pro plochy doplňků (drawGround přes celou obrazovku). Plátno jen roste;
+  // se společným plátnem se po jednom ořezu přes obrazovku zpomalil ořez každého auta (nastroje/vykon.mjs: +8 až +13 ms na snímek)
+  const occS = document.createElement('canvas'), occB = document.createElement('canvas');
+  function drawBehindTrees(img, ix, iy, iw, ih, x, y, z, sx, ox, oy, cells = null, dst = ctx) {
     const X0 = Math.round(ox + ix * sx), Y0 = Math.round(oy + iy * sx), w = Math.round(iw * sx), h = Math.round(ih * sx);
     const sh = treeShapes(x, y, z, [ix, iy, ix + iw, iy + ih], 2 / sx, cells);   // pomocné plátno je v pixelech CSS, kraje se zaokrouhlují: 2 px rezerva
     if (!sh.length) { dst.drawImage(img, X0, Y0, w, h); return; }
+    const occC = w * h > 65536 ? occB : occS, occX = occC.getContext('2d');
     if (occC.width < w || occC.height < h) { occC.width = Math.max(occC.width, w); occC.height = Math.max(occC.height, h); }
     occX.clearRect(0, 0, w, h); occX.imageSmoothingEnabled = false; occX.globalCompositeOperation = 'source-over';
     occX.drawImage(img, 0, 0, w, h);

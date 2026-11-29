@@ -37,52 +37,21 @@
         if (box) box.before(lab); else document.querySelector('.layers')?.append(lab);
         lab.firstChild.addEventListener('change', () => closePop());
       }
-      const cv = document.createElement('canvas'), g = cv.getContext('2d'), cc = document.createElement('canvas'), gc = cc.getContext('2d');
-      const MG = 256;                                      // cc: trasy už oříznuté stromy, o MG px větší než obrazovka; ořez stojí ms na snímek (každá koruna zvlášť),
-      let cco = null;                                      // tak se dělá jen při změně měřítka nebo období a při posunu o víc než MG, jinak se plátno jen posune
-      let drawn = [], rozc = [];                           // poslední snímek: [segment, body na obrazovce] a rozcestníky na obrazovce
+      const cv = document.createElement('canvas'), g = cv.getContext('2d');
+      // ořez stromy a domy (drawGround) je drahý, proto je výsledek v mezipaměti T a ve snímku se jen vloží (jako stopa v doplňku pole):
+      // při posunu mapy nově nejvýš 5× za sekundu (mezitím se starý obrázek posune s mapou), v klidu jednou za 3 s (stromy, které se mezitím načetly)
+      const T = { c: document.createElement('canvas'), q: null, t: -1e9 };
+      let drawn = [], rozc = [], V = null;                 // poslední promítnutí: [segment, body na obrazovce], rozcestníky na obrazovce, výřez V
 
       unsub = api.onFrame((ctx, view) => {
-        drawn = []; rozc = [];
-        const { sx, ox, oy, cw, ch } = view;
-        if (sx < MIN_SX || !layerOn('l-kct')) { if (pop) closePop(); return; }
-        // výřez obrazovky v metrech (+40 m na terén): úseky mimo se nepromítají a drawGround dostane jen výřez, ne celé kilometrové úseky
-        const cor = [[-MG, -MG], [cw + MG, -MG], [-MG, ch + MG], [cw + MG, ch + MG]].map(([X, Y]) => api.imgToWorld((X - ox) / sx, (Y - oy) / sx));
-        const vb = [Math.min(...cor.map((p) => p[0])) - 40, Math.min(...cor.map((p) => p[1])) - 40, Math.max(...cor.map((p) => p[0])) + 40, Math.max(...cor.map((p) => p[1])) + 40];
-        const bb = [1e9, 1e9, -1e9, -1e9];
-        for (const s of segs) {
-          if (s.bb[2] < vb[0] || s.bb[0] > vb[2] || s.bb[3] < vb[1] || s.bb[1] > vb[3]) continue;
-          if (!s.q) s.q = dense(s.p);
-          const P = s.q.map(([x, y, z]) => { const q = toImg(x, y, z); return [ox + q[0] * sx, oy + q[1] * sx]; });
-          if (P.every(([X]) => X < -MG - 20) || P.every(([X]) => X > cw + MG + 20) || P.every(([, Y]) => Y < -MG - 20) || P.every(([, Y]) => Y > ch + MG + 20)) continue;
-          drawn.push([s, P]);
-          if (s.les) continue;
-          bb[0] = Math.max(vb[0], Math.min(bb[0], s.bb[0])); bb[1] = Math.max(vb[1], Math.min(bb[1], s.bb[1])); bb[2] = Math.min(vb[2], Math.max(bb[2], s.bb[2])); bb[3] = Math.min(vb[3], Math.max(bb[3], s.bb[3]));
-        }
+        const { sx, ox, oy, cw, ch, now } = view;
+        if (sx < MIN_SX || !layerOn('l-kct')) { drawn = []; rozc = []; V = null; if (pop) closePop(); return; }
+        if (!V || V.sx !== sx || V.ox !== ox || V.oy !== oy || V.cw !== cw || V.ch !== ch) project(view);
         if (!drawn.length) return;
-        const w = Math.max(3, 1.2 / 0.2 * sx);              // pás 1,2 m, barevný střed třetina (jako značka KČT)
-        const key = [sx, cw, ch, api.getEnvironment().season].join();   // stromy a domy se mění jen s obdobím
-        if (!cco || cco.key !== key || Math.abs(ox - cco.ox) > MG || Math.abs(oy - cco.oy) > MG) {
-          cco = { key, ox, oy };
-          // celá obrazovka do pomocného plátna (rozměr po 128 px, ať se nepřealokuje), pak jedním drawGround s ořezem stromy a domy
-          const PW = Math.ceil((cw + 2 * MG) / 128) * 128, PH = Math.ceil((ch + 2 * MG) / 128) * 128;
-          if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; } else g.clearRect(0, 0, PW, PH);
-          g.setTransform(1, 0, 0, 1, MG, MG);
-          g.lineCap = 'round'; g.lineJoin = 'round';
-          for (const [col, lw] of [[null, w], [1, Math.max(1, w / 3)]]) {
-            g.lineWidth = lw;
-            for (const [s, P] of drawn) {
-              if (s.les) continue;
-              g.strokeStyle = col ? BARVY[s.t.barva][0] : '#f4f4ef';
-              g.beginPath(); P.forEach(([X, Y], k) => (k ? g.lineTo(X, Y) : g.moveTo(X, Y))); g.stroke();
-            }
-          }
-          if (cc.width !== PW || cc.height !== PH) { cc.width = PW; cc.height = PH; } else gc.clearRect(0, 0, PW, PH);
-          g.setTransform(1, 0, 0, 1, 0, 0);
-          if (bb[0] < 1e9) api.drawGround(cv, -(ox + MG) / sx, -(oy + MG) / sx, PW / sx, PH / sx, bb, { ...view, ox: ox + MG, oy: oy + MG }, gc);
-        }
+        const w = drawn.w, moved = T.sx !== sx || T.ox !== ox || T.oy !== oy || T.cw !== cw || T.ch !== ch;
         ctx.globalAlpha = 1 - 0.55 * view.night;              // v noci tmavne s mapou
-        ctx.drawImage(cc, Math.round(ox - cco.ox) - MG, Math.round(oy - cco.oy) - MG);
+        if (T.season !== view.season || now - T.t >= (moved ? 200 : 3000)) ground(view);
+        if (T.q) { if (moved) ctx.drawImage(T.c, ox + T.q[0] * sx, oy + T.q[1] * sx, T.q[2] * sx, T.q[3] * sx); else ctx.drawImage(T.c, 0, 0); }
         // les: cesta je pod korunami, tak ji jen naznačit přerušovanou čárou přes ně (jako cesta lesem v turistické mapě)
         ctx.save(); ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.setLineDash([w * 1.6, w * 1.1]);
         for (const [col, lw, al] of [[null, w * 0.8, 0.4], [1, Math.max(1, w / 3), 0.7]]) {
@@ -94,10 +63,47 @@
           }
         }
         ctx.restore();
+      }, { layer: 'world' });
+
+      function project(view) {                             // úseky ve výřezu na obrazovku (jen když se výřez změnil)
+        const { sx, ox, oy, cw, ch } = view;
+        V = { sx, ox, oy, cw, ch }; drawn = []; rozc = [];
+        // výřez obrazovky v metrech (+40 m na terén): úseky mimo se nepromítají a drawGround dostane jen výřez, ne celé kilometrové úseky
+        const cor = [[0, 0], [cw, 0], [0, ch], [cw, ch]].map(([X, Y]) => api.imgToWorld((X - ox) / sx, (Y - oy) / sx));
+        const vb = [Math.min(...cor.map((p) => p[0])) - 40, Math.min(...cor.map((p) => p[1])) - 40, Math.max(...cor.map((p) => p[0])) + 40, Math.max(...cor.map((p) => p[1])) + 40];
+        const bb = [1e9, 1e9, -1e9, -1e9];
+        for (const s of segs) {
+          if (s.bb[2] < vb[0] || s.bb[0] > vb[2] || s.bb[3] < vb[1] || s.bb[1] > vb[3]) continue;
+          if (!s.q) s.q = dense(s.p);
+          const P = s.q.map(([x, y, z]) => { const q = toImg(x, y, z); return [ox + q[0] * sx, oy + q[1] * sx]; });
+          if (P.every(([X]) => X < -20) || P.every(([X]) => X > cw + 20) || P.every(([, Y]) => Y < -20) || P.every(([, Y]) => Y > ch + 20)) continue;
+          drawn.push([s, P]);
+          if (s.les) continue;
+          bb[0] = Math.max(vb[0], Math.min(bb[0], s.bb[0])); bb[1] = Math.max(vb[1], Math.min(bb[1], s.bb[1])); bb[2] = Math.min(vb[2], Math.max(bb[2], s.bb[2])); bb[3] = Math.min(vb[3], Math.max(bb[3], s.bb[3]));
+        }
+        drawn.bb = bb; drawn.w = Math.max(3, 1.2 / 0.2 * sx);   // pás 1,2 m, barevný střed třetina (jako značka KČT)
         // rozcestníky (volitelné, assets/rozcestniky.json, když je mapa kreslí): klik na ně trasa nepřebije (kruh kolem tabulek 0,6 výšky sloupku 2,6 m, poloměr max(16 px, 20 px obrázku))
         rozc = (D.rozc || []).map(([x, y]) => { const z = gz(x, y), q = toImg(x, y, z), h = q[1] - toImg(x, y, z + 2.6)[1]; return [ox + q[0] * sx, oy + (q[1] - h * 0.6) * sx, Math.max(16, 20 * sx)]; });
-        drawn.w = w;
-      }, { layer: 'world' });
+      }
+
+      function ground(view) {                              // pásy mimo les na celou obrazovku do pomocného plátna, jedním drawGround s ořezem do T.c
+        const { sx, ox, oy, cw, ch, now } = view, bb = drawn.bb, w = drawn.w;
+        Object.assign(T, { sx, ox, oy, cw, ch, t: now, season: view.season, q: null });
+        if (bb[0] >= 1e9) return;                           // jen úseky v lese
+        const PW = Math.ceil(cw / 128) * 128, PH = Math.ceil(ch / 128) * 128;   // rozměr po 128 px, ať se plátno nepřealokuje
+        if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH; } else g.clearRect(0, 0, PW, PH);
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        for (const [col, lw] of [[null, w], [1, Math.max(1, w / 3)]]) {
+          g.lineWidth = lw;
+          for (const [s, P] of drawn) {
+            if (s.les) continue;
+            g.strokeStyle = col ? BARVY[s.t.barva][0] : '#f4f4ef';
+            g.beginPath(); P.forEach(([X, Y], k) => (k ? g.lineTo(X, Y) : g.moveTo(X, Y))); g.stroke();
+          }
+        }
+        T.q = [-ox / sx, -oy / sx, PW / sx, PH / sx];
+        api.drawGround(cv, ...T.q, bb, view, T.c);
+      }
 
       // klik na čáru (do 2 px od okraje pásu, ať nepřebije zastávku nebo vozidlo na téže ulici): bublina s názvem a barvou; rozcestník a čára schovaná za stromem nebo domem ne
       const near = (X, Y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], f = Math.max(0, Math.min(1, ((X - a[0]) * dx + (Y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return [Math.hypot(X - a[0] - dx * f, Y - a[1] - dy * f), f]; };

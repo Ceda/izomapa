@@ -1740,7 +1740,10 @@ if LESM is not None:                         # strom jen tam, kde je na ortofotu
 if os.path.exists('assets/stromy_orto.json'):       # stromy mimo les podle ortofota (nastroje/stromy_orto.py)
     _so = np.array(json.load(open('assets/stromy_orto.json', encoding='utf-8')), float).reshape(-1, 5)
     _sx, _sy = (np.asarray(v) for v in to_local(_so[:, 1], _so[:, 0]))
-    _k = shapely.contains_xy(EXT, _sx, _sy) & free_v(_sx, _sy)        # ne v budově (+okap), na silnici, ve vodě
+    _k = shapely.contains_xy(EXT, _sx, _sy) & free_v(_sx, _sy)        # ne v budově (+okap), na silnici, ve vodě, na hřišti
+    # střed koruny těsně za plotem kurtu by strom postavil na antuku: koruna smí nad hřiště nejvýš polovinou poloměru
+    _HR = shapely.unary_union([g for c, g in zip(lu['class'], lu.geom) if c in ('pitch', 'track', 'playground', 'stadium')])
+    _k &= ~(shapely.distance(_HR, shapely.points(_sx, _sy)) < 0.5 * _so[:, 4])
     _so, _sx, _sy = _so[_k], _sx[_k], _sy[_k]
     if len(_so) and trees:
         from scipy.spatial import cKDTree
