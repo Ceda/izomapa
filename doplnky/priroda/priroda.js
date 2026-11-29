@@ -46,12 +46,18 @@
       const bbox = (pts) => pts.reduce((a, [x, y]) => [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
       const L = [];                                           // úseky hranic s obdélníkem v pixelech mapy: CHKO a PO pokrývají skoro celou mapu, kreslí se jen hranice na obrazovce
       for (const u of U) { u.ib = bbox(u.q.flatMap((p) => p[0])); for (const l of u.hr) L.push({ l, ib: bbox(l) }); }
+      if (!document.getElementById('l-priroda')) {           // vlastní přepínač ve Vrstvách, před „Zvýraznit budovy“
+        const lab = document.createElement('label'), box = document.getElementById('l-hover')?.closest('label');
+        lab.innerHTML = '<input type="checkbox" id="l-priroda" checked> Chráněná území';
+        if (box) box.before(lab); else document.querySelector('.layers')?.append(lab);
+      }
       const gC = document.createElement('canvas'), g = gC.getContext('2d');
       let drawnL = [], drawnT = [];
 
       unsub = api.onFrame((ctx, view) => {
         const { sx, ox, oy, cw, ch } = view;
         drawnL = []; drawnT = [];
+        if (!layerOn('l-priroda')) return;                    // hranice, názvy i cedulky stromů vypne přepínač
         const onScr = (b) => ox + b[2] * sx > 0 && oy + b[3] * sx > 0 && ox + b[0] * sx < cw && oy + b[1] * sx < ch;
         const vis = U.filter((u) => onScr(u.ib)), lines = L.filter((o) => onScr(o.ib));
         if (sx < 0.9 && lines.length) {                         // hranice: zblízka (od 0,6) postupně mizí
