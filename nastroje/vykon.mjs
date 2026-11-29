@@ -4,7 +4,8 @@
 // bez=… vypne doplňky (jejich skripty se nenačtou), takže dva běhy s bez= a bez něj dají srovnání „bez / s doplňkem“.
 // profil: navíc nejdražší funkce z CPU profilu (vlastní čas), ať je vidět, co snímek zdržuje.
 // posun: během měření táhne mapu myší sem a tam (mezipaměti doplňků se obnovují při pohybu).
-// snimky=složka: po měření uloží snímek obrazovky <místo>.png (s bez=… snímek bez doplňku, do popisu PR před a po).
+// snimky=složka: po měření uloží <místo>.png, jen mapu bez panelu a tlačítek (s bez=… snímek bez doplňku; u renderu
+//   snímek před ./postav.sh render a po něm). Detail: menší okno=900x600 a bližší přiblížení (km).
 // limit=ms: návratový kód 1, když průměr na některém místě limit překročí (brána před PR, navody/review.md).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -69,7 +70,12 @@ for (const [nazev, at] of mista) {
     for (const [k, v] of [...self].filter(([k]) => !/^\((idle|program|garbage collector)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 8)) console.log(`    ${v.toFixed(0).padStart(6)} ms  ${k}`);
   }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  if (arg.snimky) { fs.mkdirSync(arg.snimky, { recursive: true }); await page.screenshot({ path: path.join(arg.snimky, `${nazev}.png`) }); }
+  if (arg.snimky) {                                     // jen mapa, bez panelu, minimapy a tlačítek
+    fs.mkdirSync(arg.snimky, { recursive: true });
+    await page.addStyleTag({ content: '#panel,#fold,#minimap,#scale,#mbar,#card,#toast,#follow,.px-btn,.izomapa-slot-tabs{display:none!important}' });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(arg.snimky, `${nazev}.png`) });
+  }
   const prum = t.reduce((a, b) => a + b, 0) / (t.length || 1), p95 = [...t].sort((a, b) => a - b)[Math.floor(t.length * 0.95)] || 0;
   const nad = arg.limit && prum > +arg.limit;
   if (nad || !t.length) st = 1;

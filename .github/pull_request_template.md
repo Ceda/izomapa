@@ -5,8 +5,8 @@
 ## Jak to vypadá
 
 <!-- U změny vzhledu (render, prohlížeč, doplněk) snímky před a po ze stejného místa, jinak smaž.
-     Snímky: node nastroje/vykon.mjs "místo=lat,lon,km" snimky=pred bez=<id>  a  … snimky=po
-     (render: výřez dlaždic, viz „Rychlá kontrola jednoho místa“ v CLAUDE.md).
+     Snímky (jen mapa, bez ovládání): node nastroje/vykon.mjs "místo=lat,lon,km" okno=900x600 snimky=pred bez=<id>
+     a totéž se snimky=po bez bez=. Změna renderu: snimky=pred před ./postav.sh render, snimky=po po něm.
      Obrázky nepatří do větve PR: přetáhni je do popisu ve webu GitHubu, nebo je nahraj do samostatné větve
      ve svém forku a odkaž https://raw.githubusercontent.com/<fork>/<commit>/<soubor>. -->
 
