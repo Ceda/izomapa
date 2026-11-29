@@ -1,5 +1,5 @@
 """Ptáci (doplněk): z assets/doplnky/ptaci.json předá prohlížeči vodní plochu (vlastní "voda", jinak "voda" z doplňku
-lode), počty hloučků a místa volavek: body v největších plochách rákosí (assets/rakosi.json) u vody, ne celé polygony."""
+lode), počty hloučků, kolonie, racky za lodí a místa volavek: body v největších plochách rákosí (assets/rakosi.json) u vody, ne celé polygony."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-KLICE = ('kachny', 'labute', 'volavky', 'racci', 'hejna', 'hnizdiste')
+KLICE = ('kachny', 'labute', 'volavky', 'racci', 'hejna', 'hnizdiste', 'kolonie', 'racci_za_lodi')
 
 
 def mista_volavek(rakosi: list, voda: list, pocet: int, okraj: float = 30.0) -> list[list[float]]:
@@ -71,9 +71,11 @@ if __name__ == '__main__':                                     # samokontrola: .
         a = Path(d); (a / 'doplnky').mkdir()
         (a / 'doplnky' / 'lode.json').write_text(json.dumps({'voda': [sq(50, 14, 0.01)]}), encoding='utf-8')
         (a / 'rakosi.json').write_text(json.dumps({'plochy': [sq(50.0001, 14.0001, 0.0003), sq(50.05, 14.05, 0.0003)]}), encoding='utf-8')
-        (a / 'doplnky' / 'ptaci.json').write_text(json.dumps({'kachny': {'hloucky': 2}}), encoding='utf-8')
+        kol = [{'q': [50.005, 14.005], 'r': 12, 'pocet': 20}]
+        (a / 'doplnky' / 'ptaci.json').write_text(json.dumps({'kachny': {'hloucky': 2}, 'kolonie': kol, 'racci_za_lodi': {'pocet': [3, 6]}, 'cizi': 1}), encoding='utf-8')
         o = build_overlay({'data_file': a / 'doplnky' / 'ptaci.json', 'assets_dir': a})
         assert o['voda'] == [sq(50, 14, 0.01)] and o['kachny'] == {'hloucky': 2}, o
+        assert o['kolonie'] == kol and o['racci_za_lodi'] == {'pocet': [3, 6]} and 'cizi' not in o, o   # kolonie a racci za lodí projdou
         assert 1 <= len(o['rakosi']) <= 3 and all(50.0001 <= p[0] <= 50.0004 and 14.0001 <= p[1] <= 14.0004 for p in o['rakosi']), o['rakosi']   # rákosí daleko od vody vynechá
         (a / 'doplnky' / 'lode.json').unlink()
         assert build_overlay({'data_file': a / 'doplnky' / 'ptaci.json', 'assets_dir': a}) is False   # bez vody nic

@@ -296,6 +296,8 @@
           off: Fw ? (S.posun ?? 0) * Fw.T : 0, q: rnd(i + 200) * 0.6 };
       }).filter((S) => S.F || S.kot);
       const drawnS = [];                                   // parníky na obrazovce v posledním snímku [x, y, š, v, loď] pro kliknutí
+      const live = [];                                     // jedoucí parníky v tomto snímku {i, x, y, h, len} pro jiné doplňky (racci za lodí v doplňku ptaci)
+      api.registerLib('lode', { parniky: live });
       const tripPose = (R, tau) => {
         let k = R.plan.length - 1; while (k > 0 && R.plan[k][0] > tau) k--;
         const [t0, s0, s1, dwell] = R.plan[k], s = dwell ? s0 : s0 + (tau - t0) * R.V, p = R.at(dwell ? s0 + 1 : s);
@@ -552,7 +554,7 @@
 
       unsub = api.onFrame((ctx, view, t) => {
         const dt = Math.min(0.1, view.dt || 0), { sx, ox, oy } = view;
-        drawnS.length = 0;
+        drawnS.length = 0; live.length = 0;
         if (view.season === 'winter') {                    // v zimě je jezero zamrzlé: žádné lodě ani koupání, jen ozdobené parníky u mola
           drawIce(ctx, view, dt);
           if (layerOn('l-traffic') && view.sx > 0.12) for (const S of ships) if (S.kot && xmasOn(S, view)) drawShip(ctx, view, shipItem(S, shipPose(S, Date.now(), 'winter', view.weather), view));
@@ -577,7 +579,9 @@
           for (const b of boats) if (b.q < smallShare && !gone(b)) { if (held(b)) b.moving = false; else stepBoat(b, dt); list.push(b); }   // oběť příšery ztuhne
           for (const S of ships) {                           // s jízdním řádem pluje i za deště a večer, mimo plavbu kotví
             if (!S.dep && S.q >= share) continue;
-            list.push(shipItem(S, shipPose(S, nowMs, view.season, view.weather), view));
+            const p = shipPose(S, nowMs, view.season, view.weather);
+            if (p.moving) live.push({ i: S.i, x: p.x, y: p.y, h: p.h, len: S.len });
+            list.push(shipItem(S, p, view));
           }
           for (const K of kayaks) if (K.q < smallShare * windF && !gone(K)) list.push(held(K) ? { ...nes.p, moving: false, paddle: undefined } : kayakPose(K, nowMs));
           if (sx > 0.12) {
