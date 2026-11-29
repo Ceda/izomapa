@@ -63,7 +63,7 @@
         }
       }, { layer: 'world' });
 
-      const at = (mx, my) => { let best = null, bd = 16; for (const [X, Y, p] of drawn) { const d = Math.hypot(X - mx, Y - my); if (d < bd) { bd = d; best = p; } } return best; };
+      const at = (mx, my) => { let best = null, bd = 9; for (const [X, Y, p] of drawn) { const d = Math.hypot(X - mx, Y - my); if (d < bd) { bd = d; best = p; } } return best; };
       const osd = document.getElementById('osd');
       onMove = (e) => {                                   // jádro nemá hover pro doplňky: vlastní posluchač, běží po jádru
         if (!layerOn('l-hover') || e.pointerType === 'touch') { hover = null; return; }
