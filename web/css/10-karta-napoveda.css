@@ -13,6 +13,10 @@
 .card dt { color: var(--muted); }
 .card dd { margin: 0; font-variant-numeric: tabular-nums; }
 .card p { margin: 0; font-size: .86rem; line-height: 1.45; }
+.card-foto { display: flex; gap: 6px; overflow-x: auto; margin: 8px 0 0; }
+.card-foto figure { margin: 0; flex: 0 0 auto; max-width: 100%; }
+.card-foto img { display: block; height: 180px; width: auto; max-width: 100%; object-fit: cover; image-rendering: pixelated; }   /* fotky jsou pixel-art (overlay.py pixel_foto), 2× zvětšené */
+.card-foto figcaption { font-size: .7rem; opacity: .75; margin-top: 2px; }
 .card .close { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; padding: 0; }
 .head { flex-wrap: wrap; row-gap: 0; }
 .head > div:first-child { display: contents; }

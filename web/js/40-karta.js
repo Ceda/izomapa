@@ -1,12 +1,24 @@
   // ---------- karta ----------
   const ROOF = { flat: 'plochá', gabled: 'sedlová', hipped: 'valbová', pyramidal: 'stanová' };
-  function showCard({ title, text, rows, lon, lat, k, link, linkText, target }) {
+  function showCard({ title, text, rows, lon, lat, k, link, linkText, target, odkazy, fotky }) {
     $('cardTitle').textContent = title;
     if (k && !(LAYERS.find((l) => l.key === k) || {}).status?.startsWith('hotovo')) { const t = document.createElement('span'); t.className = 'wip-tag'; t.textContent = 'Rozpracováno'; $('cardTitle').append(' ', t); }
     $('cardText').hidden = !text; $('cardText').textContent = text || '';
     const dl = $('cardDl'); dl.replaceChildren();
     for (const [k, v] of rows) { if (v === undefined || v === null || v === '') continue; const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); }
+    const fo = $('cardFoto'); fo.replaceChildren(); fo.hidden = !fotky?.length;   // fotky místa (mista.json "fotky")
+    for (const f of fotky || []) {
+      const a = document.createElement('a'), im = document.createElement('img'), c = document.createElement('figcaption'), fig = document.createElement('figure');
+      a.href = im.src = 'mista_fotky/' + encodeURIComponent(f.soubor); a.target = '_blank'; a.rel = 'noopener';
+      im.alt = f.popis || title; im.loading = 'lazy'; a.append(im); fig.append(a);
+      c.textContent = [f.popis, f.autor && 'foto: ' + f.autor].filter(Boolean).join(' · '); if (c.textContent) fig.append(c);
+      fo.append(fig);
+    }
     const links = $('cardLinks'); links.replaceChildren();
+    for (const o of odkazy || []) {
+      if (!/^https?:\/\//.test(o.url)) continue;
+      const a = document.createElement('a'); a.href = o.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = (o.text || o.url) + ' ↗'; links.append(a);
+    }
     if (link) {
       const btn = document.createElement('a'); btn.href = link; btn.className = 'card-neighbor-btn';
       if (target) btn.target = target;
@@ -65,7 +77,7 @@
     const nm = pl ? pl.name : b.name;
     const story = (pl && pl.text) || b.text || (nm && placeByName[nm] ? placeByName[nm].text : null);
     const title = nm || b.cls[0].toUpperCase() + b.cls.slice(1);
-    showCard({ title, text: story, lon: b.lon, lat: b.lat, k: b.k, rows: [
+    showCard({ title, text: story, lon: b.lon, lat: b.lat, k: b.k, odkazy: pl?.odkazy, fotky: pl?.fotky, rows: [
       ['Adresa', (b.addr || []).join(', ')], ['Typ', nm ? b.cls : null],
     ] });
     setReport(b.oid ? 'b:' + b.oid : b.id, [title, (b.addr || [])[0]].filter(Boolean).join(', '), b.lon, b.lat);
@@ -87,7 +99,7 @@
     // místo bez budovy (náměstí, hřbitov, přehrada): klik do 40 m od jeho špendlíku (1 px = 0,2 m)
     let pl = null, bd = 200;
     for (const p of OV.places) { if (!shown(p.k)) continue; const d = Math.hypot(ix - p.xy[0], iy - p.xy[1]); if (d < bd) { pl = p; bd = d; } }
-    if (pl) { showCard({ title: pl.name, text: pl.text, lon: pl.lon, lat: pl.lat, k: pl.k, rows: [] }); return; }
+    if (pl) { showCard({ title: pl.name, text: pl.text, lon: pl.lon, lat: pl.lat, k: pl.k, odkazy: pl.odkazy, fotky: pl.fotky, rows: [] }); return; }
     showCard({ title: 'Vybrané místo', rows: [], lon, lat });
   }
   const closeCard = () => { $('card').hidden = true; state.sel = null; };

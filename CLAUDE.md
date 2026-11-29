@@ -101,6 +101,8 @@ Automaticky z dat vyjde celé město. Ručně je potřeba:
 - **Příběhy míst** → `mista.json`: `[{"nazev", "lat", "lon", "text"}]`. Texty piš jen z ověřených zdrojů (web obce,
   Památkový katalog, Wikipedie s odkazem). Když si nejsi jistý, zeptej se uživatele. Nic si nevymýšlej.
   Ukázka je v `priklady/mista.json`, postup rešerše v `navody/pribehy.md` (v Claude Code agent `pribehy`).
+  Volitelně `"odkazy": [{"text", "url"}]` (odkazy v kartě) a `"fotky": [{"soubor", "popis", "autor"}]` (soubor v `assets/mista_fotky/`,
+  jen vlastní nebo volně licencované fotky; `overlay.py` je při kopírování do `site/` převede na pixel-art, `pixel_foto`).
 - **Chyby v datech:** špatná výška → zkontroluj `build/dmp_kontrola.csv`; chybějící nebo nesmyslná budova → nejlepší
   je opravit ji v OpenStreetMap (a za pár týdnů se propíše do Overture), jinak pravidlo v `prep.py`.
   Budova zakreslená dvakrát přes sebe (např. kostel celý i po částech, věž zvlášť) zkazí vzhled dominanty: duplicity

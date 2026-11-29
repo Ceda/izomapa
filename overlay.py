@@ -339,9 +339,21 @@ for chunk in chunks:
 OBCE = [json.load(open(f'obce/{f}', encoding='utf-8')) for f in sorted(os.listdir('obce')) if f.endswith('.json')] if os.path.isdir('obce') else []
 # místa s krátkým popisem (fakta z dat + ověřené zdroje)
 # místa s krátkým příběhem: mista.json [{"nazev", "lat", "lon", "text"}, ...] (fakta z ověřených zdrojů)
-PLACES = [(m['nazev'], m['lat'], m['lon'], m['text'], m.get('obec')) for m in json.load(open('mista.json', encoding='utf-8'))] if os.path.exists('mista.json') else []
+
+def pixel_foto(src, dst, h=90, barev=40):
+    """fotka místa jako pixel-art (ladí s mapou): výška h px, paleta o pár desítkách barev, bezeztrátově;
+    prohlížeč ji zvětší bez rozmazání (.card-foto img, image-rendering: pixelated)"""
+    from PIL import Image
+    with Image.open(src) as im:
+        im = im.convert('RGB')
+        im = im.resize((max(1, round(im.width * h / im.height)), h), Image.BOX)
+        im.quantize(barev, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB').save(dst, lossless=True)   # lossless jen pro .webp, PNG ho ignoruje
+
+# volitelně "odkazy": [{"text", "url"}] a "fotky": [{"soubor" (v assets/mista_fotky/), "popis", "autor"}]
+MISTO_NAVIC = ('odkazy', 'fotky')
+PLACES = [(m['nazev'], m['lat'], m['lon'], m['text'], m.get('obec'), {k: m[k] for k in MISTO_NAVIC if k in m}) for m in json.load(open('mista.json', encoding='utf-8'))] if os.path.exists('mista.json') else []
 for o in OBCE:
-    PLACES += [(m['nazev'], m['lat'], m['lon'], m['text'], m.get('obec') or o.get('nazev')) for m in o.get('mista', [])]
+    PLACES += [(m['nazev'], m['lat'], m['lon'], m['text'], m.get('obec') or o.get('nazev'), {k: m[k] for k in MISTO_NAVIC if k in m}) for m in o.get('mista', [])]
 
 # sousední mapy: assets/upresneni.json nebo mesto.json (pole "sousedi" / "neighbors"), případně obce/*.json
 UP = json.load(open('assets/upresneni.json', encoding='utf-8')) if os.path.exists('assets/upresneni.json') else {}
@@ -368,12 +380,14 @@ def gz(x, y):
 # co je potřeba dodat ručně (fotky): klíčové objekty z assets/dominanty.json, žluté značky v režimu „vč. rozpracovaného“
 NEEDS = []     # fotky ke všem dominantám jsou dodané (dřív žluté značky 📷)
 places = []
-for name, lat, lon, text, obec in PLACES:
+for name, lat, lon, text, obec, navic in PLACES:
+    for f in navic.get('fotky', []):          # fotky míst se kopírují vedle stránky
+        os.makedirs('site/mista_fotky', exist_ok=True); pixel_foto(f'assets/mista_fotky/{f["soubor"]}', f'site/mista_fotky/{f["soubor"]}')
     x, y = to_local(lon, lat)
     c = chunk_of(float(x), float(y))
     if c not in CKEY: continue
     OFF = (0.0, 0.0)
-    places.append({'name': name, 'text': text, 'lon': lon, 'lat': lat, 'k': CKEY[c], 'xy': list(px(float(x), float(y), gz(x, y))[:2]), **({'obec': obec} if obec else {})})
+    places.append({'name': name, 'text': text, 'lon': lon, 'lat': lat, 'k': CKEY[c], 'xy': list(px(float(x), float(y), gz(x, y))[:2]), **({'obec': obec} if obec else {}), **navic})
 
 neighbors = []
 for s in SOUS_RAW:
