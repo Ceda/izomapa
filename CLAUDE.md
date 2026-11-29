@@ -180,6 +180,8 @@ Role a postupy jsou v obyčejných návodech, takže platí pro libovolného age
 
 - Testy: `./tests/run.sh` (Windows: `sh tests/run.sh`) a kontrola chyb v Pythonu `ruff check .` (jednou `.venv/bin/pip install ruff`,
   nastavení v `ruff.toml`, formátovač se nepoužívá). Obojí pusť před commitem; totéž u každého PR spouští GitHub Actions (`.github/workflows/testy.yml`).
+- Výkon prohlížeče: změnu `web/js/` nebo doplňku změř `node nastroje/vykon.mjs "místo=lat,lon,km"` s doplňkem a bez něj (`bez=id`,
+  `noc`, `posun`); rozpočet +2 ms JS na snímek při 4× zpomaleném CPU (`navody/review.md`, bod 7).
 - `prep.py` je deterministický: změnu, která nemá měnit vzhled, ověř porovnáním `scene.json` postaveného čtverce
   před a po (`cmp`).
 - Práce ve forku a ve vlastní větvi z `upstream/main`, jedno téma na PR, bez dat a úprav města. Kontrola podle
