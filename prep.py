@@ -218,9 +218,7 @@ def fill(g, c, outline=None, block=False):
     for p in polys(g.intersection(DRAWBOX)):
         cd.polygon(P(p.exterior.coords), fill=c, outline=outline)
         for h in p.interiors: cd.polygon(P(h.coords), fill=C['grass'])
-        if block:
-            nd.polygon(P(p.exterior.coords), fill=255)
-            for h in p.interiors: nd.polygon(P(h.coords), fill=0)   # díra (ostrov ve vodě) blokovaná není
+        if block: nd.polygon(P(p.exterior.coords), fill=255)
 
 
 def line(g, c, w, block=False):
@@ -1814,6 +1812,7 @@ if SKALY is not None:
     for s in SKALY:
         h_ = float(s['h'])
         if 'q' in s: g = Polygon([to_local(lo, la) for la, lo in s['q']]).buffer(0)
+        if g.geom_type == 'MultiPolygon': g = max(g.geoms, key=lambda q: q.area)   # obrys, který protíná sám sebe
         else: g = Point(*to_local(s['lon'], s['lat'])).buffer(min(max(h_ * (0.35 if s['typ'] == 'vez' else 0.5), 1.2), 4.0))   # balvan, věž
         if g.is_empty or not g.intersects(EXT): continue
         mx_, my_, Mx_, My_ = g.bounds
