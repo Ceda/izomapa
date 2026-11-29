@@ -1828,8 +1828,9 @@ if SKALY is not None:
         return (v[0] * (1 - tx) + v[1] * tx) * (1 - ty) + (v[2] * (1 - tx) + v[3] * tx) * ty
     for s in SKALY:
         h_ = float(s['h'])
-        if 'q' in s: g = Polygon([to_local(lo, la) for la, lo in s['q']]).buffer(0)
-        if g.geom_type == 'MultiPolygon': g = max(g.geoms, key=lambda q: q.area)   # obrys, který protíná sám sebe
+        if 'q' in s:
+            g = Polygon([to_local(lo, la) for la, lo in s['q']]).buffer(0)
+            if g.geom_type == 'MultiPolygon': g = max(g.geoms, key=lambda q: q.area)   # obrys, který protíná sám sebe
         else: g = Point(*to_local(s['lon'], s['lat'])).buffer(min(max(h_ * (0.35 if s['typ'] == 'vez' else 0.5), 1.2), 4.0))   # balvan, věž
         if g.is_empty or not g.intersects(EXT): continue
         mx_, my_, Mx_, My_ = g.bounds
