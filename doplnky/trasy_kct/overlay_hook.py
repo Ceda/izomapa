@@ -101,7 +101,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
                  geo.CHUNKS, geo.chunk_dir, geo.chunk_center, geo.HALF, geo.view) if ctx.get('build_dir') else None
     out = postav(raw, loc, zak)
     rz = Path(ctx['assets_dir'], 'rozcestniky.json')
-    if rz.is_file():                                      # jen polohy, kreslí a ukazuje je jádro (web/js/89-kresleni.js)
+    if rz.is_file():                                      # volitelné: jen polohy, ať klik na rozcestník trasa nepřebije
         out['rozc'] = [[round(v, 1) for v in loc(r[0], r[1])] for r in json.loads(rz.read_text(encoding='utf-8'))]
     return out if out['useky'] else False
 
