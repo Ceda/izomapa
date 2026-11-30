@@ -280,13 +280,18 @@ if os.path.exists('build/zelen_maska.png'):
     _n = np.array(notree); _n[_hit] = 0; notree.paste(Image.fromarray(_n))
 # pitch: bílé čáry hřiště. Překrývající se hřiště z dat se sloučí (jinak se čáry kříží); čáry jen u zhruba obdélníkových
 pitch_polys = [p for _, r in lu.iterrows() if r['class'] == 'pitch' and SAT['lu'].get(r.id, 'pitch') in ('pitch', 'track', 'court_blue')
-               and _tag(r, 'sport') != 'tennis' and _tag(r, 'surface') != 'sand' for p in polys(r.geom.intersection(DRAWBOX)) if p.area > 30]
+               and _tag(r, 'sport') != 'tennis' and _tag(r, 'surface') != 'sand' for p in polys(r.geom) if p.area > 30 and p.intersects(DRAWBOX)]
+# 3D brány a sítě (render.html) a hřiště pro doplněk sport: z celých (neoříznutých) tvarů, aby sousední čtverce daly totéž
+GOALS, TNET, SPORT = [], [], []
+SOCCER = [r.geom for _, r in lu.iterrows() if r['class'] == 'pitch' and _tag(r, 'sport') == 'soccer']
+_vlastni = lambda x, y: -HALF <= x < HALF and -HALF <= y < HALF      # hřiště pro doplněk jen ve vlastním čtverci (bez duplicit)
+_vpasu = lambda x, y: abs(x) < HE and abs(y) < HE                     # brány a sítě i v pásu sousedů (přes šev)
 # tenisové kurty každý zvlášť (sloučené vedle sebe by vypadaly jako jedno velké hřiště): čáry čtyřhry a dvouhry, podání a síť
 for _, r in lu.iterrows():
     if r['class'] != 'pitch' or _tag(r, 'sport') != 'tennis': continue
-    for p in polys(r.geom.intersection(DRAWBOX)):
+    for p in polys(r.geom):
         o = p.minimum_rotated_rectangle
-        if p.area < 60 or p.area / max(o.area, 1) < 0.8: continue
+        if p.area < 60 or p.area / max(o.area, 1) < 0.8 or not p.intersects(DRAWBOX): continue
         oc = [np.array(c) for c in list(o.exterior.coords)[:4]]
         e1, e2 = oc[1] - oc[0], oc[3] - oc[0]
         if np.linalg.norm(e1) < np.linalg.norm(e2): oc = [oc[0], oc[3], oc[2], oc[1]]; e1, e2 = e2, e1
@@ -307,6 +312,8 @@ for _, r in lu.iterrows():
                 ln((-11.885, -4.115), (11.885, -4.115)); ln((-11.885, 4.115), (11.885, 4.115))                  # dvouhra
                 ln((-6.4, -4.115), (-6.4, 4.115)); ln((6.4, -4.115), (6.4, 4.115)); ln((-6.4, 0), (6.4, 0))      # podání
                 ln((0, -6.4), (0, 6.4))                                                                          # síť
+                if _vpasu(cx_, cy_): TNET.append([cx_, cy_, float(ground(cx_, cy_)), math.atan2(v[1], v[0]), k_])
+                if _vlastni(cx_, cy_): SPORT.append([cx_, cy_, math.atan2(u[1], u[0]), 23.77 * k_, 10.97 * k_, 'tenis'])
 for p in polys(shapely.unary_union(pitch_polys)) if pitch_polys else []:
     o = p.minimum_rotated_rectangle
     if p.area / max(o.area, 1) < 0.86: continue                 # nepravidelný tvar: jen plocha bez čar
@@ -327,6 +334,24 @@ for p in polys(shapely.unary_union(pitch_polys)) if pitch_polys else []:
         for s0, s1 in ((0, 16.5), (L, L - 16.5)):
             w0, w1 = W / 2 - 20.15, W / 2 + 20.15
             cd.line(P([pt(s0, w0), pt(s1, w0), pt(s1, w1), pt(s0, w1)]), fill=C['marking'], width=1)
+    # brány: velké na fotbalovém hřišti, malé (3 × 2 m) na menším hřišti s sport=soccer v datech; ústím do hřiště
+    fotbal = L > 70 and W > 40
+    if fotbal or any(g.intersection(p).area > 0.3 * p.area for g in SOCCER):
+        th = math.atan2(u[1], u[0])
+        for s_, a_ in ((0, th + math.pi / 2), (L, th - math.pi / 2)):
+            gx, gy = pt(s_, W / 2)
+            if _vpasu(gx, gy): GOALS.append([gx, gy, float(ground(gx, gy)), a_, 7.32 if fotbal else 3.0])
+        cx_, cy_ = pt(L / 2, W / 2)
+        if _vlastni(cx_, cy_): SPORT.append([cx_, cy_, th, L, W, 'fotbal' if fotbal else 'maly_fotbal'])
+# volejbal (i plážový): jen pro doplněk sport, síť kreslí prohlížeč
+for _, r in lu.iterrows():
+    if r['class'] != 'pitch' or _tag(r, 'sport') not in ('volleyball', 'beachvolleyball'): continue
+    for p in polys(r.geom):
+        oc = [np.array(c) for c in list(p.minimum_rotated_rectangle.exterior.coords)[:4]]
+        e1, e2 = oc[1] - oc[0], oc[3] - oc[0]
+        if np.linalg.norm(e1) < np.linalg.norm(e2): e1, e2 = e2, e1
+        cx_, cy_ = np.mean(oc, axis=0)
+        if p.area > 60 and _vlastni(cx_, cy_): SPORT.append([cx_, cy_, math.atan2(e1[1], e1[0]), np.linalg.norm(e1), np.linalg.norm(e2), 'volejbal'])
 
 land = load('land')
 LAND = {'forest': 'forest', 'wood': 'forest', 'scrub': 'scrub', 'shrub': 'scrub', 'grassland': 'meadow',
@@ -1908,6 +1933,8 @@ props['planter'], props['slab'], props['pavilion'], props['shed'] = [], [], [], 
 props['grave'] = graves
 props['statue'] = statues
 props['wheelie'] = [[round(v, 3) for v in q] for q in props['wheelie']]
+if GOALS: props['goal'] = [[round(float(v), 3) for v in q] for q in GOALS]   # jen když jsou: scéna čtverce bez hřišť se nemění
+if TNET: props['tnet'] = [[round(float(v), 3) for v in q] for q in TNET]
 _hook('props')
 print('hrobů', len(graves), 'soch', len(statues))
 
@@ -2078,6 +2105,7 @@ json.dump({'chunk': CHUNK, 'center': [CX, CY], 'half': HALF, 'step': STEP, 'n': 
            'floor': geo.FLOOR, 'top': round(TOP, 1),
            'buildings': buildings, 'trees': trees, 'props': props, 'cars': cars, 'buses': buses, 'portals': portals, 'lines': lines_out,
            'herds': herds_out, **({'skaly': skaly} if SKALY is not None else {}),
+           **({'sport': [[round(float(v), 2) for v in q[:5]] + [q[5]] for q in SPORT]} if SPORT else {}),
            'xmas': xmas, 'rinks': rinks, 'stalls': stalls,
            'play': [[round(float(x), 2), round(float(y), 2), round(float(ground(x, y)), 2), round(a, 3), t] for x, y, a, t in play],
            'bridges': [{'p': run, 'w': D[4], 'k': D[5], 'c': D[6], 'wtr': D[8] if len(D) > 8 else 0} for D in DECKS if D[0].intersects(EXT)

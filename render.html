@@ -133,6 +133,12 @@ function pushBox(B, frame, s0, s1, t0, t1, y0, y1, col, aw, colTop) {
 }
 const tv = (x, y, z) => [x, z, -y];   // (východ, sever, výška) -> three
 const frameAt = (x, y, z, ang) => (s, t, h) => tv(x + Math.cos(ang) * s - Math.sin(ang) * t, y + Math.sin(ang) * s + Math.cos(ang) * t, z + h);
+const beam = (B, p, q, w, col, aw) => {                              // tenký trám mezi dvěma body (three souřadnice): dva zkřížené pásy
+  const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], L = Math.hypot(...d) || 1, x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  let u = x(d, [0, 1, 0]); if (Math.hypot(...u) < 1e-3 * L) u = x(d, [1, 0, 0]);
+  const n = (v) => { const l = Math.hypot(...v); return v.map((c) => c / l * w / 2); };
+  for (const o of [n(u), n(x(d, u))]) pushQuad(B, [p[0] - o[0], p[1] - o[1], p[2] - o[2]], [q[0] - o[0], q[1] - o[1], q[2] - o[2]], [q[0] + o[0], q[1] + o[1], q[2] + o[2]], [p[0] + o[0], p[1] + o[1], p[2] + o[2]], col, aw);
+};
 const C255 = (rgb) => rgb.map((v) => v / 255);
 
 // ---------- terén ----------
@@ -832,14 +838,14 @@ function pamModely(W, R, X) {
 {
   const P = scene.props;
   const make = (fn) => { const B = newBuf(); fn(B, (s, t, y) => tv(s, t, y)); return geom(B); };
-  const inst = (g, items, place, colorFn) => {
+  const inst = (g, items, place, colorFn, scaleFn) => {
     if (!items.length) return;
     const m = new THREE.InstancedMesh(g, solidMat, items.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
     items.forEach((it, i) => {
       const [x, y, z, ang] = place(it);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang);
-      m4.compose(new THREE.Vector3(x, z, -y), q, new THREE.Vector3(1, 1, 1));
+      m4.compose(new THREE.Vector3(x, z, -y), q, new THREE.Vector3(...(scaleFn ? scaleFn(it) : [1, 1, 1])));
       m.setMatrixAt(i, m4);
       if (colorFn) m.setColorAt(i, col.setRGB(...colorFn(it, i)));
     });
@@ -933,6 +939,25 @@ function pamModely(W, R, X) {
     pushTri(B, F(-2.4, -1.8, 2.4), F(-2.4, 1.8, 2.4), F(-2.4, 0, 3.6), [0.80, 0.76, 0.68], [0, 1, 0, 0]);
     pushTri(B, F(2.4, 1.8, 2.4), F(2.4, -1.8, 2.4), F(2.4, 0, 3.6), [0.80, 0.76, 0.68], [0, 1, 0, 0]);
   }), P.shed || [], id);
+  // fotbalové brány (prep.py: [x, y, z, natočení, šířka]; s podél brány, t dozadu): bílé tyče a břevno, síť jen řídké šedé pruty
+  const goalG = (w, h, d) => make((B) => {
+    const W2 = w / 2, r = w > 5 ? 0.07 : 0.05, top = d * 0.35, a = [0, 1, 1, 0], WH = [1, 1, 1], NET = [0.80, 0.81, 0.82], nw = 0.045;
+    const net = (p, q) => beam(B, F(...p), F(...q), nw, NET, a), back = (s, f) => [s, top + (d - top) * f, h * (1 - f)];   // bod sítě vzadu (f 0 nahoře, 1 dole)
+    for (const s of [-W2, W2]) { pushBox(B, F, s - r, s + r, -r, r, 0, h, WH, a); net([s, 0, h], [s, top, h]); net(back(s, 0), back(s, 1)); net([s, 0, 0.02], [s, d, 0.02]); }
+    pushBox(B, F, -W2 - r, W2 + r, -r, r, h - 2 * r, h, WH, a);
+    net([-W2, top, h], [W2, top, h]); net([-W2, d, 0.02], [W2, d, 0.02]);
+    for (let s = -W2; s < W2 - 0.1; s += 1.2) { net(back(s, 0), back(Math.min(W2, s + 1.2), 1)); net(back(Math.min(W2, s + 1.2), 0), back(s, 1)); }   // síť vzadu: řídká kosočtverečná oka
+  });
+  const GOAL = (P.goal || []);
+  inst(goalG(7.32, 2.44, 2.0), GOAL.filter((g) => g[4] > 5), id);
+  inst(goalG(3, 2, 1.2), GOAL.filter((g) => g[4] <= 5), id);
+  // síť tenisového kurtu (prep.py: [x, y, z, natočení podél sítě, měřítko kurtu]): tmavé sloupky, tmavá síť, bílá páska nahoře
+  inst(make((B) => {
+    const D = [0.18, 0.19, 0.20], a = [0, 1, 0, 0];
+    for (const s of [-6.4, 6.4]) pushBox(B, F, s - 0.05, s + 0.05, -0.05, 0.05, 0, 1.07, D, a);
+    pushBox(B, F, -6.4, 6.4, -0.015, 0.015, 0.04, 0.86, [0.25, 0.27, 0.28], a);
+    pushBox(B, F, -6.4, 6.4, -0.03, 0.03, 0.86, 0.94, [0.95, 0.95, 0.93], [0, 1, 1, 0]);
+  }), P.tnet || [], id, null, (it) => [it[4] ?? 1, 1, 1]);
   const carG = make((B) => {
     pushBox(B, F, -2.1, 2.1, -0.88, 0.88, 0.3, 1.0, [1, 1, 1], [0, 0, 0, 0]);
     pushBox(B, F, -1.2, 1.0, -0.8, 0.8, 1.0, 1.45, [0.28, 0.34, 0.42], [0, 1, 0, 0]);
