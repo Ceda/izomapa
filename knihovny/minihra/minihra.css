@@ -1,0 +1,9 @@
+.minihra-btn { width: 22px; height: 52px; min-height: 0; padding: 0; display: grid; place-items: center; font-size: 1rem; border-left: 0; }
+.minihra-hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 8px; align-items: center;
+  max-width: calc(100vw - 32px); padding: 6px 6px 6px 12px; background: var(--panel, #1f2433); color: var(--ink, #f2f0ea); border: 2px solid var(--edge, #000); font-size: .9rem; }
+.minihra-hud[hidden], .minihra-pad[hidden] { display: none; }
+.minihra-pad { position: fixed; right: 16px; bottom: 16px; z-index: 30; display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); gap: 4px; }
+.minihra-pad button { width: 48px; height: 48px; padding: 0; font-size: 1.1rem; touch-action: none; user-select: none; }
+.minihra-up { grid-area: 1 / 2; } .minihra-left { grid-area: 2 / 1; } .minihra-action { grid-area: 2 / 2; } .minihra-right { grid-area: 2 / 3; } .minihra-down { grid-area: 3 / 2; }
+@media (pointer: fine) { .minihra-pad { display: none; } }
+@media (max-width: 720px) { .minihra-btn { width: 32px; height: 48px; border: 2px solid var(--edge); border-right: 0; } }

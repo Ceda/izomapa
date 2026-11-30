@@ -322,7 +322,14 @@
       }).filter((S) => S.F || S.kot);
       const drawnS = [];                                   // parníky na obrazovce v posledním snímku [x, y, š, v, loď] pro kliknutí
       const live = [];                                     // jedoucí parníky v tomto snímku {i, x, y, h, len} pro jiné doplňky (racci za lodí v doplňku ptaci)
-      api.registerLib('lode', { parniky: live });
+      const liveB = [], liveI = [];                        // lodičky (šlapadla, plachetnice) a zimní provoz (bruslaři, jachty, kiteři) nakreslené v tomto snímku
+      // pro jiné doplňky (racci za lodí, minihry): jedoucí parníky, voda, kreslení lodě a příšery; lodička nebo zimní objekt
+      // s b.skryt_do > Date.now() se do té doby nehýbe ani nekreslí (minihra ho převrhla a kreslí si ho sama)
+      api.registerLib('lode', {
+        parniky: live, lodicky: liveB, led: liveI, area, voda, ships,
+        drawShip: (ctx, view, b) => drawShip(ctx, view, b),
+        drawNessie: (ctx, view, s, nt) => { const o = nes; nes = { ...o, ...s }; drawNessie(ctx, view, nt); nes = o; },   // s = {x, y oběť, mx, my hlava}
+      });
       const tripPose = (R, tau) => {
         let k = R.plan.length - 1; while (k > 0 && R.plan[k][0] > tau) k--;
         const [t0, s0, s1, dwell] = R.plan[k], s = dwell ? s0 : s0 + (tau - t0) * R.V, p = R.at(dwell ? s0 + 1 : s);
@@ -632,7 +639,7 @@
       unsub = api.onFrame((ctx, view, t) => {
         const dt = Math.min(0.1, view.dt || 0), { sx, ox, oy } = view;
         const vw = windOf(view.wind);
-        drawnS.length = 0; live.length = 0; setWind(vw);
+        drawnS.length = 0; live.length = 0; liveB.length = 0; liveI.length = 0; setWind(vw);
         if (view.season === 'winter') {                    // v zimě je jezero zamrzlé: žádné lodě ani koupání, jen ozdobené parníky u mola
           drawIce(ctx, view, dt);
           if (layerOn('l-traffic') && view.sx > 0.12) for (const S of ships) if (S.kot && xmasOn(S, view)) drawShip(ctx, view, shipItem(S, shipPose(S, Date.now(), 'winter', view.weather), view));
@@ -655,7 +662,7 @@
         const nt = nes && !nes.none ? (nowMs - nes.t0) / 1000 : -1, held = (o) => nt >= 0 && nes.ref === o, gone = (o) => held(o) && nt >= GULP;
         if (layerOn('l-traffic')) {
           const list = [...moored];
-          for (const b of boats) if (b.q < smallShare && !gone(b)) { if (held(b)) b.moving = false; else stepBoat(b, dt); list.push(b); }   // oběť příšery ztuhne
+          for (const b of boats) if (b.q < smallShare && !gone(b) && !(b.skryt_do > nowMs)) { if (held(b)) b.moving = false; else stepBoat(b, dt); list.push(b); liveB.push(b); }   // oběť příšery ztuhne
           for (const S of ships) {                           // s jízdním řádem pluje i za deště a večer, mimo plavbu kotví
             if (!S.dep && S.q >= share) continue;
             const p = shipPose(S, nowMs, view.season, view.weather);
@@ -753,8 +760,8 @@
         const list = [];
         for (const b of ice) {
           const on = b.kind === 'br' ? people && b.q < eco : traffic && b.q < windShare;
-          if (!on) continue;
-          stepBoat(b, dt);
+          if (!on || b.skryt_do > Date.now()) continue;
+          stepBoat(b, dt); liveI.push(b);
           const [ix, iy] = toImg(b.x, b.y, gz(b.x, b.y));
           if (view.vis(ix, iy, 300)) list.push([b, ix, iy]);
         }
