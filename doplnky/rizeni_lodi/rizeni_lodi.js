@@ -271,11 +271,42 @@
       }
 
       const hra = api.getLib('minihra').create(api, {
-        id: ID, ikona: '🚢', nazev: 'Řídit parník', napoveda: 'Ilustrační hra: vozíš cestující mezi zastávkami. Esc konec.',
-        klavesy: { up: 'plyn +', down: 'plyn −', left: 'kormidlo', right: 'kormidlo', action: 'znovu u mola' },
+        id: ID, ikona: '🚢', nazev: 'Řídit parník', napoveda: 'Ilustrační hra: vozíš cestující mezi zastávkami. Plyn ↑↓ nebo telegraf, kormidlo ←→ nebo kolo. Esc konec.',
         dostupna: () => { const e = api.getEnvironment(); return !!L()?.ships?.length && e.season !== 'winter' && e.night < 0.5; },
         onStart() { s = null; hudTxt = ''; }, onStop() { s = null; },
       });
+
+      // ovládání jako na lodi: lodní telegraf (klik na stupeň nastaví plyn) a kormidelní kolo (držení levé/pravé půlky
+      // točí, kolo se otáčí podle skutečného kormidla); klávesy fungují dál
+      const mosaz = '#d4a64a', drevo = '#8a5a2b';
+      const pult = document.createElement('div'), tg = document.createElement('div'), kolo = document.createElement('div');
+      pult.style.cssText = 'display:flex;justify-content:center;align-items:center;gap:18px;touch-action:none';
+      tg.style.cssText = `display:grid;gap:2px;padding:4px;background:#1b2233;border:2px solid ${mosaz};font:500 .68rem var(--display);min-width:78px`;
+      tg.setAttribute('role', 'radiogroup'); tg.setAttribute('aria-label', 'Plyn');
+      const stupne = [4, 3, 2, 1, 0].map((g) => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = PLYN_TXT[g].toUpperCase();
+        b.setAttribute('role', 'radio'); b.style.cssText = 'all:unset;cursor:pointer;padding:3px 8px;text-align:center;color:#a9b3c4';
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (s && !s.konec && !s.potop && s.u?.faze !== 'nastup' && s.u?.faze !== 'vystup') s.g = g; });
+        tg.append(b); return [g, b];
+      });
+      const spice = Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4, c = Math.cos(a), n = Math.sin(a);
+        return `<line x1="${30 + c * 9}" y1="${30 + n * 9}" x2="${30 + c * 28}" y2="${30 + n * 28}" stroke="${drevo}" stroke-width="4" stroke-linecap="round"/>`; }).join('');
+      kolo.innerHTML = `<svg viewBox="0 0 60 60" width="84" height="84" aria-hidden="true">${spice}<circle cx="30" cy="30" r="20" fill="none" stroke="${drevo}" stroke-width="5"/><circle cx="30" cy="30" r="20" fill="none" stroke="${mosaz}" stroke-width="1"/><circle cx="30" cy="30" r="6" fill="${mosaz}" stroke="${drevo}" stroke-width="2"/></svg>`;
+      kolo.style.cssText = 'cursor:pointer;touch-action:none;line-height:0'; kolo.title = 'Kormidlo: drž levou nebo pravou půlku (←→)';
+      kolo.setAttribute('role', 'group'); kolo.setAttribute('aria-label', 'Kormidlo');
+      const svg = kolo.firstChild; let kStr = '', gAkt = -1, kStrana = null;
+      const pustKolo = () => { if (kStrana) hra.drz(kStrana, false); kStrana = null; };
+      kolo.addEventListener('pointerdown', (e) => { e.preventDefault(); const r = kolo.getBoundingClientRect(); kStrana = e.clientX < r.left + r.width / 2 ? 'left' : 'right'; hra.drz(kStrana, true); try { kolo.setPointerCapture(e.pointerId); } catch {} });
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) kolo.addEventListener(ev, pustKolo);
+      const znovu = document.createElement('button'); znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Znovu u mola'; znovu.hidden = true;
+      znovu.addEventListener('click', () => { if (s?.konec) { s = null; pk.action = true; } });
+      pult.append(tg, kolo, znovu); hra.ovladani(pult);
+      const ukazPult = () => {                            // jen při změně (každý snímek)
+        const kor = `rotate(${Math.round(-(s?.kor || 0) * 120)}deg)`, g = s ? s.g : 1;
+        if (znovu.hidden === !!s?.konec) { znovu.hidden = !s?.konec; tg.hidden = kolo.hidden = !!s?.konec; }
+        if (kor !== kStr) svg.style.transform = kStr = kor;
+        if (g !== gAkt) { gAkt = g; for (const [gg, b] of stupne) { const on = gg === g; b.setAttribute('aria-checked', on); b.style.background = on ? mosaz : 'none'; b.style.color = on ? '#1b2233' : '#a9b3c4'; } }
+      };
 
       // krátký stisk klávesy (kratší než snímek) by páka ani mezerník v hra.keys nepoznaly: obslouží se hned při stisku
       const PAKA = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' };
@@ -499,6 +530,7 @@
           t = `${msg ? msg + ' · ' : ''}Body ${s.body} · Plyn: ${PLYN_TXT[s.g]} · ${(Math.abs(s.v) * 3.6).toFixed(0)} km/h${ut}`;
         }
         if (t !== hudTxt) hra.hud(hudTxt = t);
+        ukazPult();
       }, { layer: 'world' });
     },
   });
