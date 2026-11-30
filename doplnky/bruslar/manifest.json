@@ -1,0 +1,9 @@
+{
+  "id": "bruslar",
+  "name": "Bruslař",
+  "version": "1.0.0",
+  "description": "Minihra: bruslení po zamrzlém jezeře (setrvačnost, odraz, figury za body, stopa v ledu); led praská a propadne se, když je moc lidí u sebe. Jen v zimě ve dne bez deště, s doplňkem lode. Ilustrační hra.",
+  "libs": ["minihra"],
+  "scripts": ["bruslar.js"],
+  "styles": []
+}
