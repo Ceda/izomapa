@@ -53,7 +53,8 @@
       let T = null, s = null;                              // trať (jednou) a stav jízdy
       const NAPOVEDA = '◀ ▶ kormidlo · ▼ brzda · mezerník přitáhne plachtu · proti větru nejede · Esc konec';
       const hra = api.getLib('minihra').create(api, {
-        id: ID, ikona: '⛵', nazev: 'Lední jachta', napoveda: NAPOVEDA,
+        id: ID, ikona: '⛵', nazev: 'Lední jachta', napoveda: 'Proti větru nejede. Projeď všechny bóje. Esc konec.',
+        klavesy: { left: 'kormidlo', right: 'kormidlo', down: 'brzda', action: 'přitáhnout plachtu' },
         dostupna: () => { const e = api.getEnvironment(); return e.season === 'winter' && e.night < 0.3 && e.weather !== 'rain' && !!lode()?.voda; },
         onStart() {
           T ||= trat(lode().voda, 5, 50, 350, 25);
