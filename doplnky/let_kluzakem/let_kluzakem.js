@@ -131,7 +131,7 @@
         if (CILE.length) { const c = CILE.reduce((a, b) => (Math.hypot(b.x - sx0, b.y - sy0) < Math.hypot(a.x - sx0, a.y - sy0) ? b : a)); CILE.push(...CILE.splice(0, CILE.indexOf(c))); }   // začni nejbližším cílem
         const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y) + 400 * VH * 0.6);
         api.panTo(ix, iy, cam.w * cam.mpp / 420, false);   // na startu ~0,45 m na pixel obrazovky
-        panel('Knipl nebo šipky: ◀ ▶ zatáčet, ▲ přitáhnout, ▼ potlačit. Bez termiky kluzák jen klesá: leť ke kroužkům pod mráčkem a krouž v nich. Obleť cíle!');
+        panel('Knipl nebo šipky: ◀ ▶ zatáčet, ▲ přitáhnout, ▼ potlačit. Bez termiky kluzák jen klesá: leť za bílou šipkou ke kroužkům pod mráčkem a krouž v nich. Obleť cíle!');
       }
       const hra = lib.create(api, {
         id: ID, ikona: '🛩', nazev: 'Let kluzákem',
@@ -249,12 +249,17 @@
         for (const t of T) {
           const g = gz(t.x, t.y), [X, Y] = P(t.x, t.y, g + hv);
           if (X < -400 || Y < -600 || X > cw + 400 || Y > ch + 400) continue;
+          elipsa(ctx, view, t.x, t.y, g + hv, t.r);    // okraj termiky: světlá plocha s přerušovaným obrysem
+          ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fill();
+          ctx.setLineDash([8, 6]); ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
           for (let i = 0; i < 3; i++) {                // tři kroužky stoupají ve smyčce od kraje ke středu
             const f = (now / 3000 + i / 3) % 1;
             elipsa(ctx, view, t.x, t.y, g + hv + f * 25, t.r * (1 - 0.7 * f));
-            ctx.strokeStyle = `rgba(255,255,255,${(0.5 * Math.sin(f * Math.PI)).toFixed(2)})`; ctx.lineWidth = 1.5; ctx.stroke();
+            const al = Math.sin(f * Math.PI);          // tmavý podklad, ať je bílý kroužek vidět i nad loukou a vodou
+            ctx.strokeStyle = `rgba(20,26,34,${(0.35 * al).toFixed(2)})`; ctx.lineWidth = 4.5; ctx.stroke();
+            ctx.strokeStyle = `rgba(255,255,255,${(0.9 * al).toFixed(2)})`; ctx.lineWidth = 2.5; ctx.stroke();
           }
-          const [Xc, Yc] = P(t.x, t.y, g + hv + 70), q = Math.max(2, Math.round(sx * 4 * (0.8 + t.w / 8)));   // pixelový kumulus, větší nad silnější termikou
+          const [Xc, Yc] = P(t.x, t.y, g + hv + 70), q = Math.max(3, Math.round(sx * 8 * (0.8 + t.w / 8)));   // pixelový kumulus, větší nad silnější termikou
           for (const [a, b, w, h] of [[-5, -2, 10, 3], [-3, -4, 4, 2], [0, -5, 4, 3], [-7, -1, 3, 2], [4, -2, 4, 2]]) {
             ctx.fillStyle = '#f6f7fa'; ctx.fillRect(Math.round(Xc + a * q), Math.round(Yc + b * q), w * q, h * q);
           }
