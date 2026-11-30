@@ -348,7 +348,7 @@
       }
     }
     // počasí
-    if (state.weather === 'rain') {
+    if (state.weather === 'rain' && !pluginRain) {
       ctx.fillStyle = 'rgba(20,28,44,0.16)'; ctx.fillRect(0, 0, cw, ch);
       ctx.fillStyle = night > 0.5 ? 'rgba(150,170,200,0.45)' : 'rgba(210,225,245,0.55)';
       for (const d of drops) {

@@ -23,6 +23,7 @@
       return () => { const i = pluginFrames.indexOf(entry); if (i >= 0) pluginFrames.splice(i, 1); };
     },
     setClickCapture(en) { pluginCapture = Boolean(en); },
+    setOwnRain(on) { pluginRain = Boolean(on); },
     setCursor(cur) { pluginCursor = cur || ''; $('osd').style.cursor = pluginCursor; },
     setPinsVisible(vis) { document.body.classList.toggle('plugins-hide-pins', !vis); },
     getPluginLayer(id) {

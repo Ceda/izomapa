@@ -1,0 +1,8 @@
+{
+  "id": "radar",
+  "name": "Srážky z radaru ČHMÚ",
+  "version": "1.0.0",
+  "description": "Se zapnutým skutečným počasím kreslí déšť jen tam, kde ho právě měří radary ČHMÚ (krok 5 min, přes prostředníka api/radar).",
+  "scripts": ["radar.js"],
+  "styles": ["radar.css"]
+}

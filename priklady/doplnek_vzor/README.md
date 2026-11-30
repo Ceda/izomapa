@@ -25,7 +25,7 @@ Minimální klientská šablona doplňku pro systém doplňků a knihoven v Izom
 ## Přehled `window.Izomapa`
 
 - **Data a konfigurace:** `getPluginData(id)`, `getPluginConfig(id)`, `getLib(id)`, `registerLib(id, api)`
-- **Vstupy a UI:** `onMapClick(fn, { priority })` *(vrať `true` pro zachycení kliknutí)*, `setClickCapture(en)`, `setCursor(cur)`, `setPinsVisible(vis)`, `getUiSlot('sidebar-tabs')`, `getPluginLayer(id)`
+- **Vstupy a UI:** `onMapClick(fn, { priority })` *(vrať `true` pro zachycení kliknutí)*, `setClickCapture(en)`, `setOwnRain(on)` *(déšť kreslí doplněk sám, celoplošný déšť jádra se nekreslí)*, `setCursor(cur)`, `setPinsVisible(vis)`, `getUiSlot('sidebar-tabs')`, `getPluginLayer(id)`
 - **Pohled a prostředí:** `getView()`, `panTo(x, y, zoom, animated)`, `getEnvironment()`, `setEnvironment({ season, weather, rain, night, realTime, realWeather })`
 - **Animační plátno:** `onFrame((ctx, view, t) => ..., { layer = 'sky', priority = 0 })` *(vrstvy `'world'` před mraky/počasím, `'sky'` nad mraky před popisky/počasím, `'top'` navrch; `view` obsahuje `sx, ox, oy, cw, ch, dpr, dt, now, moving, night, season, weather, snowy, wind, eco, toScreen(ix, iy), vis(ix, iy, m)`)*
 - **Převody souřadnic:** `getCam()`, `toImg(x, y, h)`, `imgToWorld(ix, iy)`, `gz(x, y)`, `latLonToWorld(lat, lon)`, `worldToLatLon(x, y)`, `latLonToImg(lat, lon, hOffset)`
