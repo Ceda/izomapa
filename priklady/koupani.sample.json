@@ -1,0 +1,60 @@
+{
+ "stazeno": "2026-11-30T07:53:43.662Z",
+ "mista": [
+  {
+   "nazev": "Máchovo jezero – Borný",
+   "lat": 50.588609,
+   "lon": 14.653616,
+   "datum": "2026-08-24",
+   "stupen": 3,
+   "teplota": 20.3,
+   "pozn": "výskyt sinic",
+   "zdroj": "khs",
+   "url": "https://www.khslbc.cz/koupaci-sezona/machovo-jezero-borny"
+  },
+  {
+   "nazev": "Máchovo jezero – Doksy",
+   "lat": 50.575271,
+   "lon": 14.646674,
+   "datum": "2026-08-24",
+   "stupen": 3,
+   "teplota": 21.3,
+   "pozn": "výskyt sinic",
+   "zdroj": "khs",
+   "url": "https://www.khslbc.cz/koupaci-sezona/machovo-jezero-doksy"
+  },
+  {
+   "nazev": "Máchovo jezero – Klůček",
+   "lat": 50.578882,
+   "lon": 14.653889,
+   "datum": "2026-08-24",
+   "stupen": 3,
+   "teplota": 20.5,
+   "pozn": "výskyt sinic",
+   "zdroj": "khs",
+   "url": "https://www.khslbc.cz/koupaci-sezona/machovo-jezero-klucek"
+  },
+  {
+   "nazev": "Máchovo jezero – Staré Splavy",
+   "lat": 50.583886,
+   "lon": 14.641677,
+   "datum": "2026-08-24",
+   "stupen": 3,
+   "teplota": 20.9,
+   "pozn": "výskyt sinic",
+   "zdroj": "khs",
+   "url": "https://www.khslbc.cz/koupaci-sezona/machovo-jezero-stare-splavy"
+  },
+  {
+   "nazev": "Máchovo jezero – pláž u hotelu Port",
+   "lat": 50.577498,
+   "lon": 14.6425,
+   "datum": "2026-08-24",
+   "stupen": 3,
+   "teplota": 20.7,
+   "pozn": "výskyt sinic",
+   "zdroj": "khs",
+   "url": "https://www.khslbc.cz/koupaci-sezona/machovo-jezero-plaz-u-hotelu-port"
+  }
+ ]
+}
