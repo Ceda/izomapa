@@ -55,6 +55,8 @@
       const hra = api.getLib('minihra').create(api, {
         id: ID, ikona: '⛵', nazev: 'Lední jachta', napoveda: 'Proti větru nejede. Projeď všechny bóje. Esc konec.',
         klavesy: { left: 'kormidlo', right: 'kormidlo', down: 'brzda', action: 'přitáhnout plachtu' },
+        popis: () => { const b = rekord(); return `Závod lední jachty mezi bójemi na zamrzlém jezeře.${b !== null ? ` Rekord ${fmt(b)}.` : ''}`; },
+        kdy: 'Jen v zimě (zamrzlé jezero), ve dne a bez deště.',
         dostupna: () => { const e = api.getEnvironment(); return e.season === 'winter' && e.night < 0.3 && e.weather !== 'rain' && !!lode()?.voda; },
         onStart() {
           T ||= trat(lode().voda, 5, 50, 350, 25);
@@ -63,8 +65,9 @@
         },
         onStop() { s = null; },
       });
-      // rekord: knihovna drží největší číslo, nižší čas je lepší, proto se ukládá 100000 − desetiny sekundy (0 = bez rekordu)
-      const rekord = (sec) => { const b = hra.best(sec === undefined ? undefined : 100000 - Math.round(sec * 10)); return b > 0 ? (100000 - b) / 10 : null; };
+      // rekord: nejkratší čas v s (null = žádný); dřív se ukládalo 100000 − desetiny sekundy, jednou se převede
+      try { const k = 'izomapa-minihra-' + ID, v = +localStorage.getItem(k); if (v > 50000) localStorage.setItem(k, String((100000 - v) / 10)); } catch {}
+      const rekord = (sec) => hra.best(sec, { nizsi: true });
       window.izoJachta = () => ({ s, T, WD, windSt });   // zkoušení v konzoli: stav jízdy (s jde i měnit)
       const zprava = (m, t = 2.5) => { s.msg = m; s.msgT = t; };
 
