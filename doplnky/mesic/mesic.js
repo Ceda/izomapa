@@ -91,7 +91,8 @@
         }
         if (view.eco && !FORCE) return;
         if (!FORCE && (view.season === 'winter' || view.snowy || view.weather !== 'clear')) return;   // led, déšť, sníh, mlha
-        const altD = M.alt / rad, jas = Math.min(1, (noc - 0.45) / 0.3) * Math.min(1, altD / 3) * (0.25 + 0.75 * M.frac);
+        // až za šera: do noci ~0,6 je mapa ještě skoro denní (ztmavení applyTime od 0,35), měsíční cesta na denní vodě vypadá divně
+        const altD = M.alt / rad, jas = Math.min(1, (noc - 0.65) / 0.25) * Math.min(1, altD / 3) * (0.25 + 0.75 * M.frac);
         if (jas <= 0.03 || M.frac < 0.06 || view.sx < 0.12) return;
         const { sx, ox, oy, cw, ch } = view, t = view.now / 1000, vitr = view.wind ? view.wind.strength : 0.4;
         // osy pásu ve světě (u k Měsíci, v napříč) a v pixelech mapy na metr
