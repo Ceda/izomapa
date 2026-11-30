@@ -1,6 +1,6 @@
 # rákosí ve vodě podle ortofota ČÚZK po 0,4 m/px (dlaždice build/orto04/ z nastroje/strechy.py, chybějící stáhne):
 # uvnitř jezer a rybníků (voda z Overture nad 2 000 m²) je rákosí zrnité a zelenější než hladká hladina.
-# -> assets/rakosi.json: {"plochy": [[[lat, lon], …], …]} (prstence obrysů); prep.py je pak podbarví a osází trsy (hook města)
+# -> assets/rakosi.json: {"plochy": [[[lat, lon], …], …]} (prstence obrysů); prep.py je pak podbarví a osází trsy (hook města) a doplněk ptaci do něj posadí volavky
 # spouštět z kořene repa: python nastroje/rakosi.py   (z cache pár vteřin)
 import json, sys; sys.path.insert(0, '.')
 import numpy as np, geo, pyarrow.parquet as pq, shapely
