@@ -57,7 +57,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         return False                                           # bez vody nemají ptáci kde plavat
     out = {k: raw[k] for k in KLICE if k in raw}
     out['voda'] = voda
-    nv = int(raw.get('volavky', 3))
+    nv = int(raw.get('volavky', 3) or 0)                     # null = bez volavek
     rk = assets / 'rakosi.json'
     if nv > 0 and rk.is_file():
         out['rakosi'] = mista_volavek(json.loads(rk.read_text(encoding='utf-8')).get('plochy') or [], voda, max(6, nv * 2))
