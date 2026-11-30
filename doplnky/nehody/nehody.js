@@ -80,10 +80,11 @@
       const D = api.getPluginData(ID);
       if (!D || !(D.mista || []).length) return;
       const toImg = api.toImg, gz = api.gz, M = D.mista, OCC = new Map();
+      api.addTrees?.(D.stromy);                               // stromy u scén (data čtverců mají jen stromy u cest)
       let cist = 0, drawn = [];
       const skryty = (x, y, z, h) => {                       // zakrytí domem nebo stromem po metrech, mezipaměť (jako sport)
         const key = Math.round(x) + ',' + Math.round(y) + ',' + h; let v = OCC.get(key);
-        if (v === undefined) { if (OCC.size > 3000) OCC.clear(); v = [0.2, h / 2, h].some((dz) => api.occluded(x, y, z + dz));   // stačí zakrytý kus (koruna přes hlavu): jinak se kreslí přes strom OCC.set(key, v); }
+        if (v === undefined) { if (OCC.size > 3000) OCC.clear(); v = [0.2, h / 2, h].some((dz) => api.occluded(x, y, z + dz)); OCC.set(key, v); }   // stačí zakrytý kus (koruna přes hlavu): jinak se kreslí přes strom
         return v;
       };
       const SPR = new Map(), Q = 2;                        // sprite ve dvojnásobném rozlišení: pruhy a majáky aut zblízka nerozmazané
@@ -155,7 +156,7 @@
             const [x, y] = W(m, u, v), z = gz(x, y), [, iy] = toImg(x, y, z);
             if (skryty(x, y, z, 1.6)) return;
             const krok = Math.sin(nowMs / 4000 + j * 2) > 0.6, dx = Math.cos(m[2]) * sm, dy = Math.sin(m[2]) * sm;   // občas pár kroků podél silnice
-            items.push({ y: iy, f: () => api.drawPerson(x, y, z, 7 + i * 5 + j, { dres: ['#c8e03a', '#1e2a44'], dx, dy, frame: krok ? Math.floor(nowMs / 250) % 4 : 0 }, view) });
+            items.push({ y: iy, f: () => api.drawPerson(x, y, z, 7 + i * 5 + j, { vesta: ['#c8e03a', '#1e2a44'], dx, dy, frame: krok ? Math.floor(nowMs / 250) % 4 : 0 }, view) });
           });
         }
         items.sort((a, b) => a.y - b.y);
