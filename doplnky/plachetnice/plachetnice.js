@@ -56,6 +56,41 @@
 
   const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0').replace('.', ',')}`;
   const SIPKY = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
+  // pixel art jako mapa: kresbu (souřadnice obrazovky, střed X, Y, poloměr R) převede na mřížku 1 bod = 1 px mapy (sx px
+  // obrazovky): plochy bez vyhlazení, barvy na paletu, tmavý obrys; draw(g, k) může vrátit kresbu detailů, která se pak kreslí
+  // přesně po bodech (cara: lomená čára po 1 bodu, bez míchání barev). Sprite se pamatuje podle klíče (póza se kvantuje).
+  // shortcut: stejná funkce je v ledni_jachta i plachetnice (doplňky si kód nesdílejí); při třetím použití do knihovny
+  const PIX = new Map(), barva = (c) => (typeof c === 'string' ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : c);
+  const pixel = (ctx, view, X, Y, R, key, pal, draw) => {
+    const k = Math.max(1, view.sx), kk = `${key}|${k.toFixed(3)}`;
+    let c = PIX.get(kk);
+    if (!c) {
+      const n = Math.ceil(2 * R / k) + 2, P = pal.map(barva); c = document.createElement('canvas'); c.width = c.height = n;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.setTransform(1 / k, 0, 0, 1 / k, n / 2 - X / k, n / 2 - Y / k); const det = draw(g, k);
+      const im = g.getImageData(0, 0, n, n), d = im.data, A = new Uint8Array(n * n);
+      for (let i = 0; i < n * n; i++) {
+        A[i] = d[i * 4 + 3] >= 110 ? 1 : 0; if (!A[i]) { d[i * 4 + 3] = 0; continue; }
+        let b = P[0], bd = 1e9;
+        for (const p of P) { const e = (p[0] - d[i * 4]) ** 2 + (p[1] - d[i * 4 + 1]) ** 2 + (p[2] - d[i * 4 + 2]) ** 2; if (e < bd) { bd = e; b = p; } }
+        d[i * 4] = b[0]; d[i * 4 + 1] = b[1]; d[i * 4 + 2] = b[2]; d[i * 4 + 3] = 255;
+      }
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const i = y * n + x; if (A[i]) continue;
+        if ((x > 0 && A[i - 1]) || (x < n - 1 && A[i + 1]) || (y > 0 && A[i - n]) || (y < n - 1 && A[i + n])) d.set([27, 28, 34, 255], i * 4);
+      }
+      g.putImageData(im, 0, 0);
+      const cara = (pts) => pts.forEach(([c, e], i) => {
+        const [a, b] = pts[Math.max(0, i - 1)], m = Math.ceil(Math.hypot(c - a, e - b) / k * 2) || 1;
+        for (let j = 0; j <= m; j++) { const fx = Math.floor((a + (c - a) * j / m - X) / k + n / 2), fy = Math.floor((b + (e - b) * j / m - Y) / k + n / 2); g.fillRect(X + (fx - n / 2) * k, Y + (fy - n / 2) * k, k, k); }
+      });
+      det?.(cara);
+      if (PIX.size > 400) PIX.clear();
+      PIX.set(kk, c);
+    }
+    const n = c.width, L = view.ox + Math.round((X - view.ox) / k - n / 2) * k, T = view.oy + Math.round((Y - view.oy) / k - n / 2) * k;   // na mřížku mapy
+    const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(c, Math.round(L), Math.round(T), Math.round(n * k), Math.round(n * k)); ctx.imageSmoothingEnabled = sm;
+  };
   const sipka = (dx, dy) => SIPKY[((Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) % 8) + 8) % 8];   // směr na obrazovce (y dolů)
   const TYPY = Object.keys(LODE), KLIC = 'izomapa-minihra-plachetnice-lode';   // rekordy po lodích jako JSON {typ: s}
 
@@ -254,13 +289,14 @@
         const u = Math.max(1, Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * sx);   // 10 cm v px obrazovky
         const lomena = (pts) => pts.forEach(([x, y], k) => { const [X, Y] = scr(x, y); k ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
 
-        // brázda: dvě rozbíhavé bílé vlny za lodí (víc a déle s rychlostí, při zrychlování jasnější), mizí za 6 s
+        // brázda: dvě rozbíhavé bílé vlny za lodí (víc a déle s rychlostí, při zrychlování jasnější), mizí za 6 s; čtverečky na mřížce mapy
+        const kp = Math.max(1, sx), sn = (v, o) => Math.round(o + Math.round((v - o) / kp) * kp);
         if (s) {
-          ctx.fillStyle = '#f4fbff'; const q = Math.max(1, Math.round(u * 1.5)), bw = s.B.bok || 0;
+          ctx.fillStyle = '#f4fbff'; const q = Math.round(kp), bw = s.B.bok || 0;
           for (const [x, y, h, t, v, tr] of s.brazda) {
             const age = (now - t) / 1000, al = Math.min(0.7, v / 4) * (1 - age / 6) * (tr > 0 ? 1.25 : 1); if (al <= 0.03) continue;
             ctx.globalAlpha = Math.min(0.9, al); const sp = bw + 0.4 + age * (0.3 + 0.25 * v);
-            for (const sd of [-1, 1]) { const [X, Y] = scr(x - Math.cos(h) * s.B.delka / 2 - Math.sin(h) * sp * sd, y - Math.sin(h) * s.B.delka / 2 + Math.cos(h) * sp * sd); ctx.fillRect(X, Y, q * 2, q); }
+            for (const sd of [-1, 1]) { const [X, Y] = scr(x - Math.cos(h) * s.B.delka / 2 - Math.sin(h) * sp * sd, y - Math.sin(h) * s.B.delka / 2 + Math.cos(h) * sp * sd); ctx.fillRect(sn(X, ox), sn(Y, oy), q * 2, q); }
           }
           ctx.globalAlpha = 1;
         }
@@ -279,8 +315,8 @@
         const bojka = (x, y, c, i) => {
           const [X, Y0] = scr(x, y), Y = Math.round(Y0 + Math.sin(now / 500 + i) * fu * 0.6), r = Math.round(fu * 3);
           ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(X - r - 2, Y0 + 1, 2 * r + 4, Math.max(2, fu * 0.7));   // vlnka u hladiny
-          ctx.fillStyle = '#1b1c22'; ctx.beginPath(); ctx.arc(X, Y - r, r + 1.5, 0, 6.283); ctx.fill();
-          ctx.fillStyle = c; ctx.beginPath(); ctx.arc(X, Y - r, r, 0, 6.283); ctx.fill();
+          const q = Math.max(1, Math.round(fu * 0.5)), n = Math.round(r / q);   // koule po čtverečcích (pixel art), s tmavým obrysem
+          for (const [cc, e] of [['#1b1c22', 1], [c, 0]]) { ctx.fillStyle = cc; for (let j = -n - e; j < n + e; j++) { const w = Math.round(Math.sqrt((n + e) ** 2 - (j + 0.5) ** 2)); ctx.fillRect(X - w * q, Y - n * q + j * q, 2 * w * q, q); } }
           ctx.fillStyle = '#f2f0ea'; ctx.fillRect(X - r, Y - r - Math.round(fu * 0.5), 2 * r, Math.max(2, Math.round(fu)));
           return [X, Y - 2 * r];
         };
@@ -305,40 +341,47 @@
         }
 
         if (s) {
-          // loď hráče: trup (u katamaránu dva a trampolína), jachtař na návětrné straně, plachta podle otěže jako u lední jachty;
-          // náklon na závětří podle větru, převržená leží plachtou na hladině
-          const B = s.B, a = uhel(s.h, WD), sd = Math.cos(s.h) * -WD[1] + Math.sin(s.h) * WD[0] < 0 ? 1 : -1, g0 = gz(s.x, s.y), hx = Math.cos(s.h), hy = Math.sin(s.h);
-          const fi = s.prev ? 1.45 : Math.min(0.35, naklon(windSt, a, s.otez) / (Number.isFinite(B.prevrh) ? B.prevrh : 2) * 0.3);
+          // loď hráče jako pixel art (sprite podle kvantované pózy): trup (u katamaránu dva a trampolína), jachtař na návětrné
+          // straně, plachta podle otěže jako u lední jachty; náklon na závětří podle větru, převržená leží plachtou na hladině
+          const B = s.B, a = uhel(s.h, WD), sd = Math.cos(s.h) * -WD[1] + Math.sin(s.h) * WD[0] < 0 ? 1 : -1, g0 = gz(s.x, s.y);
+          const hi = ((Math.round(s.h / (Math.PI / 16)) % 32) + 32) % 32, hq = hi * Math.PI / 16, hx = Math.cos(hq), hy = Math.sin(hq);   // 32 směrů
+          const fq = Math.round((s.prev ? 1.45 : Math.min(0.35, naklon(windSt, a, s.otez) / (Number.isFinite(B.prevrh) ? B.prevrh : 2) * 0.3)) * 20), fi = fq / 20;
+          const oq = Math.round(s.otez * 12), o = oq / 12, tq = s.prev ? 0 : Math.round((a < NOGO ? 1 : Math.min(1, Math.max(0, (Math.abs(s.otez - optOtez(a)) - 0.15) / 0.25))) * 4), tre = tq / 4;
+          const fr = tq ? Math.floor(now / 110) % 3 : 0, tt = fr * 0.4;   // třepotání: 3 snímky
           const PJ = (p, b, z) => { const q = toImg(s.x + hx * p - hy * b, s.y + hy * p + hx * b, g0 + z); return [ox + q[0] * sx, oy + q[1] * sx]; };   // p podél trupu, b napříč
           const PH = (p, b, z) => PJ(p, b * Math.cos(fi) + sd * z * Math.sin(fi), Math.max(0.05, z * Math.cos(fi) - sd * b * Math.sin(fi)));   // náklon kolem kýlu
-          const tvar = (b0) => {                              // obrys trupu: Optimist hranatý, ostatní se špičatou přídí
-            const d = B.delka / 2, w = B.sirka, pr = B === LODE.optimist ? [[-d, w * 0.9], [d * 0.5, w], [d, w * 0.7]] : [[-d, w * 0.85], [0, w], [d * 0.6, w * 0.6], [d, 0]];
-            return [...pr.map(([p, ww]) => [p, b0 + ww]), ...pr.slice().reverse().map(([p, ww]) => [p, b0 - ww])];
-          };
-          const trupy = B.bok ? [-B.bok, B.bok] : [0], hb = 0.35, cT = `rgb(${B.trup})`, cS = `rgb(${B.trup.map((c) => Math.round(c * 0.55))})`;
-          ctx.lineJoin = 'round'; ctx.lineWidth = 1; ctx.strokeStyle = '#1b1c22';
-          const plocha = (pts, fill) => { ctx.fillStyle = fill; ctx.beginPath(); pts.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y)); ctx.closePath(); ctx.fill(); ctx.stroke(); };
-          if (s.tr >= 0 && Math.hypot(s.vx, s.vy) > 0.6) {    // příďová vlna: dva bílé kousky u přídě podle rychlosti
-            const v = Math.hypot(s.vx, s.vy); ctx.strokeStyle = '#f4fbff'; ctx.lineWidth = Math.max(1, u * 1.2); ctx.globalAlpha = Math.min(0.9, v / 4);
-            for (const b0 of trupy) for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(...PJ(B.delka / 2, b0, 0)); ctx.lineTo(...PJ(B.delka / 2 - 0.6 - v * 0.15, b0 + k * (0.4 + v * 0.12), 0)); ctx.stroke(); }
-            ctx.globalAlpha = 1; ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 1;
+          const [X0, Y0] = PJ(0, 0, 0), dl = (q) => Math.hypot(q[0] - X0, q[1] - Y0), R = (B.zt + B.delka / 2 + 1) * Math.max(dl(PJ(0, 0, 1)), dl(PJ(1, 0, 0)), dl(PJ(0, 1, 0)));
+          const v = Math.hypot(s.vx, s.vy), trupy = B.bok ? [-B.bok, B.bok] : [0];
+          if (s.tr >= 0 && v > 0.6) {                         // příďová vlna: dvě řady bílých čtverečků u přídě podle rychlosti
+            ctx.fillStyle = '#f4fbff'; ctx.globalAlpha = Math.min(0.9, v / 4); const q = Math.round(kp);
+            for (const b0 of trupy) for (const k of [-1, 1]) for (let i = 0; i <= 3; i++) { const [X, Y] = PJ(B.delka / 2 - (0.6 + v * 0.15) * i / 3, b0 + k * (0.4 + v * 0.12) * i / 3, 0); ctx.fillRect(sn(X, ox), sn(Y, oy), q, q); }
+            ctx.globalAlpha = 1;
           }
-          for (const b0 of trupy) { const t = tvar(b0); plocha(t.map(([p, b]) => PH(p, b, 0)), cS); plocha(t.map(([p, b]) => PH(p, b, hb)), cT); }
-          if (B.bok) plocha([[-1.6, -B.bok], [0.8, -B.bok], [0.8, B.bok], [-1.6, B.bok]].map(([p, b]) => PH(p, b, hb)), '#2b2f38');   // trampolína
-          { const [X, Y] = PH(-B.delka * 0.3, s.prev ? 0 : -sd * (B.sirka + (B.bok || 0)) * 0.8, hb + 0.2), w = Math.max(2, Math.round(u * 3)), h = Math.max(3, Math.round(u * 5));   // jachtař
-            ctx.fillStyle = '#1b1c22'; ctx.fillRect(X - w / 2 - 1, Y - h - w - 1, w + 2, h + w + 2); ctx.fillStyle = '#d8352a'; ctx.fillRect(X - w / 2, Y - h, w, h); ctx.fillStyle = '#e8b894'; ctx.fillRect(X - w / 2, Y - h - w, w, w); }
-          const o = s.otez, be = (10 + 65 * (1 - o)) * Math.PI / 180, cb = Math.cos(be), sb = Math.sin(be);
-          const tre = s.prev ? 0 : a < NOGO ? 1 : Math.min(1, Math.max(0, (Math.abs(o - optOtez(a)) - 0.15) / 0.25)), tt = now / 1000;
-          const dep = (0.1 + 0.45 * (1 - o)) * (1 - 0.7 * tre) * B.L / 3, na = sb, nb = sd * cb, L = B.L, zf = hb + 0.5, zt = B.zt, M = B.M;
-          const bod = (bu, v, d) => { const w = d * dep + tre * 0.2 * Math.sin(tt * 26 + v * 11) * v; return PH(M - L * cb * bu + na * w, sd * L * sb * bu + nb * w, zf + (zt - zf) * v); };
-          const N = 8, obr = [];
-          for (let i = 0; i <= N; i++) obr.push(bod(i / N, 0, Math.sin(Math.PI * i / N)));
-          for (let i = 1; i <= N; i++) { const v = i / N; obr.push(bod(1 - v, v, 0.8 * Math.sin(Math.PI * v))); }
-          ctx.strokeStyle = '#9aa0a6'; ctx.lineWidth = Math.max(1, u * 1.3); ctx.beginPath(); ctx.moveTo(...PH(M, 0, hb)); ctx.lineTo(...PH(M, 0, zt + 0.2)); ctx.stroke();   // stěžeň
-          ctx.lineWidth = 1; ctx.strokeStyle = '#1b1c22'; plocha(obr, tre > 0.5 ? '#dcdcd4' : B.plachta);
-          ctx.strokeStyle = `rgb(${B.pruh})`; ctx.lineWidth = Math.max(1, u * 0.8); ctx.beginPath();   // pruh v polovině výšky ukáže vydutí
-          for (let i = 0; i <= N; i++) { const [x, y] = bod(0.5 * i / N, 0.45, 1.6 * Math.sin(Math.PI * i / N) * 0.55); ctx[i ? 'lineTo' : 'moveTo'](x, y); } ctx.stroke();
-          ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = Math.max(1, u * 1.1); ctx.beginPath(); ctx.moveTo(...PH(M, 0, zf)); ctx.lineTo(...bod(1, 0, 0)); ctx.stroke();   // ráhno
+          const sh = B.plachta === '#f6f6f0' ? '#d9dad3' : '#d8a92a', cT = `rgb(${B.trup})`, cS = `rgb(${B.trup.map((c) => Math.round(c * 0.55))})`;
+          pixel(ctx, view, X0, Y0, R, `${s.typ}|${hi}|${fq}|${oq}|${tq}|${fr}|${sd}`, [B.plachta, sh, '#dcdcd4', B.trup, B.trup.map((c) => Math.round(c * 0.55)), B.pruh, '#9aa0a6', '#1b1c22', '#d8352a', '#e8b894', '#2b2f38'], (ctx, k) => {
+            const tvar = (b0) => {                            // obrys trupu: Optimist hranatý, ostatní se špičatou přídí
+              const d = B.delka / 2, w = B.sirka, pr = B === LODE.optimist ? [[-d, w * 0.9], [d * 0.5, w], [d, w * 0.7]] : [[-d, w * 0.85], [0, w], [d * 0.6, w * 0.6], [d, 0]];
+              return [...pr.map(([p, ww]) => [p, b0 + ww]), ...pr.slice().reverse().map(([p, ww]) => [p, b0 - ww])];
+            };
+            const hb = 0.35, plocha = (pts, fill) => { ctx.fillStyle = fill; ctx.beginPath(); pts.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y)); ctx.closePath(); ctx.fill(); };
+            for (const b0 of trupy) { const t = tvar(b0); plocha(t.map(([p, b]) => PH(p, b, 0)), cS); plocha(t.map(([p, b]) => PH(p, b, hb)), cT); }
+            if (B.bok) plocha([[-1.6, -B.bok], [0.8, -B.bok], [0.8, B.bok], [-1.6, B.bok]].map(([p, b]) => PH(p, b, hb)), '#2b2f38');   // trampolína
+            { const [X, Y] = PH(-B.delka * 0.3, s.prev ? 0 : -sd * (B.sirka + (B.bok || 0)) * 0.8, hb + 0.2);   // jachtař: červená vesta a hlava, 2 × 3 body
+              ctx.fillStyle = '#d8352a'; ctx.fillRect(X - k, Y - 2 * k, 2 * k, 2 * k); ctx.fillStyle = '#e8b894'; ctx.fillRect(X - k, Y - 3 * k, 2 * k, k); }
+            const be = (10 + 65 * (1 - o)) * Math.PI / 180, cb = Math.cos(be), sb = Math.sin(be);
+            const dep = (0.1 + 0.45 * (1 - o)) * (1 - 0.7 * tre) * B.L / 3, na = sb, nb = sd * cb, L = B.L, zf = hb + 0.5, zt = B.zt, M = B.M;
+            const bod = (bu, v, d) => { const w = d * dep + tre * 0.2 * Math.sin(tt * 26 + v * 11) * v; return PH(M - L * cb * bu + na * w, sd * L * sb * bu + nb * w, zf + (zt - zf) * v); };
+            const N = 8, obr = [];
+            for (let i = 0; i <= N; i++) obr.push(bod(i / N, 0, Math.sin(Math.PI * i / N)));
+            for (let i = 1; i <= N; i++) { const v = i / N; obr.push(bod(1 - v, v, 0.8 * Math.sin(Math.PI * v))); }
+            const pl = obr.reduce((s, p, i) => { const q = obr[(i + 1) % obr.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);   // vidíme stinnou stranu plachty?
+            plocha(obr, tre > 0.5 ? '#dcdcd4' : pl * sd < 0 ? sh : B.plachta);
+            return (cara) => {                              // stěžeň, pruh vydutí a ráhno po bodech přes plachtu
+              ctx.fillStyle = '#9aa0a6'; cara([PH(M, 0, hb), PH(M, 0, zt + 0.2)]);
+              ctx.fillStyle = `rgb(${B.pruh})`; cara(Array.from({ length: N + 1 }, (_, i) => bod(0.5 * i / N, 0.45, 1.6 * Math.sin(Math.PI * i / N) * 0.55)));
+              ctx.fillStyle = '#1b1c22'; cara([PH(M, 0, zf), bod(1, 0, 0)]);
+            };
+          });
         }
 
         // šipka na okraji obrazovky k další bójce (nebo cíli), když není vidět
