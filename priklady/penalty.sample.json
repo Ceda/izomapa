@@ -1,0 +1,6 @@
+{
+  "_pozn": "Minihra Penalty. Zapnutí: zkopíruj do assets/doplnky/penalty.json (stačí i {}). Hřiště bere ze scén čtverců (velká fotbalová hřiště s bránami 7,32 m). kluby = dresy kopáče na hřišti se středem do r m od bodu q [lat, lon] (první sada, jako u doplňku sport). Vyzkoušení: ?hra=penalty v adrese mapy.",
+  "kluby": [
+    {"nazev": "Staré Splavy", "q": [50.5906, 14.6251], "r": 100, "dresy": [["#2f6fd1", "#2f6fd1"], ["#f2c230", "#2f6fd1"]]}
+  ]
+}
