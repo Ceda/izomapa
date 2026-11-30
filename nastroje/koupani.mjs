@@ -56,7 +56,7 @@ export function khsParse(t) {
   return out;
 }
 
-const slova = (s) => new Set((s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').match(/[a-z0-9]+/g) || []).filter((w) => w.length > 1));
+const slova = (s) => new Set((s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').match(/[a-z0-9]+/g) || []).filter((w) => w.length > 1));
 
 /** slug KHS s nejpodobnějším názvem (Jaccard slov bez diakritiky, aspoň 0,6), jinak null;
  *  „Kluček“ × „Klůček“, „pláž hotelu Port“ × „pláž u hotelu Port“ se spárují, „Borný“ × „Doksy“ ne */
@@ -87,7 +87,7 @@ export function spoj(mista, khs) {
   }).sort((a, b) => (a.nazev < b.nazev ? -1 : a.nazev > b.nazev ? 1 : 0));
 }
 
-const mzdUrl = ([la0, la1, lo0, lo1]) => `${MZD}?${new URLSearchParams({ geometry: `${lo0},${la0},${lo1},${la1}`, geometryType: 'esriGeometryEnvelope',
+export const mzdUrl = ([la0, la1, lo0, lo1]) => `${MZD}?${new URLSearchParams({ geometry: `${lo0},${la0},${lo1},${la1}`, geometryType: 'esriGeometryEnvelope',
   inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'title,lastEvaluationDate,lastEvaluationResult,province', f: 'json' })}`;
 
 /** obě stažení a spojení; bbox = [lamin, lamax, lomin, lomax]. Výpadek KHS nevadí (zůstanou data MZd),
