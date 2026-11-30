@@ -138,9 +138,9 @@
         akce = hra.keys.action;
         let agl = s.z - gz(s.x, s.y);
         if (!konec) {
-          if (!uvnitr(s.x + Math.cos(s.hdg) * 60, s.y + Math.sin(s.hdg) * 60)) {      // u okraje mapy otočí zpátky sám
+          if (!uvnitr(s.x + Math.cos(s.hdg) * 200, s.y + Math.sin(s.hdg) * 200)) {    // u okraje mapy otočí zpátky sám (200 m: zatáčka i při 35 m/s se vejde)
             const k = Math.atan2(STRED[1] - s.y, STRED[0] - s.x) - s.hdg, d = Math.atan2(Math.sin(k), Math.cos(k));
-            agl = krok(s, { left: d > 0, right: d <= 0, up: false, down: false }, dt, T, gz); s.varuj = performance.now() + 2000;
+            agl = krok(s, { left: d > 0, right: d <= 0, up: false, down: true }, dt, T, gz); s.varuj = performance.now() + 2000;
           } else agl = krok(s, hra.keys, dt, T, gz);
           const c = CILE[ci];
           if (c && Math.hypot(c.x - s.x, c.y - s.y) < 80) { body += 100; ci++; s.cil = performance.now() + 2500; if (ci >= CILE.length) { body += Math.round(agl / 2); konec = 'Všechny cíle obletěny!'; s.v = 0; } }
