@@ -2,7 +2,7 @@
   "id": "ledni_jachta",
   "name": "Lední jachta",
   "version": "1.0.0",
-  "description": "Minihra: závod lední jachty na čas po bójích na zamrzlém jezeře (rychlost podle úhlu k větru, smyk na ledu). Jen v zimě ve dne bez sněžení a deště, s doplňkem lode. Ilustrační hra.",
+  "description": "Minihra: závod lední jachty na čas kolem praporků na zamrzlém jezeře (rychlost podle úhlu k větru, smyk na ledu, tenký led). Jen v zimě ve dne bez deště, s doplňkem lode. Ilustrační hra.",
   "libs": ["minihra"],
   "scripts": ["ledni_jachta.js"],
   "styles": []
