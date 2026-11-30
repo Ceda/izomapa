@@ -811,11 +811,11 @@
         ctx.globalAlpha = 1;
       }
 
-      // zimní provoz: jen ve dne za jasna; jachty a kiteři potřebují vítr (síla 1 ≈ 3 m/s), silný vítr (≥ 6,6 m/s, víc prohlížeč nerozliší) nikoho nepustí
+      // zimní provoz ve dne: bruslaři za jasna i ve sněžení (pak polovina), jachty a kiteři jen za jasna a potřebují vítr (síla 1 ≈ 3 m/s), silný vítr (≥ 6,6 m/s, víc prohlížeč nerozliší) je nepustí
       function drawIce(ctx, view, dt) {
         const { sx, ox, oy } = view, w = windOf(view.wind), st = w ? w.strength : 1;
-        if (!ice.length || view.night > 0.3 || view.weather !== 'clear' || st >= 2.2) return;
-        const eco = view.eco ? 0.5 : 1, windShare = Math.max(0, Math.min(1, (st - 0.3) / 0.7)) * eco;
+        if (!ice.length || view.night > 0.3 || (view.weather !== 'clear' && view.weather !== 'snow')) return;
+        const eco = (view.eco ? 0.5 : 1) * (view.weather === 'snow' ? 0.5 : 1), windShare = view.weather === 'clear' && st < 2.2 ? Math.max(0, Math.min(1, (st - 0.3) / 0.7)) * eco : 0;
         const traffic = layerOn('l-traffic') && sx > 0.12, people = layerOn('l-people');
         const u = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * sx;   // bod 10 cm jako u chodců
         const list = [];
