@@ -257,7 +257,8 @@
       // ponoří; fotka: loď pomalu (pod 9 km/h) 6–45 m od ní, dokud je nad vodou, 3 s v kuse; další za 1,5–2,5 min
       function lochneska(now, dt) {
         const N = s.nes; if (!N) return;
-        const nt = (now - N.t0) / 1000;
+        let nt = (now - N.t0) / 1000;
+        if (!N.vypad && nt > 1 && nt < GULP && odOsy(s, N.mx, N.my) < 3) { N.t0 = now - GULP * 1000; nt = GULP; }   // najel do ní: chňapne hned
         if (nt >= GULP && !N.vypad) {
           N.vypad = true;
           if (spolkne(s, N.mx, N.my)) { s.potop = now; s.v = 0; s.g = 1; hlaska(`Lochneska spolkla parník${naPalube() ? ' i s cestujícími' : ''}!`, 4500); return; }
@@ -401,6 +402,13 @@
           api.drawPerson(c.x, c.y, z, p.oi, { season: view.season, dx: c.dx, dy: c.dy, frame: c.hotovo ? 0 : Math.floor(now / 250 + p.oi) % 4 }, view);
         }
 
+        // Lochneska: za lodí (menší y na obrazovce) se kreslí před ní, jinak po ní
+        const kresliNes = () => {
+          const nt = (now - s.nes.t0) / 1000;
+          if (nt < NEP) { const [vx, vy] = s.nes.vypad || nt < 6.5 ? cilVypadu() : (s.nes.v ??= cilVypadu()); lib.drawNessie(ctx, view, { x: vx, y: vy, mx: s.nes.mx, my: s.nes.my }, nt); }
+        };
+        const nesVzadu = !!s.nes && toImg(s.nes.mx, s.nes.my, 0)[1] < toImg(s.x, s.y, 0)[1];
+        if (nesVzadu) kresliNes();
         // parník hráče (s cestujícími na palubě): brázda za zádí podle rychlosti, při nárazu se otřese
         const pf = s.potop ? Math.min(1, (now - s.potop) / 3500) : 0;   // potápění 0–1
         if (pf < 1) {
@@ -447,9 +455,8 @@
             ctx.fillStyle = '#3a6fb0'; ctx.fillRect(X - w + 2 * m, Y - w / 2 + m + dy, 2 * w - 4 * m, Math.max(1, w - 2 * m));   // voda uvnitř kruhu
           }
         }
+        if (s.nes && !nesVzadu) kresliNes();
         if (s.nes) {
-          const nt = (now - s.nes.t0) / 1000;
-          if (nt < NEP) { const [vx, vy] = s.nes.vypad || nt < 6.5 ? cilVypadu() : (s.nes.v ??= cilVypadu()); lib.drawNessie(ctx, view, { x: vx, y: vy, mx: s.nes.mx, my: s.nes.my }, nt); }
           if (s.nes.foto > 0) {                                          // záběr: rámeček kolem příšery, plní se 3 s
             const [X, Y] = P(s.nes.mx, s.nes.my, gz(s.nes.mx, s.nes.my) + 2), r = Math.round(14 + 10 * sx), f = Math.min(1, s.nes.foto / 3);
             ctx.strokeStyle = '#fbfaf4'; ctx.lineWidth = 2;
