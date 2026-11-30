@@ -1,7 +1,7 @@
 """Let kluzákem (doplněk, minihra): cíle letu, místa pro stoupavé proudy a vodní plochy pro prohlížeč.
 Cíle z `cile` v assets/doplnky/let_kluzakem.json, jinak až 8 míst z mista.json uvnitř mapy (nejblíž středu).
 Stoupavé proudy se ohřívají nad poli a loukami (assets/zabaged.json) a nad zástavbou (domy ze scén čtverců), ne nad vodou;
-prohlížeč z nich každou hodinu vylosuje 5–10. Voda (jezero z lode.json, rybníky ze scén) = přistání do vody."""
+prohlížeč z nich každou hodinu vylosuje 1–2 na čtverec. Voda (jezero z lode.json, rybníky ze scén) = přistání do vody."""
 from __future__ import annotations
 
 import importlib.util

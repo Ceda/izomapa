@@ -1,6 +1,6 @@
 // Doplněk „Let kluzákem“ (minihra, knihovna minihra): kluzák startuje ~400 m nad terénem uprostřed pohledu a má obletět
 // cíle (assets/doplnky/let_kluzakem.json "cile", jinak místa z mista.json). Klouže a klesá, výšku nabírá v stoupavých
-// proudech (5–10 termik vylosovaných podle hodiny nad poli a zástavbou, vidět jako kroužky a kumulus). Konec je přistání
+// proudech (1–2 termiky na čtverec vylosované podle hodiny nad poli a zástavbou, vidět jako kroužky a kumulus). Konec je přistání
 // v poli nebo ve vodě. Ilustrační hra: fyzika je zjednodušená, termiky vymyšlené. Jen ve dne, ne v dešti, sněhu a mlze.
 (() => {
   const ID = 'let_kluzakem';
@@ -9,7 +9,7 @@
 
   // ---- logika (testuje tests/test-let_kluzakem.mjs)
   const h32 = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
-  const VMIN = 19, VMAX = 35, VNOR = 23, BANK = Math.PI / 4, G = 9.81;
+  const PRITOK = 2.5, VMIN = 19, VMAX = 35, VNOR = 23, BANK = Math.PI / 4, G = 9.81;
   const klesani = (v, bank) => (0.9 + 0.009 * (v - 22) ** 2) / Math.sqrt(Math.cos(bank));   // ~1 m/s, rychleji a v náklonu víc (mírněji než ve skutečnosti, ať jde kroužit)
   const naVode = (voda, x, y) => {                    // sudo-liché pravidlo: ostrov v jezeře je díra
     let c = false;
@@ -18,25 +18,27 @@
     return c;
   };
   // termiky hodiny `hod` (celé hodiny od 1970): z teplých míst (pole, zástavba) nebo náhodně ve čtvercích mapy mimo vodu,
-  // od sebe aspoň 250 m -> [{ x, y, r (60–120 m), w (stoupání 1–4 m/s) }]
+  // 1–2 na čtverec, od sebe aspoň 400 m a 350 m od okraje mapy (tam kluzák sám otáčí) -> [{ x, y, r (140–200 m), w (stoupání 2–4 m/s) }]
   function termiky(hod, teplo, ctv, half, voda = []) {
-    const r = (i) => h32(hod, i), n = 5 + Math.floor(r(0) * 6), out = [];
-    for (let i = 1; out.length < n && i < 400; i += 4) {
+    const r = (i) => h32(hod, i), n = Math.max(4, Math.round(ctv.length * (1 + r(0)))), out = [];
+    const vMape = (x, y) => ctv.some(([cx, cy]) => Math.abs(x - cx) <= half && Math.abs(y - cy) <= half);
+    for (let i = 1; out.length < n && i < 800; i += 4) {
       let x, y;
       if (teplo.length) [x, y] = teplo[Math.floor(r(i) * teplo.length)];
       else { const c = ctv[Math.floor(r(i) * ctv.length)]; x = c[0] + (r(i + 1) * 2 - 1) * half; y = c[1] + (r(i + 2) * 2 - 1) * half; }
-      if (naVode(voda, x, y) || out.some((t) => Math.hypot(t.x - x, t.y - y) < 250)) continue;
-      out.push({ x, y, r: 60 + r(i + 3) * 60, w: 1 + h32(hod + 7, i) * 3 });
+      if (![[350, 0], [-350, 0], [0, 350], [0, -350]].every(([a, b]) => vMape(x + a, y + b))) continue;
+      if (naVode(voda, x, y) || out.some((t) => Math.hypot(t.x - x, t.y - y) < 400)) continue;
+      out.push({ x, y, r: 140 + r(i + 3) * 60, w: 2 + h32(hod + 7, i) * 2 });
     }
     return out;
   }
   // stoupání vzduchu v bodě: uprostřed termiky w, k okraji ubývá, nad 1200 m nad terénem slábne
   const stoupani = (T, x, y, agl) => {
     let w = 0;
-    for (const t of T) { const d = ((x - t.x) ** 2 + (y - t.y) ** 2) / (t.r * t.r); if (d < 1) w += t.w * (1 - d * d); }
+    for (const t of T) { const d = ((x - t.x) ** 2 + (y - t.y) ** 2) / (t.r * t.r); if (d < 1) w += t.w * Math.min(1, 2.5 * (1 - d)); }
     return w * Math.max(0, Math.min(1, (1500 - agl) / 300));
   };
-  // krok letu: s = { x, y, z (absolutní výška), hdg, v, bank, vz }, k = klávesy, gz(x, y) = terén; vrací výšku nad terénem
+  // krok letu: s = { x, y, z (absolutní výška), hdg, v, bank, vz, te }, k = klávesy, gz(x, y) = terén; vrací výšku nad terénem
   function krok(s, k, dt, T, gz) {
     const tb = k.left ? BANK : k.right ? -BANK : 0, tv = k.up ? VMIN : k.down ? VMAX : VNOR;   // ▲ přitáhnout (stoupá za cenu rychlosti), ▼ potlačit (klesá a zrychlí)
     s.bank += Math.max(-1.2 * dt, Math.min(1.2 * dt, tb - s.bank));
@@ -44,9 +46,13 @@
     const dzE = (v0 * v0 - s.v * s.v) / (2 * G);               // výměna rychlosti za výšku (energie), jinak by ▲▼ výšku skoro neměnily
     s.hdg += G * Math.tan(s.bank) / s.v * dt;
     s.x += Math.cos(s.hdg) * s.v * dt; s.y += Math.sin(s.hdg) * s.v * dt;
+    for (const t of T) {                                        // přítok do termiky: kroužícího pomalu stáhne ke středu (hra, ať se kroužení nemusí trefovat)
+      const dx = t.x - s.x, dy = t.y - s.y, d = Math.hypot(dx, dy);
+      if (d > 5 && d < t.r) { s.x += dx / d * PRITOK * dt; s.y += dy / d * PRITOK * dt; }
+    }
     const g = gz(s.x, s.y);
-    s.vz = stoupani(T, s.x, s.y, s.z - g) - klesani(s.v, s.bank);
-    s.z += s.vz * dt + dzE; s.vz += dzE / dt;
+    s.vz = s.te = stoupani(T, s.x, s.y, s.z - g) - klesani(s.v, s.bank);   // te: variometr s kompenzací (bez výměny rychlosti za výšku)
+    s.z += s.vz * dt + dzE; if (dt > 0) s.vz += dzE / dt;
     return s.z - g;
   }
 
@@ -68,7 +74,9 @@
       const STRED = CTV.reduce((a, c) => [a[0] + c[0] / CTV.length, a[1] + c[1] / CTV.length], [0, 0]);
       const CILE = (D.cile || []).map(([nazev, la, lo]) => { const [x, y] = api.latLonToWorld(la, lo); return { nazev, x, y }; }).filter((c) => uvnitr(c.x, c.y));
       const VODA = D.voda || [];
-      let s = null, T = [], ci = 0, body = 0, konec = null, napoveda = 0, akce = false, text = '';
+      let s = null, T = [], ci = 0, body = 0, konec = null, napoveda = 0, text = '', rada = '';
+      const NAPOVEDA = 'Stoupej v termice, proleť cíle. Esc konec.';
+      const radit = (t) => { if (t !== rada) hra.hint(rada = t); };
       const panel = (t) => { if (t !== text) hra.hud(text = t); };
       const elipsa = (ctx, view, x, y, z, r) => {     // cesta kruhu ležícího ve výšce z (v izometrii elipsa)
         const { sx, ox, oy } = view, c = toImg(x, y, z), ux = toImg(x + r, y, z), uy = toImg(x, y + r, z);
@@ -119,28 +127,80 @@
         const v = api.getView(), [x, y] = api.imgToWorld(v.x, v.y), [sx0, sy0] = uvnitr(x, y) ? [x, y] : STRED;
         s = { x: sx0, y: sy0, z: gz(sx0, sy0) + 400, hdg: Math.PI / 4, v: VNOR, bank: 0, vz: 0 };
         T = termiky(Math.floor(Date.now() / 3600e3), D.teplo || [], CTV, HALF, VODA);
-        ci = 0; body = 0; konec = null; napoveda = performance.now() + 5000; text = '';
+        ci = 0; body = 0; konec = null; napoveda = performance.now() + 5000; text = ''; rada = '';
         if (CILE.length) { const c = CILE.reduce((a, b) => (Math.hypot(b.x - sx0, b.y - sy0) < Math.hypot(a.x - sx0, a.y - sy0) ? b : a)); CILE.push(...CILE.splice(0, CILE.indexOf(c))); }   // začni nejbližším cílem
         const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y) + 400 * VH * 0.6);
         api.panTo(ix, iy, cam.w * cam.mpp / 420, false);   // na startu ~0,45 m na pixel obrazovky
-        panel('Šipky ◀ ▶ zatáčet, ▲ přitáhnout (chvíli stoupá, ale ztrácí rychlost), ▼ potlačit (klesá a zrychlí). V termice (kroužky pod mráčkem) krouži a stoupej. Obleť cíle!');
+        panel('Knipl nebo šipky: ◀ ▶ zatáčet, ▲ přitáhnout, ▼ potlačit. Bez termiky kluzák jen klesá: leť ke kroužkům pod mráčkem a krouž v nich. Obleť cíle!');
       }
       const hra = lib.create(api, {
         id: ID, ikona: '🛩', nazev: 'Let kluzákem',
         klavesy: { left: 'zatáčka', right: 'zatáčka', up: 'přitáhnout', down: 'potlačit', action: 'nový let' },
-        napoveda: 'Stoupej v termice, proleť cíle. Esc konec.',
+        napoveda: NAPOVEDA,
         popis: () => { const b = hra.best(); return `Stoupej v termice a proleť cíle nad jezerem.${b ? ` Rekord ${b} b.` : ''}`; },
         kdy: 'Jen ve dne, bez deště, sněhu a mlhy.',
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
-        onStart: novyLet, onStop() { s = null; },
+        onStart: novyLet, onStop() { s = null; pustKnipl(); },
       });
+
+      // vlastní ovládání jako v kokpitu: knipl (táhnutím ◀ ▶ zatáčí, nahoru přitáhne, dolů potlačí, po puštění se vrátí
+      // doprostřed), variometr (zelená stoupání, červená klesání), výška a po přistání Nový let; klávesy fungují dál
+      const div = (css) => { const e = document.createElement('div'); e.style.cssText = css; return e; };
+      const pult = div('display:flex;justify-content:center;align-items:center;gap:14px;touch-action:none');
+      const pad = div('position:relative;width:84px;height:84px;flex:none;background:#1b2233;border:2px solid #6b7488;cursor:grab;touch-action:none;'
+        + 'background-image:linear-gradient(#3a4356,#3a4356),linear-gradient(#3a4356,#3a4356);background-size:2px 100%,100% 2px;background-position:center;background-repeat:no-repeat');
+      const knob = div('position:absolute;left:29px;top:29px;width:22px;height:22px;background:#2a2c31;border:2px solid #d9dde5;box-shadow:inset -3px -3px 0 #15161a,inset 3px 3px 0 #4a4e58;pointer-events:none');
+      pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Knipl'); pad.title = 'Knipl: táhni do stran = zatáčka, nahoru = přitáhnout, dolů = potlačit';
+      for (const [t, css] of [['▲', 'top:1px;left:36px'], ['▼', 'bottom:1px;left:36px'], ['◀', 'left:3px;top:33px'], ['▶', 'right:3px;top:33px']]) {
+        const z = div(`position:absolute;${css};font:9px/12px var(--display, monospace);color:#6b7488;pointer-events:none`); z.textContent = t; pad.append(z);
+      }
+      pad.append(knob);
+      const R = 22, bod = (st) => [30 - R * Math.cos(st * Math.PI / 180), 30 - R * Math.sin(st * Math.PI / 180)].map((q) => q.toFixed(1)).join(' ');
+      const oblouk = (a, b, c) => `<path d="M${bod(a)} A${R} ${R} 0 0 1 ${bod(b)}" fill="none" stroke="${c}" stroke-width="4"/>`;
+      const ryska = Array.from({ length: 11 }, (_, i) => { const st = (i - 5) * 27, r = st * Math.PI / 180;
+        return `<line x1="${30 - 19 * Math.cos(r)}" y1="${30 - 19 * Math.sin(r)}" x2="${30 - 25 * Math.cos(r)}" y2="${30 - 25 * Math.sin(r)}" stroke="#d9dde5" stroke-width="${i === 5 ? 2 : 1}"/>`; }).join('');
+      const vario = div('line-height:0;flex:none'); vario.setAttribute('role', 'img');
+      vario.innerHTML = `<svg viewBox="0 0 60 60" width="84" height="84" shape-rendering="crispEdges"><circle cx="30" cy="30" r="28" fill="#1b2233" stroke="#6b7488" stroke-width="2"/>${oblouk(0, 135, '#3fbf5a')}${oblouk(-135, 0, '#e0503c')}${ryska}`
+        + '<text x="30" y="44" text-anchor="middle" font-size="7" fill="#a9b3c4" font-family="monospace">m/s</text><g><line x1="30" y1="30" x2="8" y2="30" stroke="#ffd640" stroke-width="2.5"/><circle cx="30" cy="30" r="3" fill="#ffd640"/></g></svg>';
+      const rucka = vario.querySelector('g'), cisla = div('display:grid;gap:4px;padding:5px 7px;background:#1b2233;border:2px solid #6b7488;font:500 .8rem var(--display, monospace);color:#d9dde5;min-width:70px;white-space:nowrap');
+      const vzTxt = document.createElement('b'), hTxt = document.createElement('span');
+      cisla.append(vzTxt, hTxt);
+      const znovu = document.createElement('button'); znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Nový let'; znovu.hidden = true; znovu.style.whiteSpace = 'nowrap';
+      znovu.addEventListener('click', () => { hra.drz('action', true); hra.drz('action', false); });
+      pult.append(pad, vario, cisla, znovu); hra.ovladani(pult);
+
+      let pid = null, kx = 0, ky = 0, kStr = '', vStr = '', vs = 0;
+      const drzi = { left: false, right: false, up: false, down: false };
+      const nastav = (k, v) => { if (drzi[k] !== v) { drzi[k] = v; hra.drz(k, v); } };   // pouští jen klávesy, které drží knipl sám
+      const knipl = (x, y) => { kx = x; ky = y; nastav('left', x < -0.35); nastav('right', x > 0.35); nastav('up', y < -0.35); nastav('down', y > 0.35); };
+      const tah = (e) => { const r = pad.getBoundingClientRect(), o = (q) => Math.max(-1, Math.min(1, q * 2 - 1)); knipl(o((e.clientX - r.left) / r.width), o((e.clientY - r.top) / r.height)); };
+      function pustKnipl() { pid = null; for (const k in drzi) drzi[k] = false; kx = ky = 0; }
+      pad.addEventListener('pointerdown', (e) => { if (pid !== null) return; e.preventDefault(); pid = e.pointerId; try { pad.setPointerCapture(pid); } catch {} tah(e); });
+      pad.addEventListener('pointermove', (e) => { if (e.pointerId === pid) tah(e); });
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, (e) => { if (e.pointerId === pid) { knipl(0, 0); pid = null; } });
+      pad.addEventListener('contextmenu', (e) => e.preventDefault());
+      function ukazPult(dt) {                            // DOM jen při změně (každý snímek)
+        const k = hra.keys, x = pid === null ? +k.right - +k.left : kx, y = pid === null ? +k.down - +k.up : ky;
+        const t = `translate(${Math.round(x * 29)}px,${Math.round(y * 29)}px)`;
+        if (t !== kStr) knob.style.transform = kStr = t;
+        vs += ((konec ? 0 : s.te || 0) - vs) * Math.min(1, dt * 3);   // ručka trochu zpožděná jako skutečný variometr
+        const v = Math.round(Math.max(-5, Math.min(5, vs)) * 10) / 10, h = Math.round(Math.max(0, s.z - gz(s.x, s.y)));
+        const st = `${v}|${h}|${!!konec}`;
+        if (st === vStr) return;
+        vStr = st;
+        rucka.setAttribute('transform', `rotate(${(v * 27).toFixed(0)} 30 30)`);
+        vzTxt.textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1).replace('.', ',')} m/s`;
+        vzTxt.style.color = v > 0.05 ? '#5fd97a' : v < -0.05 ? '#ff7a62' : '#d9dde5';
+        hTxt.textContent = `výška ${h} m`;
+        vario.setAttribute('aria-label', `Variometr ${vzTxt.textContent}`);
+        znovu.hidden = !konec; pad.hidden = !!konec;   // po přistání místo kniplu Nový let
+      }
 
       // stín přímo pod kluzákem (slunce vysoko), cíl jako kruh 80 m na zemi s praporkem
       unsubW = api.onFrame((ctx, view) => {
         if (!hra.active || !s) return;
         const dt = Math.min(0.1, view.dt || 0);
-        if (hra.keys.action && !akce && konec) novyLet();
-        akce = hra.keys.action;
+        if (hra.pressed('action') && konec) novyLet();   // stisk se odebere každý snímek, ať nový let nespustí ťuknutí z letu
         let agl = s.z - gz(s.x, s.y);
         if (!konec) {
           if (!uvnitr(s.x + Math.cos(s.hdg) * 200, s.y + Math.sin(s.hdg) * 200)) {    // u okraje mapy otočí zpátky sám (200 m: zatáčka i při 35 m/s se vejde)
@@ -150,8 +210,14 @@
           const c = CILE[ci];
           if (c && Math.hypot(c.x - s.x, c.y - s.y) < 80) { body += 100; ci++; s.cil = performance.now() + 2500; if (ci >= CILE.length) { body += Math.round(agl / 2); konec = 'Všechny cíle obletěny!'; s.v = 0; } }
           if (agl <= 0 || (agl < 3 && naVode(VODA, s.x, s.y))) { s.z = gz(s.x, s.y); konec = naVode(VODA, s.x, s.y) ? 'Přistání do vody' : 'Přistání v poli'; }
-          if (konec) panel(`${konec} · ${ci}/${CILE.length} cílů · ${body} b. (rekord ${hra.best(body)}) · mezerník = nový let`);
+          if (konec) panel(`${konec} · ${ci}/${CILE.length} cílů · ${body} b. (rekord ${hra.best(body)})`);
+          const vzduch = stoupani(T, s.x, s.y, agl);
+          s.dolu = vzduch > 0 ? 0 : (s.dolu || 0) + dt;   // jak dlouho letí mimo termiku
+          s.vTermice = vzduch > 0;
+          radit(konec ? 'Mezerník nebo Nový let = další let.' : vzduch > klesani(s.v, s.bank) + 0.5 ? 'Stoupáš! Krouž (drž ← nebo →)'
+            : s.dolu > 8 ? 'Stoupat jde jen v termice – leť ke kroužkům' : NAPOVEDA);
         }
+        ukazPult(dt);
         const g = gz(s.x, s.y), zv = g + Math.max(0, agl) * VH;
         hra.follow(s.x, s.y, g + Math.max(0, agl) * VH * 0.6);
         const { sx, ox, oy } = view, P = (x, y, z) => { const q = toImg(x, y, z); return [ox + q[0] * sx, oy + q[1] * sx]; };
@@ -201,6 +267,20 @@
         ctx.drawImage(spr.c, Math.round(X + spr.x0 * sc), Math.round(Y + spr.y0 * sc), Math.round(spr.c.width * sc), Math.round(spr.c.height * sc));
         const c = CILE[ci];
         if (konec) return;
+        if (!s.vTermice && T.length) {                 // mimo termiku bílá šipka s mráčkem k nejbližší
+          const t = T.reduce((a, b) => (Math.hypot(b.x - s.x, b.y - s.y) < Math.hypot(a.x - s.x, a.y - s.y) ? b : a));
+          const [Xt, Yt] = P(t.x, t.y, gz(t.x, t.y) + hv), a = Math.atan2(Yt - Y, Xt - X);
+          if (Math.hypot(Xt - X, Yt - Y) > 90) {
+            const Ax = Math.round(X + Math.cos(a) * 84), Ay = Math.round(Y + Math.sin(a) * 84);
+            ctx.save(); ctx.translate(Ax, Ay); ctx.rotate(a);
+            ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+            ctx.fillStyle = '#f6f7fa'; ctx.strokeStyle = '#1b1c22';   // pixelový mráček za šipkou
+            const Cx = Math.round(Ax - Math.cos(a) * 18), Cy = Math.round(Ay - Math.sin(a) * 18);
+            for (const [u, v, w, h] of [[-6, -2, 12, 4], [-3, -5, 6, 3]]) { ctx.fillRect(Cx + u, Cy + v, w, h); ctx.strokeRect(Cx + u - 0.5, Cy + v - 0.5, w + 1, h + 1); }
+            ctx.fillRect(Cx - 5, Cy - 1, 10, 2);
+          }
+        }
         let sip = '';
         if (c) {                                       // šipka k cíli na obrazovce kousek od kluzáku
           const [Xt, Yt] = P(c.x, c.y, gz(c.x, c.y)), a = Math.atan2(Yt - Yg, Xt - Xg);
@@ -213,9 +293,8 @@
           }
         }
         if (now < napoveda) return;
-        const vz = (s.vz >= 0 ? '+' : '−') + Math.abs(s.vz).toFixed(1).replace('.', ',');
         const cil = c ? `Cíl ${ci + 1}/${CILE.length}: ${c.nazev} ${km(Math.hypot(c.x - s.x, c.y - s.y))} ${sip}` : 'Volný let';
-        panel(`${now < (s.varuj || 0) ? '⚠ Okraj mapy, zpátky! · ' : now < (s.cil || 0) ? '✓ Cíl splněn! · ' : ''}${cil} · výška ${Math.round(agl)} m · vario ${vz} m/s · ${body} b.`);
+        panel(`${now < (s.varuj || 0) ? '⚠ Okraj mapy, zpátky! · ' : now < (s.cil || 0) ? '✓ Cíl splněn! · ' : ''}${cil} · ${body} b.`);
       }, { layer: 'sky' });
     },
     onDestroy() { unsubW?.(); unsubS?.(); },
