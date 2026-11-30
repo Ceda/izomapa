@@ -286,6 +286,7 @@ pitch_polys = [p for _, r in lu.iterrows() if r['class'] == 'pitch' and SAT['lu'
 # 3D brány a sítě (render.html) a hřiště pro doplněk sport: z celých (neoříznutých) tvarů, aby sousední čtverce daly totéž
 GOALS, TNET, SPORT = [], [], []
 SOCCER = [r.geom for _, r in lu.iterrows() if r['class'] == 'pitch' and _tag(r, 'sport') == 'soccer']
+JINY_SPORT = [r.geom for _, r in lu.iterrows() if r['class'] == 'pitch' and _tag(r, 'sport') not in (None, 'soccer', 'multi')]   # baseball, atletika…: bez bran
 _vlastni = lambda x, y: -HALF <= x < HALF and -HALF <= y < HALF      # hřiště pro doplněk jen ve vlastním čtverci (bez duplicit)
 _vpasu = lambda x, y: abs(x) < HE and abs(y) < HE                     # brány a sítě i v pásu sousedů (přes šev)
 # tenisové kurty každý zvlášť (sloučené vedle sebe by vypadaly jako jedno velké hřiště): čáry čtyřhry a dvouhry, podání a síť
@@ -337,7 +338,7 @@ for p in polys(shapely.unary_union(pitch_polys)) if pitch_polys else []:
             w0, w1 = W / 2 - 20.15, W / 2 + 20.15
             cd.line(P([pt(s0, w0), pt(s1, w0), pt(s1, w1), pt(s0, w1)]), fill=C['marking'], width=1)
     # brány: velké na fotbalovém hřišti, malé (3 × 2 m) na menším hřišti s sport=soccer v datech; ústím do hřiště
-    fotbal = L > 70 and W > 40
+    fotbal = L > 70 and W > 40 and not any(g.intersection(p).area > 0.5 * p.area for g in JINY_SPORT)
     if fotbal or any(g.intersection(p).area > 0.3 * p.area for g in SOCCER):
         th = math.atan2(u[1], u[0])
         for s_, a_ in ((0, th + math.pi / 2), (L, th - math.pi / 2)):

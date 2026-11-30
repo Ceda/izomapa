@@ -13,9 +13,9 @@ for (const [i, p] of H.entries()) for (let loc = 1.78e9; loc < 1.78e9 + 7 * 8640
 assert(mice > hraje / 2, 'míč skoro nikde');
 const g = hra(H[0], 0, 1.78e9, 'summer', true), n = stav(H[0], g, 1.78e9).hr.length;
 assert(n === 2 * g.n + (g.zapas ? 1 : 0), 'počet hráčů');
-// rozvrh: v noci a v zimě volejbal nikdy, fotbal přes den aspoň někdy
+// rozvrh: v noci nikdo, v zimě (zasněžené dlaždice) nikdo, fotbal přes den aspoň někdy
 const noc = (h) => 1.78e9 - (1.78e9 % 86400) + h * 3600;
-for (let d = 0; d < 60; d++) { assert(!hra(H[0], 0, noc(2) + d * 86400, 'summer', false), 'fotbal ve 2 h'); assert(!hra(H[3], 3, noc(15) + d * 86400, 'winter', false), 'volejbal v zimě'); }
+for (let d = 0; d < 60; d++) { assert(!hra(H[0], 0, noc(2) + d * 86400, 'summer', false), 'fotbal ve 2 h'); assert(!hra(H[3], 3, noc(15) + d * 86400, 'winter', false), 'volejbal v zimě'); assert(!hra(H[0], 0, noc(15) + d * 86400, 'winter', false), 'fotbal v zimě (sníh)'); }
 assert(Array.from({ length: 60 }, (_, d) => hra(H[0], 0, noc(17) + d * 86400, 'summer', false)).some(Boolean), 'fotbal se nikdy nehraje');
 console.log('sport OK');
 // dresy klubu (7. pole hřiště): trénink v obou sadách klubu, zápas domácí v klubových
