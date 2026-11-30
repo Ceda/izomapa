@@ -1375,7 +1375,7 @@ for _, r in bld.iterrows():
         else: style = 0
         if tenement: style = 11
         if panel: style = 1
-        if r.id in DMP and not dsp and not lm and c not in ('garage', 'garages', 'carport', 'shed', 'roof'):
+        if r.id in DMP and 'h' not in UP['b'].get(r.id, {}) and not dsp and not lm and c not in ('garage', 'garages', 'carport', 'shed', 'roof'):
             med, top = DMP[r.id]
             if panel: med = group_med(p.buffer(0.8), med)   # sekce jednoho paneláku stejně vysoké
             if rs == 'flat': total = eave = med
