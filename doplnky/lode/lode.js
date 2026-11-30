@@ -353,6 +353,26 @@
         return { ...tripPose(S.F, 0), moving: false };
       };
 
+      // parníky na stejné trase se potkají: jedoucí loď uhne doprava (míjejí se levoboky), při předjíždění rychlejší doleva;
+      // vybočení roste plynule od vzdálenosti (délky lodí)/2 + 25 m, mimo vodu neuhne. pz = [[S, poloha]], polohy se mění na místě
+      const uhni = (pz) => {
+        const d = pz.map(() => [0, 0]);
+        for (let a = 0; a < pz.length; a++) for (let b = a + 1; b < pz.length; b++) {
+          const [A, p] = pz[a], [B, r] = pz[b];
+          if (!p.moving && !r.moving) continue;
+          const R = (A.len + B.len) / 2 + 25, f = Math.max(0, Math.min(1, 2 * (R - Math.hypot(p.x - r.x, p.y - r.y)) / R));
+          if (!f) continue;
+          const sep = ((A.spec.sirka || 3) + (B.spec.sirka || 3)) / 2 + 6, k = f * f * (3 - 2 * f);
+          const proti = Math.cos(p.h - r.h) < 0, rychlejsiA = (A.F?.V || 0) > (B.F?.V || 0);
+          for (const [i, q, sg] of [[a, p, proti || !rychlejsiA ? 1 : -1], [b, r, proti || rychlejsiA ? 1 : -1]]) {
+            if (!q.moving) continue;
+            const o = k * sep / (p.moving && r.moving ? 2 : 1) * sg;   // doprava od směru jízdy = (sin h, −cos h)
+            d[i][0] += Math.sin(q.h) * o; d[i][1] -= Math.cos(q.h) * o;
+          }
+        }
+        pz.forEach(([, p], i) => { const x = p.x + d[i][0], y = p.y + d[i][1]; if ((d[i][0] || d[i][1]) && voda.inside(x, y)) { p.x = x; p.y = y; } });
+      };
+
       // koupající: body ve vodě do 22 m od pláže
       const swimmers = [];
       (D.plaze || []).forEach((P, bi) => {
@@ -664,9 +684,13 @@
         if (layerOn('l-traffic')) {
           const list = [...moored];
           for (const b of boats) if (b.q < smallShare && !gone(b) && !(b.skryt_do > nowMs)) { if (held(b)) b.moving = false; else stepBoat(b, dt); list.push(b); liveB.push(b); }   // oběť příšery ztuhne
+          const pz = [];
           for (const S of ships) {                           // s jízdním řádem pluje i za deště a večer, mimo plavbu kotví
             if (!S.dep && S.q >= share) continue;
-            const p = shipPose(S, nowMs, view.season, view.weather);
+            pz.push([S, shipPose(S, nowMs, view.season, view.weather)]);
+          }
+          uhni(pz);
+          for (const [S, p] of pz) {
             if (p.moving) live.push({ i: S.i, x: p.x, y: p.y, h: p.h, len: S.len });
             list.push(shipItem(S, p, view));
           }
