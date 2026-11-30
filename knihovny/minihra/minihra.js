@@ -7,7 +7,7 @@
 
   // o = { id, ikona, nazev, napoveda, dostupna(): bool (např. jen ve dne), onStart(), onStop() }
   function create(api, o) {
-    const keys = { up: false, down: false, left: false, right: false, action: false };
+    const keys = { up: false, down: false, left: false, right: false, action: false }, tap = new Set();   // tap: stisky od posledního pressed()
     const btn = el('button', 'px-btn minihra-btn', o.ikona);
     btn.type = 'button'; btn.title = o.nazev; btn.setAttribute('aria-label', o.nazev);
     api.getUiSlot('sidebar-tabs')?.appendChild(btn);
@@ -17,14 +17,14 @@
     const pad = el('div', 'minihra-pad'); pad.hidden = true;
     for (const [k, s] of [['left', '◀'], ['up', '▲'], ['action', '●'], ['down', '▼'], ['right', '▶']]) {
       const b = el('button', 'px-btn minihra-' + k, s); b.type = 'button'; b.setAttribute('aria-label', k);
-      const set = (v) => (e) => { e.preventDefault(); keys[k] = v; };
+      const set = (v) => (e) => { e.preventDefault(); keys[k] = v; if (v) tap.add(k); };
       b.addEventListener('pointerdown', set(true)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, set(false));
       pad.append(b);
     }
     document.body.append(hud, pad);
     const onKey = (down) => (e) => {
       if (!hra.active || e.target.closest?.('input, textarea')) return;
-      if (e.code === 'Escape') { if (down) hra.stop(); } else if (KEYS[e.code]) keys[KEYS[e.code]] = down; else return;
+      if (e.code === 'Escape') { if (down) hra.stop(); } else if (KEYS[e.code]) { keys[KEYS[e.code]] = down; if (down && !e.repeat) tap.add(KEYS[e.code]); } else return;
       e.preventDefault(); e.stopPropagation();           // mapa (OpenSeadragon) by šipkami a WASD posouvala pohled
     };
     window.addEventListener('keydown', onKey(true), true); window.addEventListener('keyup', onKey(false), true);
@@ -39,10 +39,11 @@
       stop() {
         if (!hra.active) return;
         hra.active = false; if (current === hra) current = null;
-        for (const k in keys) keys[k] = false;
+        for (const k in keys) keys[k] = false; tap.clear();
         btn.setAttribute('aria-pressed', 'false'); hud.hidden = true; pad.hidden = true;
         o.onStop?.();
       },
+      pressed(k) { return tap.delete(k); },               // byl od posledního dotazu stisk? (krátké ťuknutí mezi snímky se neztratí)
       hud(text) { txt.textContent = text; },
       follow(x, y, z) { const [ix, iy] = api.toImg(x, y, z ?? api.gz(x, y)); api.panTo(ix, iy, undefined, false); },   // kamera za hráčem (svět v m)
       best(score) {                                        // rekord v tomto prohlížeči; bez score jen přečte
