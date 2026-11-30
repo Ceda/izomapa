@@ -9,7 +9,7 @@
 // Kolonie ("kolonie"): v sezóně (výchozí jaro a léto) sedí racci chechtaví na ostrůvku, část plave kolem a část krouží nad ním,
 // jen ve dne; na podzim tam sedí nanejvýš pár, v zimě nikdo. Racci za lodí ("racci_za_lodi"): za zádí jedoucího parníku
 // (doplněk lode zveřejní polohy přes Izomapa.getLib('lode')) letí hlouček racků, krouží a dohánějí loď; ve dne, ne v zimě.
-// ?ptaci=racci: kolonie v každém ročním období i v noci a racci za lodí i v noci.
+// ?ptaci=racci: kolonie v každém ročním období i v noci; racci za lodí jen za jedoucím parníkem (lode v noci nejezdí).
 (() => {
   const ID = 'ptaci';
   const Izomapa = window.Izomapa;
@@ -243,7 +243,7 @@
         paint(ctx, view, list, u, P);
       }, { layer: 'world' });
 
-      // racci za lodí: vrstva sky s nižší prioritou než lode (5), takže se kreslí po parnících a nad nimi, ze stejného snímku
+      // racci za lodí: vrstva sky běží po vrstvě world s parníky, takže se kreslí nad nimi a s polohami ze stejného snímku
       if (RZL) unsubSky = api.onFrame((ctx, view) => {
         const lode = api.getLib('lode')?.parniky, { night, season } = view, u = unit(view);
         if (!lode?.length || !layerOn('l-people') || season === 'winter' || (night > 0.45 && !RTEST) || u < 0.3) return;

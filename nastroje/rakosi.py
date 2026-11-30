@@ -1,12 +1,12 @@
 # rákosí ve vodě podle ortofota ČÚZK po 0,4 m/px (dlaždice build/orto04/ z nastroje/strechy.py, chybějící stáhne):
 # uvnitř jezer a rybníků (voda z Overture nad 2 000 m²) je rákosí zrnité a zelenější než hladká hladina.
-# -> assets/rakosi.json: {"plochy": [[[lat, lon], …], …]} (prstence obrysů); prep.py je pak podbarví a osází trsy (hook města) a doplněk ptaci do něj posadí volavky
+# -> assets/rakosi.json: {"plochy": [[[lat, lon], …], …]} (prstence obrysů); doplněk ptaci do něj posadí volavky (podbarvení a trsy rákosí v dlaždicích jen hookem města, assets/custom_prep.py)
 # spouštět z kořene repa: python nastroje/rakosi.py   (z cache pár vteřin)
 import json, sys; sys.path.insert(0, '.')
 import numpy as np, geo, pyarrow.parquet as pq, shapely
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
-from nastroje.strechy import crop, M, X0, Y1
+from nastroje.strechy import crop, M, X0, Y1, W, H
 
 MIN_VODA = 2000      # m², menší vody (bazény, tůňky) vynechat
 MIN_PLOCHA = 100     # m², menší shluky jsou odlesky, mola, lodě
@@ -38,7 +38,7 @@ def obrysy(c, i0, j0):
 
 
 def main():
-    t = pq.read_table('data/water.parquet', columns=['class', 'geometry']).to_pydict()
+    t = pq.read_table('data_all/water.parquet', columns=['class', 'geometry']).to_pydict()
     loc = lambda g: shapely.transform(g, lambda c: np.array([geo.to_local(lo, la) for lo, la in c]).reshape(-1, 2))
     vody = [p for c, w in zip(t['class'], t['geometry']) if c != 'swimming_pool'
             for p in getattr(loc(shapely.from_wkb(w)), 'geoms', [loc(shapely.from_wkb(w))]) if p.geom_type == 'Polygon' and p.area >= MIN_VODA]
@@ -46,7 +46,8 @@ def main():
     for P in vody:
         x0, y0, x1, y1 = P.bounds
         i0, i1, j0, j1 = int((Y1 - y1) / M) - 20, int((Y1 - y0) / M) + 20, int((x0 - X0) / M) - 20, int((x1 - X0) / M) + 20
-        i0, j0 = max(i0, 0), max(j0, 0)
+        i0, j0, i1, j1 = max(i0, 0), max(j0, 0), min(i1, H), min(j1, W)   # jen v rozsahu ortofota mapy
+        if i1 - i0 < 10 or j1 - j0 < 10: continue
         img = crop(j0, i0, j1, i1)
         mk = Image.new('L', (j1 - j0, i1 - i0)); d = ImageDraw.Draw(mk)
         d.polygon([((x - X0) / M - j0, (Y1 - y) / M - i0) for x, y in P.exterior.coords], 255)
