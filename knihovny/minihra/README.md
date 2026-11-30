@@ -9,7 +9,7 @@ const hra = Izomapa.getLib('minihra').create(api, {
   dostupna: () => api.getEnvironment().season !== 'winter',   // jinak se tlačítko skryje a běžící hra skončí
   onStart() {}, onStop() {},
 });
-api.onFrame((ctx, view) => { if (!hra.active) return; /* hra.keys.up/down/left/right/action */ hra.follow(x, y); hra.hud('Body: 3'); });
+api.onFrame((ctx, view) => { if (!hra.active) return; /* hra.keys.up/down/left/right/action = drženo, hra.pressed('action') = stisk od minula */ hra.follow(x, y); hra.hud('Body: 3'); });
 ```
 
 Vyzkoušet: `?hra=<id>` hru po načtení spustí sama.
