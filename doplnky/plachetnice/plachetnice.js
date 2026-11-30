@@ -1,0 +1,369 @@
+// Doplněk „Plachetnice“: letní minihra na jezeře (obdoba lední jachty). Závod na čas: ze startu kolem bójek v pořadí
+// a zpátky do cíle na jedné ze tří lodí (Optimist, Laser, Katamarán). Rychlost podle úhlu k větru a otěže, na vodě loď
+// nebrzdí, jen zpomalí (povolit plachtu, natočit proti větru); Laser a katamarán se při velkém náklonu převrhnou.
+// Voda, vítr a parníky jsou z doplňku lode. Hraje se na jaře, v létě a na podzim ve dne, bez deště, sněhu a mlhy. Ilustrační hra.
+(() => {
+  const ID = 'plachetnice';
+  const Izomapa = window.Izomapa;
+  if (!Izomapa) return;
+
+  // ---- logika (tests/test-plachetnice-hra.mjs)
+  // shortcut: uhel, polara, optOtez, trimF a trat jsou kopie z doplňku ledni_jachta (doplňky si kód nesdílejí); při třetí hře s plachtou přesunout do knihovny
+  // WD = jednotkový vektor ve světě, kam vítr fouká (jako lode.js), h = směr lodi
+  const NOGO = 0.8, PEAK = 1.75;
+  const uhel = (h, WD) => Math.acos(Math.max(-1, Math.min(1, -(Math.cos(h) * WD[0] + Math.sin(h) * WD[1]))));   // úhel od směru, odkud vítr fouká
+  // podíl největší rychlosti 0–1 podle úhlu a: proti větru 0, nejvíc napříč až mírně po větru, přímo po větru zhruba polovina
+  const polA = (a) => a < NOGO ? 0 : a < PEAK ? Math.sin((a - NOGO) / (PEAK - NOGO) * Math.PI / 2) : 1 - 0.5 * (a - PEAK) / (Math.PI - PEAK);
+  const polara = (h, WD) => polA(uhel(h, WD));
+  // otěž 0 = plachta úplně povolená, 1 = přitažená; nejlepší přitažená na ostro (45°), napůl napříč (90°), povolená po větru (od 150°)
+  const optOtez = (a) => a <= Math.PI / 4 ? 0.9 : a <= Math.PI / 2 ? 0.9 - 0.35 * (a - Math.PI / 4) / (Math.PI / 4) : Math.max(0.15, 0.55 - 0.4 * (a - Math.PI / 2) / (Math.PI / 3));
+  // rychlost podle otěže: v optimu 1, plynule dolů na `min` o půl rozsahu vedle (Optimist odpouští víc)
+  const trimF = (o, opt, min = 0.45) => min + (1 - min) * Math.cos(Math.min(1, Math.abs(o - opt) / 0.5) * Math.PI / 2);
+  // start a bójky (T.boje) jako praporky lední jachty: mřížka po `krok` m na vodě aspoň `mg` od břehu do `R` od bodu nejblíž těžišti
+  // vody, bójky nejvzdálenějším výběrem, seřazené dokola kolem startu. Bez náhody: všichni mají stejnou trať.
+  const trat = (A, n, mg, R, krok) => {
+    const [x0, y0, x1, y1] = A.box, P = [];
+    for (let x = x0 + krok / 2; x < x1; x += krok) for (let y = y0 + krok / 2; y < y1; y += krok) if (A.inside(x, y) && A.dist(x, y) >= mg) P.push([x, y]);
+    if (!P.length) return null;
+    const cx = P.reduce((s, p) => s + p[0], 0) / P.length, cy = P.reduce((s, p) => s + p[1], 0) / P.length;
+    const S = P.reduce((b, p) => (Math.hypot(p[0] - cx, p[1] - cy) < Math.hypot(b[0] - cx, b[1] - cy) ? p : b));
+    const Q = P.filter((p) => Math.hypot(p[0] - S[0], p[1] - S[1]) <= R), B = [S];
+    while (B.length <= n) {
+      let best = null, bd = 0;
+      for (const p of Q) { const d = Math.min(...B.map((b) => Math.hypot(p[0] - b[0], p[1] - b[1]))); if (d > bd) { bd = d; best = p; } }
+      if (!best || bd < mg) break;
+      B.push(best);
+    }
+    const boje = B.slice(1).sort((p, q) => Math.atan2(p[1] - S[1], p[0] - S[0]) - Math.atan2(q[1] - S[1], q[0] - S[0]));
+    return { start: S, boje };
+  };
+  // lodě: v = podíl největší rychlosti, otoc = rad/s, obrat = jak rychle ztrácí rychlost v mrtvém úhlu (obrat přes vítr),
+  // prevrh = náklon, nad kterým se převrhne, tol = rychlost se špatnou otěží, dosah = násobek na boční kurz (70–140°);
+  // tvar: delka a sirka trupu (m), katamarán má dva trupy po stranách (bok); stěžeň M od středu, ráhno L, vršek zt
+  const LODE = {
+    optimist: { nazev: 'Optimist', popis: 'malá, pomalá, otočí se hned, odpustí špatnou plachtu', v: 0.55, otoc: 2.4, obrat: 0.3, prevrh: Infinity, tol: 0.65,
+      delka: 2.3, sirka: 0.6, M: 0.7, L: 2.1, zt: 4.3, trup: [242, 194, 48], plachta: '#f6f6f0', pruh: [47, 111, 209] },
+    laser: { nazev: 'Laser', popis: 'rychlá, v silném větru s přitaženou plachtou se převrhne', v: 0.8, otoc: 1.7, obrat: 0.6, prevrh: 1.1, tol: 0.45,
+      delka: 4.2, sirka: 0.7, M: 0.9, L: 2.8, zt: 6, trup: [240, 240, 236], plachta: '#f6f6f0', pruh: [214, 64, 40] },
+    katamaran: { nazev: 'Katamarán', popis: 'nejrychlejší napříč větru, obrat přes vítr je pomalý', v: 0.85, dosah: 1.3, otoc: 1.1, obrat: 1.6, prevrh: 1.6, tol: 0.45,
+      delka: 5, sirka: 0.3, bok: 1.15, M: 0.3, L: 2.4, zt: 7.5, trup: [47, 111, 209], plachta: '#f2c230', pruh: [214, 64, 40] },
+  };
+  // cílová rychlost (m/s): vítr (síla 1 ≈ 3 m/s), úhel a, otěž o a loď B
+  const cilV = (B, windSt, a, o) => Math.min(9, 2.5 + 2.8 * windSt) * B.v * polA(a) * trimF(o, optOtez(a), B.tol) * (B.dosah && a > 1.2 && a < 2.45 ? B.dosah : 1);
+  // náklon: síla větru × přitažení × boční složka větru (po větru skoro žádný, v mrtvém úhlu plachta třepotá)
+  const naklon = (windSt, a, o) => a < NOGO ? 0 : windSt * o * Math.sin(a);
+  // ---- hra
+
+  const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0').replace('.', ',')}`;
+  const SIPKY = ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'];
+  const sipka = (dx, dy) => SIPKY[((Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) % 8) + 8) % 8];   // směr na obrazovce (y dolů)
+  const TYPY = Object.keys(LODE), KLIC = 'izomapa-minihra-plachetnice-lode';   // rekordy po lodích jako JSON {typ: s}
+
+  Izomapa.registerPlugin(ID, {
+    onInit(api) {
+      const lode = () => api.getLib('lode');
+      const { toImg, gz } = api;
+      const windOf = (w) => w && Number.isFinite(w.strength) && Number.isFinite(w.dx) && Number.isFinite(w.dy) ? w : null;   // převod větru jako v lode.js
+      let WD = [0.7071, -0.7071], windSt = 1, SW = [1, 0];   // SW = vítr na obrazovce (kam fouká)
+      const setWind = (w) => { if (!w) return; windSt = w.strength; SW = [w.dx, w.dy]; const a = w.dx / 0.7071, c = -w.dy / 0.3536, e = (a + c) / 2, nn = (c - a) / 2, l = Math.hypot(e, nn); if (l > 1e-6) WD = [e / l, nn / l]; };
+      const rekordy = () => { try { return JSON.parse(localStorage.getItem(KLIC)) || {}; } catch { return {}; } };
+      const rekord = (typ, sec) => {                       // nejkratší čas lodi v s (null = žádný); se sec zapíše, je-li lepší
+        const R = rekordy(); if (sec != null && !(R[typ] <= sec)) { R[typ] = Math.round(sec * 10) / 10; try { localStorage.setItem(KLIC, JSON.stringify(R)); } catch {} }
+        return R[typ] ?? null;
+      };
+
+      let T = null, s = null;                             // trať (jednou) a stav plavby; s = null: výběr lodi
+      const NAPOVEDA = '◀ ▶ kormidlo · ▲ ▼ přitáhnout a povolit plachtu · zpomalíš jen povolením nebo proti větru · Esc konec';
+      const NAP = 'Otěží (▲ ▼) drž plachtu v zeleném pásmu. Proti větru nepluje, nebrzdí, parníkům se vyhni. Objeď všechny bójky. Esc konec.';
+      const VOLBA = 'Vyber loď (1, 2, 3). Esc konec.';
+      const novy = (typ) => {
+        s = { typ, B: LODE[typ], x: T.start[0], y: T.start[1], h: Math.atan2(WD[1], WD[0]) + Math.PI / 2, vx: 0, vy: 0, i: 0, t: 0, pen: 0, otez: 0.5, cil: 0, acc: 0, tr: 0, trO: 0, trT: 0,
+          nak: 0, prev: null, hitT: 0, brazda: [], msg: NAPOVEDA, msgT: 5, zoom: false, text: '', best: rekord(typ) };
+        hra.hint(NAP); pultSt = '';
+      };
+      const volba = () => { s = null; hra.hud('Vyber loď'); hra.hint(VOLBA); pultSt = ''; ukazPult(); };
+      const hra = api.getLib('minihra').create(api, {
+        id: ID, ikona: '⛵', nazev: 'Plachetnice', napoveda: NAP,
+        klavesy: { left: 'kormidlo', right: 'kormidlo', up: 'přitáhnout plachtu', down: 'povolit plachtu' },
+        popis: () => { const R = rekordy(), r = TYPY.filter((t) => R[t]).map((t) => `${LODE[t].nazev} ${fmt(R[t])}`); return `Závod plachetnic kolem bójek na jezeře, tři lodě na výběr.${r.length ? ` Rekordy: ${r.join(', ')}.` : ''}`; },
+        kdy: 'Na jaře, v létě a na podzim ve dne, bez deště, sněhu a mlhy.',
+        dostupna: () => { const e = api.getEnvironment(); return e.season !== 'winter' && e.night < 0.3 && !['rain', 'snow', 'fog'].includes(e.weather) && !!lode()?.voda; },
+        onStart() {
+          T = T || trat(lode().voda, 4, 40, 220, 20);
+          if (!T) { s = null; hra.hud('Na jezeře není místo na trať.'); hra.hint('Jezero je na závod moc malé. Esc konec.'); return; }
+          volba();
+        },
+        onStop() { s = null; },
+      });
+      if (new URLSearchParams(location.search).get('hra') === ID) window.izoPlachetnice = () => ({ s, T, WD, windSt, novy });   // zkoušení: stav plavby (s jde i měnit)
+      const zprava = (m, t = 2.5) => { s.msg = m; s.msgT = t; };
+      window.addEventListener('keydown', (e) => {           // výběr lodi klávesami 1–3
+        if (!hra.active || s || !T || e.repeat) return;
+        const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0) novy(TYPY[i]);
+      }, true);
+
+      // ovládání jako u lední jachty (shortcut: kopie panelu z ledni_jachta bez brzdy, s výběrem lodi): kormidelní páka, otěž,
+      // větrný rukáv a rychloměr; klávesy fungují dál. Každé tlačítko drží jen jeden prst (pointerId).
+      const E = (tag, css, txt) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (txt) e.textContent = txt; return e; };
+      const BOX = 'background:var(--panel,#232d42);border:2px solid var(--edge,#3a4762);box-sizing:border-box';
+      const pult = E('div', 'display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;touch-action:none');
+      // výběr lodi: tři tlačítka s malým náhledem (bok lodi a plachta), vlastnosti a rekordem
+      const vyber = E('div', 'display:flex;flex-wrap:wrap;justify-content:center;gap:8px');
+      const nahled = (B) => {
+        const c = E('canvas', 'width:72px;height:60px;image-rendering:pixelated'); c.width = 24; c.height = 20; const g = c.getContext('2d');
+        const k = Math.min(1, 3.2 / B.delka), w = Math.round(B.delka * 4 * k), x0 = 12 - (w >> 1), top = 20 - Math.round(B.zt * 2.2 * k) - 4;
+        g.fillStyle = '#1b1c22'; g.fillRect(x0 - 1, 14, w + 2, 4);
+        g.fillStyle = `rgb(${B.trup})`; g.fillRect(x0, 15, w, 2); if (B.bok) { g.fillStyle = '#1b1c22'; g.fillRect(x0, 17, w, 1); }
+        const mx = x0 + Math.round(w * 0.55); g.fillStyle = '#9aa0a6'; g.fillRect(mx, top, 1, 14 - top);
+        g.fillStyle = B.plachta; for (let y = top + 1; y < 14; y++) { const d = Math.round((y - top) / (14 - top) * Math.min(10, B.L * 3.2 * k)); g.fillRect(mx - d, y, d, 1); }
+        g.fillStyle = `rgb(${B.pruh})`; g.fillRect(mx - Math.round((14 - top) * 0.3), Math.round((top + 14) / 2), 2, 1);
+        return c;
+      };
+      const volTl = TYPY.map((t, i) => {
+        const B = LODE[t], b = E('button', 'display:grid;justify-items:center;gap:2px;width:112px;min-height:0;padding:6px 4px;font-size:.66rem;line-height:1.15;white-space:normal');
+        b.type = 'button'; b.className = 'px-btn'; b.title = `${B.nazev}: ${B.popis} (klávesa ${i + 1})`;
+        b.append(nahled(B), E('b', 'font-size:.78rem', `${i + 1} ${B.nazev}`), E('span', '', B.popis), E('span', 'color:var(--muted,#a9b3c4)'));
+        b.addEventListener('click', () => { if (T) novy(t); });
+        vyber.append(b); return b;
+      });
+      const vit = E('div', `display:grid;justify-items:center;gap:1px;padding:3px 4px;${BOX};width:72px;font-size:.64rem;line-height:1.1;text-align:center`);
+      vit.title = 'Větrný rukáv: míří, kam vítr fouká (jako na mapě), za slabého větru visí; pod ním plachta';
+      const RUKAV = [[0, 6, 5.2, '#d8352a'], [6, 12, 4.4, '#f2f0ea'], [12, 18, 3.6, '#d8352a'], [18, 23, 2.8, '#f2f0ea']]
+        .map(([a, b, h, c]) => `<path d="M${a} ${-h - 0.8}L${b} ${-h}L${b} ${h}L${a} ${h + 0.8}Z" fill="${c}" stroke="#1b1c22" stroke-width="1"/>`).join('');
+      vit.innerHTML = '<svg viewBox="-25 -25 50 50" width="56" height="56" aria-hidden="true" shape-rendering="crispEdges">'
+        + `<path d="M-1.5 0h3v24h-3z" fill="#c8ccd0" stroke="#1b1c22" stroke-width="1"/><g>${RUKAV}</g><circle r="2.2" fill="#d4a64a" stroke="#1b1c22"/></svg><b style="font-weight:500"></b><span></span>`;
+      const vitG = vit.querySelector('g'), vitV = vit.querySelector('b'), vitT = vit.lastChild;
+      const paka = E('div', `position:relative;width:112px;height:46px;${BOX};cursor:pointer;touch-action:none`);
+      paka.title = 'Kormidelní páka: táhni nebo drž levou či pravou půlku (←→)'; paka.setAttribute('role', 'group'); paka.setAttribute('aria-label', 'Kormidelní páka');
+      paka.append(E('span', 'position:absolute;left:6px;top:13px;color:var(--muted,#a9b3c4);font-size:.8rem', '◀'), E('span', 'position:absolute;right:6px;top:13px;color:var(--muted,#a9b3c4);font-size:.8rem', '▶'),
+        E('span', 'position:absolute;left:50%;top:6px;bottom:6px;width:2px;margin-left:-1px;background:#3a4762'));
+      const knob = E('div', 'position:absolute;left:50%;top:4px;width:12px;height:34px;margin-left:-6px;background:#8a5a2b;border:2px solid #d4a64a;box-sizing:border-box;transition:transform .1s');
+      paka.append(knob);
+      let pId = null, pStr = null;
+      const pakaStrana = (st) => { if (st !== pStr) { if (pStr) hra.drz(pStr, false); if (st) hra.drz(st, true); pStr = st; } };
+      const pakaX = (e) => { const r = paka.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2; pakaStrana(x < -8 ? 'left' : x > 8 ? 'right' : null); };
+      paka.addEventListener('pointerdown', (e) => { e.preventDefault(); if (pId !== null) return; pId = e.pointerId; try { paka.setPointerCapture(pId); } catch {} pakaX(e); });
+      paka.addEventListener('pointermove', (e) => { if (e.pointerId === pId) pakaX(e); });
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) paka.addEventListener(ev, (e) => { if (e.pointerId === pId) { pId = null; pakaStrana(null); } });
+      const tlac = (txt, k, title) => {
+        const b = E('button', 'min-height:0;height:40px;padding:0 8px;font-size:.74rem;touch-action:none;white-space:nowrap', txt); b.type = 'button'; b.className = 'px-btn'; b.title = title;
+        let id = null;
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (id !== null) return; id = e.pointerId; hra.drz(k, true); try { b.setPointerCapture(id); } catch {} });
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, (e) => { if (e.pointerId === id) { id = null; hra.drz(k, false); } });
+        b.addEventListener('contextmenu', (e) => e.preventDefault());
+        return b;
+      };
+      const prit = tlac('⛵ Přitáhnout', 'up', 'Otěž: drž = přitahuje plachtu (↑)'), povol = tlac('Povolit ⛵', 'down', 'Otěž: drž = povoluje plachtu (↓)');
+      const lis = E('div', `position:relative;width:56px;height:14px;${BOX}`), zona = E('div', 'position:absolute;top:0;bottom:0;background:#3aa86b'), znac = E('div', 'position:absolute;top:-4px;bottom:-4px;width:4px;margin-left:-2px;background:#f2f0ea;border:1px solid #1b1c22');
+      lis.title = 'Otěž: vlevo přitažená, vpravo povolená; drž ji v zeleném'; lis.append(zona, znac);
+      const jina = E('button', 'min-height:0;height:30px;padding:0 8px;font-size:.7rem', '↺ Jiná loď'); jina.type = 'button'; jina.className = 'px-btn';
+      jina.addEventListener('click', () => { if (T) volba(); });
+      const tl = E('div', 'display:grid;gap:6px;justify-items:center'), ot = E('div', 'display:flex;align-items:center;gap:6px'); ot.append(prit, lis, povol); tl.append(ot, jina);
+      const rych = E('div', `display:grid;justify-items:center;gap:3px;padding:4px 6px;${BOX};width:96px;font-size:.7rem`);
+      rych.innerHTML = '<div><b style="font-size:1rem;font-weight:600">0</b> km/h <span style="display:inline-block;width:1em;font-weight:700"></span></div>';
+      const rychB = E('div', 'position:relative;width:84px;height:8px;background:#141a28;border:1px solid #3a4762'), rychF = E('div', 'position:absolute;left:0;top:0;bottom:0;background:#d4a64a'), rychC = E('div', 'position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:rgba(255,255,255,.55)');
+      rychB.append(rychF, rychC); rych.append(rychB); rych.title = 'Rychlost; světlá značka = kam ji žene plachta a kurz; ▲ zrychluje, ▼ zpomaluje';
+      const rychN = rych.querySelector('b'), rychT = rych.querySelector('span');
+      pult.append(vyber, vit, paka, rych, tl); hra.ovladani(pult);
+      if (pult.lastChild.classList.contains('minihra-kl')) pult.lastChild.style.cssText = 'flex-basis:100%;grid-auto-flow:column;justify-content:center;gap:14px;padding:0';   // popisky kláves jedním řádkem (na mobilu je CSS skryje)
+      let pultSt = '';
+      const ukazPult = () => {                            // DOM jen při změně (volá se každý snímek)
+        if (!s) {
+          if (pultSt === 'volba') return; pultSt = 'volba';
+          vyber.hidden = false; vit.hidden = paka.hidden = tl.hidden = rych.hidden = true;
+          const R = rekordy(); volTl.forEach((b, i) => { b.lastChild.textContent = R[TYPY[i]] ? `rekord ${fmt(R[TYPY[i]])}` : 'bez rekordu'; });
+          return;
+        }
+        const k = hra.keys, l = k.left && !k.right, r = k.right && !k.left, a = uhel(s.h, WD);
+        const f = Math.min(1, Math.max(0.3, windSt / 1.6)), sl = Math.hypot(SW[0], SW[1]) || 1, vx = f * SW[0] / sl, vy = f * SW[1] / sl + (1 - f);
+        const rot = Math.round(Math.atan2(vy, vx) * 18 / Math.PI) * 10, sc = (0.5 + 0.5 * f).toFixed(1), ms = (windSt * 3).toFixed(1).replace('.', ',');
+        const opt = optOtez(a), o = s.otez, pl = s.prev ? 'převržená' : a < NOGO ? 'mrtvý úhel' : o < opt - 0.1 ? 'přitáhni' : o > opt + 0.1 ? 'povol' : 'dobře';
+        const zo = Math.round((1 - opt) * 50) * 2, oz = Math.round((1 - o) * 50) * 2;
+        const vm = Math.min(9, 2.5 + 2.8 * windSt) * s.B.v * (s.B.dosah || 1), sp = Math.hypot(s.vx, s.vy), km = Math.round(sp * 3.6), rf = Math.round(Math.min(1, sp / vm) * 50) * 2, rc = Math.round(Math.min(1, s.cil / vm) * 50) * 2;
+        const st = `${l}${r}${k.up}${k.down}${rot}${sc}${ms}${pl}${zo}${oz}${km}|${rf}|${rc}|${s.tr}`;
+        if (st === pultSt) return; pultSt = st;
+        vyber.hidden = true; vit.hidden = paka.hidden = tl.hidden = rych.hidden = false;
+        rychN.textContent = km; rychF.style.width = `${rf}%`; rychC.style.left = `${rc}%`;
+        rychT.textContent = s.tr > 0 ? '▲' : s.tr < 0 ? '▼' : ''; rychT.style.color = s.tr > 0 ? '#5fd38d' : '#ff6a5a';
+        knob.style.transform = `translateX(${l ? -36 : r ? 36 : 0}px)`;
+        prit.style.background = k.up ? 'var(--tile,#c9583b)' : ''; povol.style.background = k.down ? 'var(--tile,#c9583b)' : '';
+        zona.style.left = `${Math.max(0, zo - 10)}%`; zona.style.width = `${Math.min(100, zo + 10) - Math.max(0, zo - 10)}%`; znac.style.left = `${oz}%`;
+        vitG.setAttribute('transform', `rotate(${rot}) scale(${sc} 1)`); vitV.textContent = `vítr ${ms} m/s`;
+        vitT.textContent = `plachta: ${pl}`; vitT.style.color = pl === 'mrtvý úhel' || pl === 'převržená' ? '#ff8a6a' : '';
+      };
+
+      function krok(dt, now) {
+        const V = lode().voda, k = hra.keys, B = s.B;
+        s.otez = Math.min(1, Math.max(0, s.otez + ((k.up ? 1 : 0) - (k.down ? 1 : 0)) * 0.6 * dt));
+        s.t += dt; s.msgT -= dt;
+        const sp = Math.hypot(s.vx, s.vy);
+        if (s.prev) {                                         // převržená: stojí; povolit plachtu (otěž pod 0,3) a 2 s vydržet = narovná se
+          s.vx *= Math.exp(-2 * dt); s.vy *= Math.exp(-2 * dt); s.cil = 0; s.tr = 0;
+          s.prev.t = s.otez < 0.3 ? s.prev.t + dt : 0;
+          if (s.prev.t > 2) { s.prev = null; s.nak = 0; zprava('Narovnáno, pluj dál!', 1.5); }
+          return;
+        }
+        s.h += ((k.left ? 1 : 0) - (k.right ? 1 : 0)) * B.otoc * (0.25 + 0.75 * Math.min(1, sp / 2)) * dt;   // kormidlo potřebuje rychlost
+        const cx = Math.cos(s.h), cy = Math.sin(s.h), a = uhel(s.h, WD), cil = cilV(B, windSt, a, s.otez);
+        let u = s.vx * cx + s.vy * cy, w = -s.vx * cy + s.vy * cx;   // rychlost podél lodi a napříč (snos)
+        u += (cil - u) * (u < cil ? 0.5 : 0.25) * dt;           // rozjezd a zpomalení vodou, brzda není
+        if (a < NOGO) u *= Math.exp(-B.obrat * dt);            // obrat přes vítr stojí rychlost (katamarán nejvíc)
+        w *= Math.exp(-4 * dt);                                // kýl drží směr
+        s.vx = u * cx - w * cy; s.vy = u * cy + w * cx;
+        const n = naklon(windSt, a, s.otez);                   // náklon: chvíli přes mez = převrhne se
+        s.nak = n > B.prevrh ? s.nak + dt : Math.max(0, s.nak - dt);
+        if (s.nak > 1.2) { s.prev = { t: 0 }; s.vx = s.vy = 0; zprava('Převrhl ses! Povol plachtu (↓) a chvíli vydrž.', 4); return; }
+        if (n > 0.85 * B.prevrh) zprava('Velký náklon! Povol plachtu.', 0.5);
+        // vyhlazené zrychlení (~0,5 s) a trend s hysterezí; hláška jen když nový trend vydrží přes 1 s
+        const sp2 = Math.hypot(s.vx, s.vy); s.cil = cil; s.acc += ((sp2 - sp) / Math.max(dt, 1e-3) - s.acc) * Math.min(1, dt * 2);
+        s.tr = s.acc > 0.15 ? 1 : s.acc < -0.15 ? -1 : Math.abs(s.acc) < 0.05 ? 0 : s.tr;   // na vodě je všechno pomalejší než na ledu
+        if (s.tr && s.tr !== s.trO) { s.trT += dt; if (s.trT > 1) { s.trO = s.tr; s.trT = 0; if (s.tr > 0) zprava('Zrychluješ', 1.2); else if (sp2 > 0.5) zprava('Zpomaluješ – uprav plachtu', 1.5); } } else { s.trT = 0; if (!s.tr) s.trO = 0; }
+        const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
+        if (!V.inside(nx, ny) || V.dist(nx, ny) < 3) {        // břeh: stop
+          if (sp > 0.8) zprava('Najel jsi na břeh! Otoč se na vodu.');
+          s.vx = s.vy = 0;
+        } else {
+          const d = Math.hypot(nx - s.x, ny - s.y); s.x = nx; s.y = ny; s.dd = (s.dd || 0) + d;
+          if (s.dd > 1) { s.dd = 0; s.brazda.push([s.x, s.y, s.h, now, sp2, s.tr]); if (s.brazda.length > 120) s.brazda.shift(); }
+        }
+        for (const p of lode().parniky) {                      // parník: obdélník podél jeho směru; srážka +10 s a odraz
+          const dx = s.x - p.x, dy = s.y - p.y, al = dx * Math.cos(p.h) + dy * Math.sin(p.h), ac = -dx * Math.sin(p.h) + dy * Math.cos(p.h);
+          if (now < s.hitT || Math.abs(al) > (p.len || 20) / 2 + B.delka / 2 || Math.abs(ac) > 3.5 + B.sirka + (B.bok || 0)) continue;
+          s.hitT = now + 3000; s.pen += 10; s.vx = -s.vx * 0.3; s.vy = -s.vy * 0.3; zprava('Srážka s parníkem! +10 s', 2);
+        }
+        const tg = s.i < T.boje.length ? T.boje[s.i] : T.start;
+        if (Math.hypot(tg[0] - s.x, tg[1] - s.y) < 10) {
+          if (s.i < T.boje.length) { s.i++; zprava(`Bójka ${s.i} ✓`, 1.5); } else {
+            const cas = s.t + s.pen, b = s.best; s.best = rekord(s.typ, cas);
+            zprava(b === null || cas < b ? `Cíl ${fmt(cas)} · nový rekord (${s.B.nazev})!` : `Cíl ${fmt(cas)}`, 4);
+            s.i = 0; s.t = 0; s.pen = 0;
+          }
+        }
+      }
+
+      api.onFrame((ctx, view) => {
+        if (!hra.active || !T) return;
+        const dt = Math.min(0.1, view.dt || 0), now = view.now, { sx, ox, oy } = view;
+        setWind(windOf(view.wind));
+        if (s) krok(dt, now);
+        const ja = s || { x: T.start[0], y: T.start[1], vx: 0, vy: 0 };   // při výběru lodi kamera na startu
+        if (s && !s.zoom) { s.zoom = true; const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y)); api.panTo(ix, iy, Math.max(api.getView().zoom, api.getView().zoom * 2 / sx), false); }   // na startu přiblížit
+        const panT = Math.min(view.ch, (pult.closest('.minihra-panel') || pult.parentElement).getBoundingClientRect().top), [kx, ky] = toImg(ja.x + ja.vx * 2, ja.y + ja.vy * 2, gz(ja.x, ja.y));
+        api.panTo(kx, ky + (view.ch - panT) / 2 / sx, undefined, false);   // loď uprostřed místa nad panelem hry
+        const scr = (x, y, z = 0) => { const p = toImg(x, y, gz(x, y) + z); return [Math.round(ox + p[0] * sx), Math.round(oy + p[1] * sx)]; };
+        const u = Math.max(1, Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * sx);   // 10 cm v px obrazovky
+        const lomena = (pts) => pts.forEach(([x, y], k) => { const [X, Y] = scr(x, y); k ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+
+        // brázda: dvě rozbíhavé bílé vlny za lodí (víc a déle s rychlostí, při zrychlování jasnější), mizí za 6 s
+        if (s) {
+          ctx.fillStyle = '#f4fbff'; const q = Math.max(1, Math.round(u * 1.5)), bw = s.B.bok || 0;
+          for (const [x, y, h, t, v, tr] of s.brazda) {
+            const age = (now - t) / 1000, al = Math.min(0.7, v / 4) * (1 - age / 6) * (tr > 0 ? 1.25 : 1); if (al <= 0.03) continue;
+            ctx.globalAlpha = Math.min(0.9, al); const sp = bw + 0.4 + age * (0.3 + 0.25 * v);
+            for (const sd of [-1, 1]) { const [X, Y] = scr(x - Math.cos(h) * s.B.delka / 2 - Math.sin(h) * sp * sd, y - Math.sin(h) * s.B.delka / 2 + Math.cos(h) * sp * sd); ctx.fillRect(X, Y, q * 2, q); }
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // trasa: slabá přerušovaná čára od lodi přes zbývající bójky do cíle
+        const fu = Math.max(2, u * 1.5), ii = s ? s.i : 0;
+        ctx.save(); ctx.setLineDash([Math.round(3 * fu), Math.round(3 * fu)]); ctx.lineWidth = Math.max(1.5, fu * 0.75); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath();
+        lomena([[ja.x, ja.y], ...T.boje.slice(ii), T.start]); ctx.stroke(); ctx.restore();
+
+        // bójky na hladině: kulatá oranžová s bílým pruhem, houpe se; další na řadě žlutá s číslem a kruhem, projeté šedé
+        const blik = Math.floor(now / 400) % 2;
+        const kruh = ([x, y]) => {
+          ctx.strokeStyle = blik ? 'rgba(255,210,58,0.9)' : 'rgba(240,122,30,0.7)'; ctx.lineWidth = Math.max(1, Math.round(u * 2)); ctx.beginPath();
+          lomena(Array.from({ length: 25 }, (_, k) => [x + Math.cos(k * Math.PI / 12) * 10, y + Math.sin(k * Math.PI / 12) * 10])); ctx.stroke();
+        };
+        const bojka = (x, y, c, i) => {
+          const [X, Y0] = scr(x, y), Y = Math.round(Y0 + Math.sin(now / 500 + i) * fu * 0.6), r = Math.round(fu * 3);
+          ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(X - r - 2, Y0 + 1, 2 * r + 4, Math.max(2, fu * 0.7));   // vlnka u hladiny
+          ctx.fillStyle = '#1b1c22'; ctx.beginPath(); ctx.arc(X, Y - r, r + 1.5, 0, 6.283); ctx.fill();
+          ctx.fillStyle = c; ctx.beginPath(); ctx.arc(X, Y - r, r, 0, 6.283); ctx.fill();
+          ctx.fillStyle = '#f2f0ea'; ctx.fillRect(X - r, Y - r - Math.round(fu * 0.5), 2 * r, Math.max(2, Math.round(fu)));
+          return [X, Y - 2 * r];
+        };
+        if (ii >= T.boje.length) kruh(T.start);
+        T.boje.forEach((p, i) => {
+          const dal = i === ii; if (dal) kruh(p);
+          ctx.globalAlpha = i < ii ? 0.5 : 1;
+          const [X, Y] = bojka(p[0], p[1], i < ii ? '#8d9399' : dal ? (blik ? '#ffe45a' : '#ffc21a') : '#ff5a1f', i);
+          ctx.globalAlpha = 1;
+          if (dal) {
+            const fs = Math.max(14, Math.round(fu * 7)), ty = Math.round(Y - fu * 3);
+            ctx.font = `bold ${fs}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#1b1c22'; ctx.fillStyle = '#ffe45a';
+            ctx.strokeText(String(i + 1), X, ty); ctx.fillText(String(i + 1), X, ty);
+          }
+        });
+        {                                                     // start a cíl: bílá bójka s šachovnicovým praporkem
+          const [X, Y] = bojka(T.start[0], T.start[1], '#f2f0ea', 9), w = Math.max(2, Math.round(fu * 0.8)), hh = Math.round(fu * 10), po = SW[0] < 0 ? -1 : 1;
+          ctx.fillStyle = '#1b1c22'; ctx.fillRect(X - w / 2, Y - hh, w, hh);
+          const pw = Math.round(fu * 6) * po, ph = Math.round(fu * 4), x0 = X + po * w / 2;
+          ctx.fillRect(Math.min(x0, x0 + pw) - 1, Y - hh - 1, Math.abs(pw) + 2, ph + 2);
+          for (let a = 0; a < 4; a++) for (let b = 0; b < 2; b++) { ctx.fillStyle = (a + b) % 2 ? '#1b1c22' : '#f2f0ea'; ctx.fillRect(Math.round(x0 + a * pw / 4 + (po < 0 ? pw / 4 : 0)), Y - hh + Math.round(b * ph / 2), Math.ceil(Math.abs(pw) / 4), Math.ceil(ph / 2)); }
+        }
+
+        if (s) {
+          // loď hráče: trup (u katamaránu dva a trampolína), jachtař na návětrné straně, plachta podle otěže jako u lední jachty;
+          // náklon na závětří podle větru, převržená leží plachtou na hladině
+          const B = s.B, a = uhel(s.h, WD), sd = Math.cos(s.h) * -WD[1] + Math.sin(s.h) * WD[0] < 0 ? 1 : -1, g0 = gz(s.x, s.y), hx = Math.cos(s.h), hy = Math.sin(s.h);
+          const fi = s.prev ? 1.45 : Math.min(0.35, naklon(windSt, a, s.otez) / (Number.isFinite(B.prevrh) ? B.prevrh : 2) * 0.3);
+          const PJ = (p, b, z) => { const q = toImg(s.x + hx * p - hy * b, s.y + hy * p + hx * b, g0 + z); return [ox + q[0] * sx, oy + q[1] * sx]; };   // p podél trupu, b napříč
+          const PH = (p, b, z) => PJ(p, b * Math.cos(fi) + sd * z * Math.sin(fi), Math.max(0.05, z * Math.cos(fi) - sd * b * Math.sin(fi)));   // náklon kolem kýlu
+          const tvar = (b0) => {                              // obrys trupu: Optimist hranatý, ostatní se špičatou přídí
+            const d = B.delka / 2, w = B.sirka, pr = B === LODE.optimist ? [[-d, w * 0.9], [d * 0.5, w], [d, w * 0.7]] : [[-d, w * 0.85], [0, w], [d * 0.6, w * 0.6], [d, 0]];
+            return [...pr.map(([p, ww]) => [p, b0 + ww]), ...pr.slice().reverse().map(([p, ww]) => [p, b0 - ww])];
+          };
+          const trupy = B.bok ? [-B.bok, B.bok] : [0], hb = 0.35, cT = `rgb(${B.trup})`, cS = `rgb(${B.trup.map((c) => Math.round(c * 0.55))})`;
+          ctx.lineJoin = 'round'; ctx.lineWidth = 1; ctx.strokeStyle = '#1b1c22';
+          const plocha = (pts, fill) => { ctx.fillStyle = fill; ctx.beginPath(); pts.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y)); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+          if (s.tr >= 0 && Math.hypot(s.vx, s.vy) > 0.6) {    // příďová vlna: dva bílé kousky u přídě podle rychlosti
+            const v = Math.hypot(s.vx, s.vy); ctx.strokeStyle = '#f4fbff'; ctx.lineWidth = Math.max(1, u * 1.2); ctx.globalAlpha = Math.min(0.9, v / 4);
+            for (const b0 of trupy) for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(...PJ(B.delka / 2, b0, 0)); ctx.lineTo(...PJ(B.delka / 2 - 0.6 - v * 0.15, b0 + k * (0.4 + v * 0.12), 0)); ctx.stroke(); }
+            ctx.globalAlpha = 1; ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 1;
+          }
+          for (const b0 of trupy) { const t = tvar(b0); plocha(t.map(([p, b]) => PH(p, b, 0)), cS); plocha(t.map(([p, b]) => PH(p, b, hb)), cT); }
+          if (B.bok) plocha([[-1.6, -B.bok], [0.8, -B.bok], [0.8, B.bok], [-1.6, B.bok]].map(([p, b]) => PH(p, b, hb)), '#2b2f38');   // trampolína
+          { const [X, Y] = PH(-B.delka * 0.3, s.prev ? 0 : -sd * (B.sirka + (B.bok || 0)) * 0.8, hb + 0.2), w = Math.max(2, Math.round(u * 3)), h = Math.max(3, Math.round(u * 5));   // jachtař
+            ctx.fillStyle = '#1b1c22'; ctx.fillRect(X - w / 2 - 1, Y - h - w - 1, w + 2, h + w + 2); ctx.fillStyle = '#d8352a'; ctx.fillRect(X - w / 2, Y - h, w, h); ctx.fillStyle = '#e8b894'; ctx.fillRect(X - w / 2, Y - h - w, w, w); }
+          const o = s.otez, be = (10 + 65 * (1 - o)) * Math.PI / 180, cb = Math.cos(be), sb = Math.sin(be);
+          const tre = s.prev ? 0 : a < NOGO ? 1 : Math.min(1, Math.max(0, (Math.abs(o - optOtez(a)) - 0.15) / 0.25)), tt = now / 1000;
+          const dep = (0.1 + 0.45 * (1 - o)) * (1 - 0.7 * tre) * B.L / 3, na = sb, nb = sd * cb, L = B.L, zf = hb + 0.5, zt = B.zt, M = B.M;
+          const bod = (bu, v, d) => { const w = d * dep + tre * 0.2 * Math.sin(tt * 26 + v * 11) * v; return PH(M - L * cb * bu + na * w, sd * L * sb * bu + nb * w, zf + (zt - zf) * v); };
+          const N = 8, obr = [];
+          for (let i = 0; i <= N; i++) obr.push(bod(i / N, 0, Math.sin(Math.PI * i / N)));
+          for (let i = 1; i <= N; i++) { const v = i / N; obr.push(bod(1 - v, v, 0.8 * Math.sin(Math.PI * v))); }
+          ctx.strokeStyle = '#9aa0a6'; ctx.lineWidth = Math.max(1, u * 1.3); ctx.beginPath(); ctx.moveTo(...PH(M, 0, hb)); ctx.lineTo(...PH(M, 0, zt + 0.2)); ctx.stroke();   // stěžeň
+          ctx.lineWidth = 1; ctx.strokeStyle = '#1b1c22'; plocha(obr, tre > 0.5 ? '#dcdcd4' : B.plachta);
+          ctx.strokeStyle = `rgb(${B.pruh})`; ctx.lineWidth = Math.max(1, u * 0.8); ctx.beginPath();   // pruh v polovině výšky ukáže vydutí
+          for (let i = 0; i <= N; i++) { const [x, y] = bod(0.5 * i / N, 0.45, 1.6 * Math.sin(Math.PI * i / N) * 0.55); ctx[i ? 'lineTo' : 'moveTo'](x, y); } ctx.stroke();
+          ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = Math.max(1, u * 1.1); ctx.beginPath(); ctx.moveTo(...PH(M, 0, zf)); ctx.lineTo(...bod(1, 0, 0)); ctx.stroke();   // ráhno
+        }
+
+        // šipka na okraji obrazovky k další bójce (nebo cíli), když není vidět
+        const tg = ii < T.boje.length ? T.boje[ii] : T.start, [TX, TY] = scr(tg[0], tg[1]), cw = view.cw, MG = 40;
+        if (s && (TX < 0 || TY < 0 || TX > cw || TY > panT)) {
+          const ch = panT - 10, cx = cw / 2, cy = ch / 2;
+          const dx = TX - cx, dy = TY - cy, k = Math.min((cx - MG) / Math.abs(dx || 1e-6), (cy - MG) / Math.abs(dy || 1e-6));
+          const X = Math.round(cx + dx * k), Y = Math.round(cy + dy * k), an = Math.atan2(dy, dx);
+          ctx.save(); ctx.translate(X, Y); ctx.rotate(an);
+          ctx.fillStyle = '#ffd23a'; ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 2; ctx.beginPath();
+          ctx.moveTo(16, 0); ctx.lineTo(-8, -11); ctx.lineTo(-3, 0); ctx.lineTo(-8, 11); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+          const lx = Math.round(X - Math.cos(an) * 30), ly = Math.round(Y - Math.sin(an) * 22 + 4);
+          ctx.font = 'bold 13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#1b1c22'; ctx.fillStyle = '#ffe45a';
+          const lt = `${ii < T.boje.length ? ii + 1 : 'cíl'} · ${Math.round(Math.hypot(tg[0] - ja.x, tg[1] - ja.y))} m`;
+          ctx.strokeText(lt, lx, ly); ctx.fillText(lt, lx, ly);
+        }
+
+        ukazPult();
+        if (!s) return;
+        const a = toImg(s.x, s.y, 0), b = toImg(tg[0], tg[1], 0), best = s.best;
+        const text = s.msgT > 0 ? s.msg
+          : `${s.B.nazev} · ${s.i < T.boje.length ? `Bójka ${s.i + 1}/${T.boje.length}` : 'Do cíle'} ${sipka(b[0] - a[0], b[1] - a[1])} · ${fmt(s.t + s.pen)}${s.pen ? ` (+${s.pen} s)` : ''}`
+            + `${best !== null ? ` · rekord ${fmt(best)}` : ''}`;
+        if (text !== s.text) { s.text = text; hra.hud(text); }
+      }, { layer: 'world', priority: -1 });
+    },
+  });
+})();

@@ -322,11 +322,12 @@
       }).filter((S) => S.F || S.kot);
       const drawnS = [];                                   // parníky na obrazovce v posledním snímku [x, y, š, v, loď] pro kliknutí
       const live = [];                                     // jedoucí parníky v tomto snímku {i, x, y, h, len} pro jiné doplňky (racci za lodí v doplňku ptaci)
-      const liveB = [], liveI = [];                        // lodičky (šlapadla, plachetnice) a zimní provoz (bruslaři, jachty, kiteři) nakreslené v tomto snímku
+      const liveB = [], liveI = [], liveK = [];            // lodičky (šlapadla, plachetnice), zimní provoz (bruslaři, jachty, kiteři) a kajaky nakreslené v tomto snímku
       // pro jiné doplňky (racci za lodí, minihry): jedoucí parníky, voda, kreslení lodě a příšery; lodička nebo zimní objekt
-      // s b.skryt_do > Date.now() se do té doby nehýbe ani nekreslí (minihra ho převrhla a kreslí si ho sama)
+      // s b.skryt_do > Date.now() se do té doby nehýbe ani nekreslí (minihra ho převrhla a kreslí si ho sama); u kajaku platí
+      // totéž pro jeho předlohu k.ref (poloha kajaku je z hodin)
       api.registerLib('lode', {
-        parniky: live, lodicky: liveB, led: liveI, area, voda, ships,
+        parniky: live, lodicky: liveB, led: liveI, kajaky: liveK, area, voda, ships,
         drawShip: (ctx, view, b) => drawShip(ctx, view, b),
         drawNessie: (ctx, view, s, nt) => { const o = nes; nes = { ...o, ...s }; drawNessie(ctx, view, nt); nes = o; },   // s = {x, y oběť, mx, my hlava}
       });
@@ -659,7 +660,7 @@
       unsub = api.onFrame((ctx, view, t) => {
         const dt = Math.min(0.1, view.dt || 0), { sx, ox, oy } = view;
         const vw = windOf(view.wind);
-        drawnS.length = 0; live.length = 0; liveB.length = 0; liveI.length = 0; setWind(vw);
+        drawnS.length = 0; live.length = 0; liveB.length = 0; liveI.length = 0; liveK.length = 0; setWind(vw);
         if (view.season === 'winter') {                    // v zimě je jezero zamrzlé: žádné lodě ani koupání, jen ozdobené parníky u mola
           drawIce(ctx, view, dt);
           if (layerOn('l-traffic') && view.sx > 0.12) for (const S of ships) if (S.kot && xmasOn(S, view)) drawShip(ctx, view, shipItem(S, shipPose(S, Date.now(), 'winter', view.weather), view));
@@ -693,7 +694,10 @@
             if (p.moving) live.push({ i: S.i, x: p.x, y: p.y, h: p.h, len: S.len });
             list.push(shipItem(S, p, view));
           }
-          for (const K of kayaks) if (K.q < smallShare * windF && !gone(K)) list.push(held(K) ? { ...nes.p, moving: false, paddle: undefined } : kayakPose(K, nowMs));
+          for (const K of kayaks) if (K.q < smallShare * windF && !gone(K) && !(K.skryt_do > nowMs)) {
+            const p = held(K) ? { ...nes.p, moving: false, paddle: undefined } : kayakPose(K, nowMs);
+            list.push(p); if (!held(K)) liveK.push({ ...p, ref: K });
+          }
           if (sx > 0.12) {
             const q = Math.max(1, Math.round(sx));
             const drawn = list.map((b) => { const [ix, iy] = toImg(b.x, b.y, gz(b.x, b.y)); return [b, ix, iy]; }).filter((e) => view.vis(e[1], e[2], 200)).sort((p, r) => p[2] - r[2]);
@@ -774,11 +778,44 @@
         }
       }, { layer: 'world' });
 
-      // zimní provoz: jen ve dne za jasna; jachty a kiteři potřebují vítr (síla 1 ≈ 3 m/s), silný vítr (≥ 6,6 m/s, víc prohlížeč nerozliší) nikoho nepustí
+      // stopa bruslaře: bod po 2 m do kruhové fronty (48 bodů [ix, iy, čas], bod obrazu mapy), střídavě kousek vlevo a vpravo
+      // jako odrazy bruslí; mizí za STOPA_MS. Bod za stromem nebo domem (zakrytí bruslaře z posledního snímku) čáru přeruší.
+      const STOPA_N = 48, STOPA_MS = 30000;
+      function stopaKrok(b, ix, iy, now) {
+        if (b.st && Math.hypot(b.x - b.lx, b.y - b.ly) < 2) return;
+        if (!b.st) { b.st = new Float64Array(STOPA_N * 3); b.sk = 0; b.sn = 0; }
+        else if (Math.hypot(b.x - b.lx, b.y - b.ly) > 10) b.sn = 0;   // přemístěný bruslař (minihra) nekreslí přes jezero čáru
+        const s = (b.sk & 1 ? 0.25 : -0.25), o = toImg(b.x - Math.sin(b.h) * s, b.y + Math.cos(b.h) * s, 0), c = toImg(b.x, b.y, 0), k = b.sk * 3;
+        b.st[k] = ix + o[0] - c[0]; b.st[k + 1] = iy + o[1] - c[1]; b.st[k + 2] = b.hid ? -1 : now;
+        b.sk = (b.sk + 1) % STOPA_N; b.sn = Math.min(STOPA_N, b.sn + 1); b.lx = b.x; b.ly = b.y;
+      }
+      // všechny stopy čtyřmi tahy podle stáří (světlé tenké rýhy, starší průhlednější), pod bruslaři
+      function stopyKresli(ctx, view, u) {
+        const { sx, ox, oy, now } = view, P = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+        let any = false;
+        for (const b of liveI) {
+          if (b.kind !== 'br' || !(b.sn >= 2)) continue;
+          const S = b.st, j0 = (b.sk - 1 + STOPA_N) % STOPA_N;
+          if (!view.vis(S[j0 * 3], S[j0 * 3 + 1], 700)) continue;   // stopa sahá nejvýš ~130 m za bruslaře
+          for (let m = 0; m < b.sn - 1; m++) {
+            const a = ((j0 - m + STOPA_N) % STOPA_N) * 3, c = ((j0 - m - 1 + STOPA_N) % STOPA_N) * 3, age = now - S[c + 2];
+            if (age > STOPA_MS) break;
+            if (S[a + 2] < 0 || S[c + 2] < 0) continue;
+            const p = P[Math.min(3, Math.floor(age / STOPA_MS * 4))];
+            p.moveTo(ox + S[a] * sx, oy + S[a + 1] * sx); p.lineTo(ox + S[c] * sx, oy + S[c + 1] * sx); any = true;
+          }
+        }
+        if (!any) return;
+        ctx.strokeStyle = '#eef6ff'; ctx.lineWidth = Math.max(1, u * 0.6);
+        [0.5, 0.34, 0.2, 0.09].forEach((a, k) => { ctx.globalAlpha = a; ctx.stroke(P[k]); });
+        ctx.globalAlpha = 1;
+      }
+
+      // zimní provoz ve dne: bruslaři za jasna i ve sněžení (pak polovina), jachty a kiteři jen za jasna a potřebují vítr (síla 1 ≈ 3 m/s), silný vítr (≥ 6,6 m/s, víc prohlížeč nerozliší) je nepustí
       function drawIce(ctx, view, dt) {
         const { sx, ox, oy } = view, w = windOf(view.wind), st = w ? w.strength : 1;
-        if (!ice.length || view.night > 0.3 || view.weather !== 'clear' || st >= 2.2) return;
-        const eco = view.eco ? 0.5 : 1, windShare = Math.max(0, Math.min(1, (st - 0.3) / 0.7)) * eco;
+        if (!ice.length || view.night > 0.3 || (view.weather !== 'clear' && view.weather !== 'snow')) return;
+        const eco = (view.eco ? 0.5 : 1) * (view.weather === 'snow' ? 0.5 : 1), windShare = view.weather === 'clear' && st < 2.2 ? Math.max(0, Math.min(1, (st - 0.3) / 0.7)) * eco : 0;
         const traffic = layerOn('l-traffic') && sx > 0.12, people = layerOn('l-people');
         const u = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * sx;   // bod 10 cm jako u chodců
         const list = [];
@@ -787,9 +824,11 @@
           if (!on || b.skryt_do > Date.now()) continue;
           stepBoat(b, dt); liveI.push(b);
           const [ix, iy] = toImg(b.x, b.y, gz(b.x, b.y));
+          if (b.kind === 'br' && b.moving) stopaKrok(b, ix, iy, view.now);
           if (view.vis(ix, iy, 300)) list.push([b, ix, iy]);
         }
         list.sort((p, r) => p[2] - r[2]);
+        if (people && u >= 0.3) stopyKresli(ctx, view, u);
         const tt = view.now / 1000;
         for (const [b, ix, iy] of list) {
           const X = Math.round(ox + ix * sx), Y = Math.round(oy + iy * sx);

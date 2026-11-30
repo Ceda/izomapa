@@ -1,0 +1,9 @@
+{
+  "id": "penalty",
+  "name": "Penalty",
+  "version": "1.0.0",
+  "description": "Minihra: penalty na fotbalovém hřišti z dat (velké brány z dlaždic). Mířením, výškou a silou kopu pět penalt proti brankáři; jen ve dne, mimo zimu a za pěkného počasí.",
+  "hook": "overlay_hook.py",
+  "libs": ["minihra"],
+  "scripts": ["penalty.js"]
+}

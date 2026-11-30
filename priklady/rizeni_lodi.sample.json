@@ -1,0 +1,3 @@
+{
+  "_pozn": "Minihra Řídit parník (ilustrační hra). Zapnutí: zkopíruj do assets/doplnky/rizeni_lodi.json (stačí {}). Potřebuje zapnutý doplněk lode (assets/doplnky/lode.json): hráč řídí jeho první parník po zastávkách jeho trasy. Hraje se ve dne mimo zimu. Vyzkoušení: ?hra=rizeni_lodi v adrese mapy, s ?lochneska=1 se po 20 s vynoří Lochneska."
+}

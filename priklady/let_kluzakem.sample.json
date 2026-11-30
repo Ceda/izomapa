@@ -1,0 +1,9 @@
+{
+  "pozn": "Minihra Let kluzákem. Bez \"cile\" vezme až 8 míst z mista.json uvnitř mapy (nejblíž středu). rybniky_ha: od jaké velikosti je rybník voda (přistání do vody).",
+  "cile": [
+    {"nazev": "Zámek Doksy", "lat": 50.565, "lon": 14.6527},
+    {"nazev": "Myší zámek (Myšlín)", "lat": 50.58167, "lon": 14.64639},
+    {"nazev": "Staré Splavy", "lat": 50.58944, "lon": 14.63222}
+  ],
+  "rybniky_ha": 0.5
+}
