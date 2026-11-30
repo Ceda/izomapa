@@ -21,8 +21,9 @@ export function datum(s) {
 }
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–' };
+const znak = (n) => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd');   // &#99999999; by jinak hodil RangeError
 const unescape = (s) => s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (c, e) => e[0] === '#'
-  ? String.fromCodePoint(parseInt(e.slice(1).replace(/^x/i, ''), /^#x/i.test(e) ? 16 : 10)) : ENT[e.toLowerCase()] ?? c);
+  ? znak(parseInt(e.slice(1).replace(/^x/i, ''), /^#x/i.test(e) ? 16 : 10)) : ENT[e.toLowerCase()] ?? c);
 
 /** prvky z ArcGIS (f=json, outSR=4326) -> [{nazev, lat, lon, datum, stupen, kraj}] */
 export function mzdMista(features) {
@@ -40,7 +41,7 @@ export function mzdMista(features) {
 /** HTML seznamu KHS Liberec -> {slug: {nazev, odber}}; odber = nejnovější {datum, stupen, teplota, pozn} nebo null */
 export function khsParse(t) {
   const out = {};
-  for (const blok0 of String(t).split(/(?=<li><a href="\/koupaci-sezona\/)/).slice(1)) {   // po <li>: místo bez odběru (Harcov) nesmí vzít cizí
+  for (const blok0 of String(t).split(/(?=<li><a href="\/koupaci-sezona\/)/)) {   // po <li>: místo bez odběru (Harcov) nesmí vzít cizí
     const m = /^<li><a href="\/koupaci-sezona\/([a-z0-9-]+)">([^<]+)<\/a>/.exec(blok0);
     if (!m) continue;
     const blok = blok0.split('</li>')[0], odbery = [];
@@ -58,28 +59,29 @@ export function khsParse(t) {
 
 const slova = (s) => new Set((s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').match(/[a-z0-9]+/g) || []).filter((w) => w.length > 1));
 
-/** slug KHS s nejpodobnějším názvem (Jaccard slov bez diakritiky, aspoň 0,6), jinak null;
- *  „Kluček“ × „Klůček“, „pláž hotelu Port“ × „pláž u hotelu Port“ se spárují, „Borný“ × „Doksy“ ne */
-export function sparuj(nazev, khs) {
-  const a = slova(nazev);
-  let best = null, bs = 0.6;
-  for (const [slug, k] of Object.entries(khs || {})) {
-    const b = slova(k.nazev), spol = [...a].filter((w) => b.has(w)).length, vse = new Set([...a, ...b]).size;
-    const s = vse ? spol / vse : 0;
-    if (s >= bs) { best = slug; bs = s; }
-  }
-  return best;
+/** podobnost názvů: Jaccard slov bez diakritiky; „Kluček“ × „Klůček“, „pláž hotelu Port“ × „pláž u hotelu Port“ nad 0,6, „Borný“ × „Doksy“ ne */
+export function podobnost(x, y) {
+  const a = slova(x), b = slova(y), spol = [...a].filter((w) => b.has(w)).length, vse = new Set([...a, ...b]).size;
+  return vse ? spol / vse : 0;
 }
 
-/** místa MZd doplněná o teplotu a poznámku z KHS, když je odběr KHS aspoň tak čerstvý jako ten v MZd */
+/** místa MZd doplněná o teplotu a poznámku z KHS, když je odběr KHS aspoň tak čerstvý jako ten v MZd.
+ *  Párování od nejpodobnější dvojice (ne v pořadí míst), každé místo KHS nejvýš k jednomu místu MZd, jen v Libereckém kraji. */
 export function spoj(mista, khs) {
-  const pouzite = new Set();
-  return mista.map((m) => {
+  const dvojice = [];
+  mista.forEach((m, i) => {
+    if (m.kraj && !m.kraj.includes('Libereck')) return;     // KHS Liberec jen pro svůj kraj
+    for (const [slug, k] of Object.entries(khs || {})) { const s = podobnost(m.nazev, k.nazev); if (s >= 0.6) dvojice.push([s, i, slug]); }
+  });
+  const prirazeno = new Map(), pouzite = new Set();
+  for (const [, i, slug] of dvojice.sort((a, b) => b[0] - a[0])) {
+    if (prirazeno.has(i) || pouzite.has(slug)) continue;
+    prirazeno.set(i, slug); pouzite.add(slug);
+  }
+  return mista.map((m, i) => {
     const r = { nazev: m.nazev, lat: m.lat, lon: m.lon, datum: m.datum, stupen: m.stupen, teplota: null, pozn: null, zdroj: 'mzd', url: MZD_WEB };
-    let slug = khs ? sparuj(m.nazev, khs) : null;
-    if (slug && pouzite.has(slug)) slug = null;          // dvě místa MZd na jedno místo KHS: druhé bez cizí teploty
+    const slug = prirazeno.get(i);
     if (!slug) return r;
-    pouzite.add(slug);
     const o = khs[slug].odber;
     Object.assign(r, { url: `${KHS}/koupaci-sezona/${slug}`, zdroj: 'khs', nazev: khs[slug].nazev });
     if (o && (!m.datum || o.datum >= m.datum)) Object.assign(r, { datum: o.datum, stupen: o.stupen, teplota: o.teplota, pozn: o.pozn });
@@ -107,7 +109,7 @@ export async function nacti(bbox, { fetchFn = fetch, timeout = 8000 } = {}) {
   let khs = null, chyba = false;
   if (mista.some((m) => m.kraj.includes('Libereck'))) {
     try { khs = khsParse(await get(KHS_SEZNAM, false)); } catch { khs = null; }
-    if (!khs || !Object.keys(khs).length) { khs = null; chyba = true; }   // změněná stránka = jako výpadek
+    if (!khs || !Object.values(khs).some((k) => k.odber)) { khs = null; chyba = true; }   // žádný odběr = změněná stránka, jako výpadek
   }
   return { stazeno: new Date().toISOString(), mista: spoj(mista, khs), ...(chyba ? { chyba_khs: true } : {}) };
 }

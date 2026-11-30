@@ -25,6 +25,8 @@ class TestKoupani(unittest.TestCase):
             out = H.build_overlay(ctx)
             f.write_text('{}', encoding='utf-8')
             prazdne = H.build_overlay(ctx)
+            f.write_text('{"mista": [', encoding='utf-8')
+            self.assertFalse(H.build_overlay(ctx), 'rozbitý soubor vypne doplněk, nespadne')
         self.assertEqual(out['stazeno'], raw['stazeno'])
         self.assertEqual(out['bbox'], [round(50.58 - 5000 / 111000, 4), round(50.58 + 5000 / 111000, 4), round(14.65 - 5000 / 70000, 4), round(14.65 + 5000 / 70000, 4)])
         self.assertEqual((prazdne['m'], prazdne['bbox']), ([], out['bbox']), 'soubor {} = jen živá data')

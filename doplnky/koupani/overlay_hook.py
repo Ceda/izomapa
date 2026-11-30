@@ -30,7 +30,11 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     f = ctx['data_file']
     if not f.is_file():
         return False
-    raw = json.loads(f.read_text(encoding='utf-8'))
+    try:
+        raw = json.loads(f.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:   # rozbitý soubor nesmí shodit overlay.py
+        print(f'koupani: {f} nejde přečíst ({e}), doplněk vypnutý')
+        return False
     if not isinstance(raw, dict):
         return False
     cam = ctx['cam']

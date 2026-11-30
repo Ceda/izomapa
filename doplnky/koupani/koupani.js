@@ -40,7 +40,14 @@
       // živě; 404 = hosting bez prostředníka, chyba nebo výpadek MZd = zůstanou data z buildu
       fetch(`api/koupani?lamin=${B.bbox[0]}&lamax=${B.bbox[1]}&lomin=${B.bbox[2]}&lomax=${B.bbox[3]}`, { signal: AbortSignal.timeout(12000) })
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => { if (d && !d.chyba && Array.isArray(d.mista) && typeof d.stazeno === 'string') nastav({ stazeno: d.stazeno, m: d.mista.map((r) => zive(r, B.bbox)).filter(Boolean) }); })
+        .then((d) => {
+          if (!d || d.chyba || !Array.isArray(d.mista) || typeof d.stazeno !== 'string') return;
+          let m = d.mista.map((r) => zive(r, B.bbox)).filter(Boolean);
+          if (!m.length) return;                                   // prázdná živá odpověď build nepřepíše
+          // bez KHS chybí teplota a poznámka (i „zákaz koupání“): místo z buildu (stejný bod MZd) se stejným nebo novějším odběrem vyhraje
+          if (d.chyba_khs) m = m.map((z) => B.m.find((b) => Math.abs(b.lat - z.lat) < 1e-5 && Math.abs(b.lon - z.lon) < 1e-5 && b.d && (!z.d || b.d >= z.d)) || z);
+          nastav({ stazeno: d.stazeno, m });
+        })
         .catch(() => {});
       const cerstve = (p) => p.d && p.s && stariDni(p.d) <= CERSTVE_DNU;
       let drawn = [], hover = null, dalsi = 0, barvy = new Map();
@@ -70,7 +77,7 @@
         }
       }, { layer: 'world' });
 
-      const at = (mx, my) => { let best = null, bd = 9; for (const [X, Y, p] of drawn) { const d = Math.hypot(X - mx, Y - my); if (d < bd) { bd = d; best = p; } } return best; };
+      const at = (mx, my) => { let best = null, bd = 24; for (const [X, Y, p] of drawn) { const d = Math.hypot(X - mx, Y - my); if (d < bd) { bd = d; best = p; } } return best; };
       const osd = document.getElementById('osd');
       onMove = (e) => {
         if (!layerOn('l-hover') || e.pointerType === 'touch') { hover = null; return; }
