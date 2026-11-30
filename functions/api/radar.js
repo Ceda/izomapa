@@ -57,30 +57,37 @@ export function vyrez({ w, h, px, pal }, la0, la1, lo0, lo1) {
 
 export async function onRequest({ request }) {
   const q = new URL(request.url).searchParams;
-  const [la0, la1, lo0, lo1] = ['lamin', 'lamax', 'lomin', 'lomax'].map((k) => Number.parseFloat(q.get(k)));
+  // zaokrouhlení na 0,01° = klíč cache: stejná mapa = stejný výřez, ať se cache nedá obejít šumem v číslech
+  const [la0, la1, lo0, lo1] = ['lamin', 'lamax', 'lomin', 'lomax'].map((k) => Math.round(Number.parseFloat(q.get(k)) * 100) / 100);
   const J = (o, st = 200, ttl = 120) => new Response(JSON.stringify(o), { status: st, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `public, max-age=${ttl}` } });
-  if (![la0, la1, lo0, lo1].every(Number.isFinite) || la1 <= la0 || lo1 <= lo0 || la1 - la0 > 1 || lo1 - lo0 > 1.5) return J({}, 400);
-  const cache = caches.default, key = new Request(request.url);
+  if (![la0, la1, lo0, lo1].every(Number.isFinite) || la1 <= la0 || lo1 <= lo0 || la1 - la0 > 1 || lo1 - lo0 > 1.5
+    || la0 < IMG.lat1 || la1 > IMG.lat0 || lo0 < IMG.lon0 || lo1 > IMG.lon1) return J({}, 400);
+  const cache = caches.default, key = new Request(`https://radar.izomapa/vyrez?${la0},${la1},${lo0},${lo1}`);
   const hit = await cache.match(key);
   if (hit) return hit;
-  // nejnovější snímek: název podle času (UTC, po 5 min); vychází asi minutu po termínu, proto i o 5–15 min starší
+  // nejnovější snímek: název podle času (UTC, po 5 min); vychází chvíli po termínu, proto i o 5–15 min starší
   const t0 = Math.floor(Date.now() / 300000) * 300000;
   for (let k = 0; k < 4; k++) {
     const d = new Date(t0 - k * 300000).toISOString();   // 2026-11-30T07:30:00.000Z
     const name = `${d.slice(0, 4)}${d.slice(5, 7)}${d.slice(8, 10)}.${d.slice(11, 13)}${d.slice(14, 16)}.0.png`;
     const src = new Request(SRC + name);                // snímek se už nemění: cache podle jeho adresy, ať jiný výřez neptá ČHMÚ znovu
-    let up = await cache.match(src);
-    if (!up) {
-      try { up = await fetch(SRC + name, { headers: { 'user-agent': 'izomapa-radar/1.0' }, signal: AbortSignal.timeout(6000) }); } catch { continue; }
-      if (!up.ok) continue;
-      up = new Response(await up.arrayBuffer(), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=1200' } });
-      await cache.put(src, up.clone());
-    }
+    let up = await cache.match(src), img;
+    if (up?.headers.get('x-chybi')) continue;           // ještě nevyšel (zapamatováno na 60 s)
     try {
-      const r = J({ t: d.slice(0, 16) + 'Z', ...vyrez(await decodePng(await up.arrayBuffer()), la0, la1, lo0, lo1) });
-      await cache.put(key, r.clone());
-      return r;
-    } catch { break; }
+      if (!up) {
+        const r = await fetch(SRC + name, { headers: { 'user-agent': 'izomapa-radar/1.0' }, signal: AbortSignal.timeout(3000) });
+        if (r.status === 404) { await cache.put(src, new Response('', { headers: { 'x-chybi': '1', 'cache-control': 'public, max-age=60' } })); continue; }
+        if (!r.ok) continue;
+        const buf = await r.arrayBuffer();
+        img = await decodePng(buf);                     // useknutý snímek do cache nepustit
+        up = new Response(buf, { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=1200' } });
+        await cache.put(src, up.clone());
+      }
+      img ??= await decodePng(await up.arrayBuffer());   // ~1,5 ms, většinu zabere inflate (měřeno v Node)
+    } catch { continue; }
+    const r = J({ t: d.slice(0, 16) + 'Z', ...vyrez(img, la0, la1, lo0, lo1) });
+    await cache.put(key, r.clone());
+    return r;
   }
   return J({}, 502, 60);
 }

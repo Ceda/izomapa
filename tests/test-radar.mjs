@@ -55,13 +55,30 @@ assert.equal(j.t, `${tn[1]}-${tn[2]}-${tn[3]}T${tn[4]}:${tn[5]}Z`, 'čas snímku
 assert.equal(Date.parse(calls[0][0].match(/\d{8}\.\d{4}/)[0].replace(/(\d{4})(\d\d)(\d\d)\.(\d\d)(\d\d)/, '$1-$2-$3T$4:$5Z')) - Date.parse(j.t), 300000);
 assert.deepEqual(j.z, v.z);
 await ask(Q); assert.equal(calls.length, 2, 'druhý dotaz z cache');
+await ask('?lamin=50.501&lamax=50.6201&lomin=14.5499&lomax=14.75'); assert.equal(calls.length, 2, 'šum v souřadnicích: stejný klíč cache');
 r = await ask('?lamin=50.0&lamax=50.2&lomin=14.0&lomax=14.3'); assert.equal(r.status, 200);
-assert.equal(calls.length, 3, 'jiný výřez: nejnovější snímek zkusí znovu (404 se necachuje), ten o 5 min starší už má v cache');
-for (const q of ['?lamin=x', '?lamin=50&lamax=52&lomin=14&lomax=15', '?lamin=50.6&lamax=50.5&lomin=14&lomax=15']) assert.equal((await ask(q)).status, 400, q);
+assert.equal(calls.length, 2, 'jiný výřez: nevydaný snímek (404 na 60 s) ani o 5 min starší ČHMÚ znovu neptá');
+for (const q of ['?lamin=x', '?lamin=50&lamax=52&lomin=14&lomax=15', '?lamin=50.6&lamax=50.5&lomin=14&lomax=15', '?lamin=50&lamax=50.5&lomin=21&lomax=22', '?lamin=52&lamax=52.5&lomin=14&lomax=15']) assert.equal((await ask(q)).status, 400, q);
+// useknutý snímek: přeskočí ho a vezme starší, do cache ho neuloží
+store.clear(); calls = []; chybi = undefined;
+globalThis.fetch = async (u) => { calls.push([String(u)]); return new Response(calls.length === 1 ? PNG.subarray(0, 400) : PNG); };
+r = await ask(Q); assert.equal(r.status, 200, 'useknutý snímek nezablokuje odpověď');
+assert.equal(calls.length, 2); assert.ok(!store.has(calls[0][0]), 'useknutý snímek není v cache');
 store.clear(); globalThis.fetch = async () => new Response('busy', { status: 503 });
 r = await ask(Q); assert.equal(r.status, 502, 'výpadek ČHMÚ');
 const worker = (await import('../hlaseni/worker.js')).default;
 assert.equal((await worker.fetch(new Request('http://x/api/radar?lamin=x'), {})).status, 400, 'worker posílá /api/radar na prostředníka');
+
+// skutečný snímek ČHMÚ 30. 11. 2026 7:30 UTC (5 kB): paleta dá jen pásma stupnice, slabé srážky na Šumavě,
+// nejsilnější 24 dBZ na hranici s Bavorskem (12,95° v. d., 48,22° s. š.); čáry a text (černá) ani okolí (šedá) nejsou srážky
+const real = await decodePng(fs.readFileSync(new URL('vzorky/pacz2gmaps3.z_cappi020.20261130.0730.0.png', import.meta.url)));
+assert.equal(real.w, 680); assert.equal(real.h, 460);
+const cele = vyrez(real, IMG.lat1, IMG.lat0, IMG.lon0, IMG.lon1);
+assert.ok(cele.z.every((z) => z === 0 || (z % 4 === 0 && z >= 4 && z <= 24)), 'jen pásma 4–24 dBZ, žádných 60 z bílého textu');
+assert.ok(cele.z.filter((z) => z >= 14).length > 1000, 'mokré buňky');
+const bav = vyrez(real, 48.2, 48.25, 12.93, 12.97);
+assert.equal(Math.max(...bav.z), 24, 'známá mokrá buňka');
+assert.equal(Math.max(...vyrez(real, 50.5, 50.62, 14.55, 14.75).z), 0, 'nad Doksy v 7:30 nepršelo');
 
 // klient: dBZ → hustota kapek a bilineární vzorek mřížky
 const ctx = { module: {} };

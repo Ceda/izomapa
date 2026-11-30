@@ -1,6 +1,6 @@
 // Doplněk radar: se zapnutým „Podle skutečného počasí“ kreslí déšť jen tam, kde ho právě měří radary ČHMÚ
 // (odrazivost ve 2 km, krok 5 min, prostředník functions/api/radar.js). Celoplošný déšť jádra se mezitím vypne (setOwnRain).
-// Sníh nechává jádru (radar sníh od deště nerozliší). Bez prostředníka (404), při výpadku nebo snímku starším než 25 min
+// Sníh a zimní dlaždice nechává jádru (radar sníh od deště nerozliší). Bez prostředníka (404), při výpadku nebo snímku starším než 25 min
 // se vrátí dnešní chování. Vyzkoušet bez prostředníka: ?radar=test (vymyšlená srážková buňka jede přes mapu).
 (() => {
   const DENS = (z) => (z < 14 ? 0 : Math.min(1, 0.2 + (z - 14) / 30));   // dBZ → podíl kapek; 14 dBZ ≈ 0,3 mm/h, od 44 dBZ (≈ 18 mm/h) všechny
@@ -35,11 +35,11 @@
         prev = cur; cur = priprav(g); tNovy = performance.now();
       }
       async function nacti() {
-        if (off || document.hidden) return;
+        if (off || document.hidden || (!test && !api.getEnvironment().realWeather)) return;   // bez skutečného počasí se radar nekreslí, neptej se
         if (test) { prijmi(testMrizka(cam)); return; }
         const q = `lamin=${(cam.lat0 - 0.15).toFixed(4)}&lamax=${(cam.lat0 + 0.15).toFixed(4)}&lomin=${(cam.lon0 - 0.25).toFixed(4)}&lomax=${(cam.lon0 + 0.25).toFixed(4)}`;
         try {
-          const r = await fetch(`api/radar?${q}`, { signal: AbortSignal.timeout(8000) });
+          const r = await fetch(`api/radar?${q}`, { signal: AbortSignal.timeout(15000) });
           if (r.status === 404) { off = true; clearInterval(timer); return; }   // statický hosting bez prostředníka
           if (r.ok) prijmi(await r.json());
         } catch {}
@@ -54,7 +54,7 @@
       const drops = Array.from({ length: 420 }, (_, i) => ({ x: Math.random(), y: Math.random(), v: 0.6 + Math.random() * 0.5, s: (i * 0.618034) % 1 }));
       unsub = api.onFrame((ctx, view) => {
         const env = api.getEnvironment();
-        const on = !!cur && (test || (env.realWeather && Date.now() - cur.ms < STARI)) && view.weather !== 'snow';
+        const on = !!cur && (test || (env.realWeather && Date.now() - cur.ms < STARI)) && view.weather !== 'snow' && !view.snowy;   // v zimě (zasněžené dlaždice) radar sníh od deště nerozliší, nech to jádru
         api.setOwnRain(on);
         if (!on) { if (!stitek.hidden) stitek.hidden = true; return; }
         const { sx, ox, oy, cw, ch, dt } = view, mix = Math.min(1, (performance.now() - tNovy) / XF);
