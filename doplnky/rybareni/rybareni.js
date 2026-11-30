@@ -118,7 +118,7 @@
         }
         const press = K.action && !G.act; G.act = K.action;
         const edge = (k) => { const p = K[k] && !G['k' + k]; G['k' + k] = K[k]; return p; };
-        const eL = edge('left'), eR = edge('right');
+        const eL = edge('left'), eR = edge('right'), eD = edge('down');
         G.t += dt;
         const d = [Math.cos(G.a), Math.sin(G.a)];
         if (G.st === 'mir') {
@@ -136,7 +136,7 @@
             G.st = 'ceka'; G.t = 0; G.T = cekani(Math.random(), view.season, tf); G.kr.push([G.cil.x, G.cil.y, now]);
           }
         } else if (G.st === 'ceka') {
-          if (press) { G.st = 'mir'; G.t = 0; G.msg = 'Navinul jsi naprázdno.'; }
+          if (eD) { G.st = 'mir'; G.t = 0; G.msg = 'Navinul jsi naprázdno.'; }   // ne mezerníkem: ten hráč mačká, aby zasekl
           else if (G.t >= G.T) { G.st = 'zaber'; G.t = 0; G.kr.push([G.cil.x, G.cil.y, now]); }
         } else if (G.st === 'zaber') {
           if (press && zaber(G.t)) {
@@ -268,7 +268,7 @@
         const T = now - G.t0 < 4 ? (winter ? 'Ilustrační rybaření na ledu: mezerník spustí nástrahu do díry a zasekne, ↑ nebo mezerník navíjí, Esc konec'
           : 'Ilustrační rybaření: ←→ směr, ↑↓ délka, mezerník nahodí a zasekne, ↑ nebo mezerník navíjí, Esc konec')
           : G.st === 'mir' ? (G.msg ? G.msg + ' ' : '') + (winter ? 'Mezerník spustí nástrahu do díry.' : `Nahození ${Math.round(G.cil.L)} m${G.cil.ok ? '' : ', tam je souš'}: ←→ směr, ↑↓ délka, mezerník.`)
-            : G.st === 'hod' || G.st === 'ceka' ? 'Čekáš na záběr… (mezerník navine zpět)'
+            : G.st === 'hod' || G.st === 'ceka' ? 'Čekáš na záběr, mezerník až splávek zmizí (↓ navine zpět)'
               : G.st === 'zaber' ? 'ZÁBĚR! Mezerník!'
                 : G.st === 'boj' ? (G.s.nap > 0.75 ? 'Povol, vlasec to nevydrží!' : 'Zdoláváš: drž mezerník nebo ↑, ale s přestávkami.')
                   : `${G.msg} Mezerník: znovu, ←→ jiné místo.`;
