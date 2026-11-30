@@ -1,0 +1,20 @@
+import fs from 'fs'; import assert from 'assert';
+const src = fs.readFileSync('doplnky/sport/sport.js', 'utf8');
+const { hra, stav } = new Function(src.slice(src.indexOf('const rnd'), src.indexOf('// ---- kreslení')) + 'return { hra, stav };')();
+const H = [[0, 0, 0.4, 100, 64, 'fotbal'], [0, 0, 1.2, 40, 20, 'maly_fotbal'], [0, 0, -0.3, 23.77, 10.97, 'tenis'], [0, 0, 2, 16, 8, 'volejbal']];
+let hraje = 0, mice = 0;
+for (const [i, p] of H.entries()) for (let loc = 1.78e9; loc < 1.78e9 + 7 * 86400; loc += 1234.5) {
+  const g = hra(p, i, loc, 'summer', true); assert(g, 's ?sport=1 se hraje vždy');
+  const S = stav(p, g, loc); hraje++;
+  for (const q of S.hr) assert(Math.abs(q[0]) <= p[3] / 2 + 1 && Math.abs(q[1]) <= p[4] / 2 + 1, `hráč mimo hřiště ${p[5]} ${q}`);
+  if (S.mic) { mice++; assert(Math.abs(S.mic[0]) <= p[3] / 2 && Math.abs(S.mic[1]) <= p[4] / 2 && S.mic[2] >= 0, `míč mimo hřiště ${p[5]} ${S.mic}`); }
+  assert.deepStrictEqual(stav(p, hra(p, i, loc, 'summer', true), loc), S, 'stejný čas, jiný stav');
+}
+assert(mice > hraje / 2, 'míč skoro nikde');
+const g = hra(H[0], 0, 1.78e9, 'summer', true), n = stav(H[0], g, 1.78e9).hr.length;
+assert(n === 2 * g.n + (g.zapas ? 1 : 0), 'počet hráčů');
+// rozvrh: v noci a v zimě volejbal nikdy, fotbal přes den aspoň někdy
+const noc = (h) => 1.78e9 - (1.78e9 % 86400) + h * 3600;
+for (let d = 0; d < 60; d++) { assert(!hra(H[0], 0, noc(2) + d * 86400, 'summer', false), 'fotbal ve 2 h'); assert(!hra(H[3], 3, noc(15) + d * 86400, 'winter', false), 'volejbal v zimě'); }
+assert(Array.from({ length: 60 }, (_, d) => hra(H[0], 0, noc(17) + d * 86400, 'summer', false)).some(Boolean), 'fotbal se nikdy nehraje');
+console.log('sport OK');
