@@ -1,3 +1,6 @@
 {
-  "max_hracu": 160
+  "max_hracu": 160,
+  "kluby": [
+    {"nazev": "Staré Splavy", "q": [50.5906, 14.6251], "r": 100, "dresy": [["#2f6fd1", "#2f6fd1"], ["#f2c230", "#2f6fd1"]]}
+  ]
 }
