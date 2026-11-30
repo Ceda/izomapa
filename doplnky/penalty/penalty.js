@@ -49,9 +49,11 @@
       const W3 = (s, d) => [B.x + s * B.e[0] + d * B.o[0], B.y + s * B.e[1] + d * B.o[1]];
       const hra = api.getLib('minihra').create(api, {
         id: ID, ikona: '⚽', nazev: 'Penalty',
-        napoveda: '←→ míření, ↑↓ výška, mezerník drž a pusť = síla, Esc konec',
+        klavesy: { left: 'míření', right: 'míření', up: 'výška', down: 'výška', action: 'drž a pusť = síla' },
+        napoveda: 'Pět kopů, trefa mimo brankáře je gól. Esc konec.',
         dostupna: () => { const e = api.getEnvironment(); return e.season !== 'winter' && e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
         onStart() {
+          hudTxt = '';
           const v = api.getView();                           // nejbližší hřiště ke středu obrazovky
           const p = D.hriste.reduce((a, q) => { const m = toImg(q[0], q[1], 0); const d = Math.hypot(m[0] - v.x, m[1] - v.y); return d < a[0] ? [d, q] : a; }, [Infinity, null])[1];
           // brána, na kterou je zepředu vidět: pokutová značka je na obrazovce níž než brána (jinak by míč letěl do zadní sítě z dlaždic)
@@ -83,7 +85,7 @@
           if (stisk('action')) tNab = t;
           if (tNab >= 0) { const q = ((t - tNab) / 0.9) % 2; sila = q < 1 ? q : 2 - q; }
           if (tNab >= 0 && !k.action) { K = kop(aim, LVL[lvl], sila, Math.random(), Math.random(), Math.random(), Math.random()); faze = 'rozbeh'; t0 = t; tNab = -1; }
-          hud(`Kop ${kopu + 1}/5 · góly ${golu} · výška: ${LVL_N[lvl]} · ←→ míření, ↑↓ výška, mezerník drž a pusť = síla`);
+          hud(`Kop ${kopu + 1}/5 · góly ${golu} · výška: ${LVL_N[lvl]}`);
         } else if (faze === 'rozbeh' && t - t0 > 0.45) { faze = 'let'; t0 = t; }
         else if (faze === 'let' && t - t0 > K.T) {
           faze = 'po'; t0 = t; kopu++; if (K.vysledek === 'gol') golu++;
