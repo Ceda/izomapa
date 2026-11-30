@@ -85,6 +85,8 @@
         id: ID, ikona: '🎣', nazev: 'Rybařit',
         napoveda: 'Ilustrační rybaření, Esc konec.',
         klavesy: { left: 'směr', right: 'směr', up: 'délka', down: 'délka / navíjet', action: 'nahodit a zaseknout' },
+        popis: () => { const b = hra.best(); return `Nahoď, počkej na záběr a zasekni. V zimě na ledu.${b ? ` Rekord ${String(b.toFixed(2)).replace('.', ',')} kg.` : ''}`; },
+        kdy: 'Jen ve dne, bez deště a sněhu.',
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.6 && e.weather !== 'rain' && e.weather !== 'snow'; },
         onStart() { G = { start: true, n: 0, sum: 0, best: hra.best(), msg: '' }; },
         onStop() { G = null; },
