@@ -276,6 +276,7 @@
         popis: () => { const b = hra.best(); return `Vozíš cestující mezi zastávkami, pozor na lodičky a Lochnesku.${b ? ` Rekord ${b} b.` : ''} Úspěchy: ${uspechyTxt(mam)}.`; },
         kdy: 'Jen ve dne a mimo zimu (jezero zamrzá).',
         dostupna: () => { const e = api.getEnvironment(); return !!L()?.ships?.length && e.season !== 'winter' && e.night < 0.5; },
+        souhrn: () => (s && !s.potop ? `Body ${s.body}, rekord ${hra.best(s.body)}. Úspěchy: ${uspechyTxt(mam)}.` : ''),   // po potopení už souhrn ukázal konec hry
         onStart() { s = null; hudTxt = ''; }, onStop() { s = null; },
       });
 
@@ -297,9 +298,10 @@
       kolo.innerHTML = `<svg viewBox="0 0 60 60" width="84" height="84" aria-hidden="true">${spice}<circle cx="30" cy="30" r="20" fill="none" stroke="${drevo}" stroke-width="5"/><circle cx="30" cy="30" r="20" fill="none" stroke="${mosaz}" stroke-width="1"/><circle cx="30" cy="30" r="6" fill="${mosaz}" stroke="${drevo}" stroke-width="2"/></svg>`;
       kolo.style.cssText = 'cursor:pointer;touch-action:none;line-height:0'; kolo.title = 'Kormidlo: drž levou nebo pravou půlku (←→)';
       kolo.setAttribute('role', 'group'); kolo.setAttribute('aria-label', 'Kormidlo');
-      const svg = kolo.firstChild; let kStr = '', gAkt = -1, kStrana = null;
-      const pustKolo = () => { if (kStrana) hra.drz(kStrana, false); kStrana = null; };
-      kolo.addEventListener('pointerdown', (e) => { e.preventDefault(); const r = kolo.getBoundingClientRect(); kStrana = e.clientX < r.left + r.width / 2 ? 'left' : 'right'; hra.drz(kStrana, true); try { kolo.setPointerCapture(e.pointerId); } catch {} });
+      const svg = kolo.firstChild; let kStr = '', gAkt = -1;
+      const prsty = new Map();                              // pointerId → strana kola (dva prsty nesmí nechat stranu drženou)
+      const pustKolo = (e) => { if (!prsty.delete(e.pointerId)) return; for (const k of ['left', 'right']) hra.drz(k, [...prsty.values()].includes(k)); };
+      kolo.addEventListener('pointerdown', (e) => { e.preventDefault(); const r = kolo.getBoundingClientRect(); const st = e.clientX < r.left + r.width / 2 ? 'left' : 'right'; prsty.set(e.pointerId, st); hra.drz(st, true); try { kolo.setPointerCapture(e.pointerId); } catch {} });
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) kolo.addEventListener(ev, pustKolo);
       const znovu = document.createElement('button'); znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Znovu u mola'; znovu.hidden = true;
       znovu.addEventListener('click', () => { if (s?.konec) { s = null; pk.action = true; } });
