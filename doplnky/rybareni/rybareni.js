@@ -83,7 +83,8 @@
       let G = null;                                            // stav hry
       const hra = lib.create(api, {
         id: ID, ikona: '🎣', nazev: 'Rybařit',
-        napoveda: 'Ilustrační rybaření: ←→ směr, ↑↓ délka, mezerník nahodí a zasekne, Esc konec',
+        napoveda: 'Ilustrační rybaření, Esc konec.',
+        klavesy: { left: 'směr', right: 'směr', up: 'délka', down: 'délka / navíjet', action: 'nahodit a zaseknout' },
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.6 && e.weather !== 'rain' && e.weather !== 'snow'; },
         onStart() { G = { start: true, n: 0, sum: 0, best: hra.best(), msg: '' }; },
         onStop() { G = null; },
@@ -267,7 +268,7 @@
         const sk = `Úlovek ${G.n} ks, ${kg(G.sum)} kg · rekord ${kg(G.best)} kg · `;
         const T = now - G.t0 < 4 ? (winter ? 'Ilustrační rybaření na ledu: mezerník spustí nástrahu do díry a zasekne, ↑ nebo mezerník navíjí, Esc konec'
           : 'Ilustrační rybaření: ←→ směr, ↑↓ délka, mezerník nahodí a zasekne, ↑ nebo mezerník navíjí, Esc konec')
-          : G.st === 'mir' ? (G.msg ? G.msg + ' ' : '') + (winter ? 'Mezerník spustí nástrahu do díry.' : `Nahození ${Math.round(G.cil.L)} m${G.cil.ok ? '' : ', tam je souš'}: ←→ směr, ↑↓ délka, mezerník.`)
+          : G.st === 'mir' ? (G.msg ? G.msg + ' ' : '') + (winter ? 'Mezerník spustí nástrahu do díry.' : `Nahození ${Math.round(G.cil.L)} m${G.cil.ok ? '' : ', tam je souš'}.`)
             : G.st === 'hod' || G.st === 'ceka' ? 'Čekáš na záběr, mezerník až splávek zmizí (↓ navine zpět)'
               : G.st === 'zaber' ? 'ZÁBĚR! Mezerník!'
                 : G.st === 'boj' ? (G.s.nap > 0.75 ? 'Povol, vlasec to nevydrží!' : 'Zdoláváš: drž mezerník nebo ↑, ale s přestávkami.')
