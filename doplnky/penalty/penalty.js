@@ -51,6 +51,8 @@
         id: ID, ikona: '⚽', nazev: 'Penalty',
         klavesy: { left: 'míření', right: 'míření', up: 'výška', down: 'výška', action: 'drž a pusť = síla' },
         napoveda: 'Pět kopů, trefa mimo brankáře je gól. Esc konec.',
+        popis: () => { const b = hra.best(); return `Pět kopů na bránu, trefa mimo brankáře je gól.${b ? ` Rekord ${b} z 5.` : ''}`; },
+        kdy: 'Jen ve dne mimo zimu, bez deště, sněhu a mlhy.',
         dostupna: () => { const e = api.getEnvironment(); return e.season !== 'winter' && e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
         onStart() {
           hudTxt = '';
