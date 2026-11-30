@@ -34,8 +34,9 @@
       b.addEventListener('contextmenu', (e) => e.preventDefault());
       btns.append(b);
     }
+    let popis = null;
     if (kl) {                                            // „↑ = plyn“, stejné popisky vedle sebe se slijí („←→ = kormidlo“)
-      const radky = [], popis = el('div', 'minihra-kl');
+      const radky = []; popis = el('div', 'minihra-kl');
       for (const k of ['up', 'down', 'left', 'right', 'action']) {
         if (!kl[k]) continue;
         const p = radky.at(-1);
@@ -71,7 +72,7 @@
         btn.setAttribute('aria-pressed', 'false'); panel.hidden = true; document.body.classList.remove('minihra-hraje');
         o.onStop?.();
       },
-      ovladani(node) { btns.hidden = true; node.classList.add('minihra-vlastni'); panel.insertBefore(node, hint); },   // vlastní ovládání místo šipek (kormidlo, páka…)
+      ovladani(node) { btns.hidden = true; if (popis) node.append(popis); node.classList.add('minihra-vlastni'); panel.insertBefore(node, hint); },   // vlastní ovládání místo šipek (kormidlo, páka…)
       drz,                                                // drz(k, true/false): vlastní ovládání drží klávesu jako tlačítko
       pressed(k) { return tap.delete(k); },               // byl od posledního dotazu stisk? (krátké ťuknutí mezi snímky se neztratí)
       hud(text) { const t = text == null ? '' : String(text); if (t !== stavTxt) stav.textContent = stavTxt = t; },   // stav v liště (DOM jen při změně)
