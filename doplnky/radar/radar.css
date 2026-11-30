@@ -1,0 +1,12 @@
+/* Štítek „Srážky: radar ČHMÚ 8:30 (před 4 min)“ nad tlačítky přiblížení vpravo dole */
+.radar-stitek {
+  position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 68px);
+  max-width: calc(100vw - 32px); padding: 3px 8px; font-family: var(--display); font-size: .78rem; font-variant-numeric: tabular-nums;
+  color: var(--ink); text-decoration: none; background: var(--panel); border: 2px solid var(--edge); box-shadow: 2px 2px 0 rgba(0, 0, 0, .35);
+}
+.radar-stitek:hover, .radar-stitek:focus-visible { background: var(--panel-2); }
+.radar-stitek[hidden] { display: none; }
+/* telefon: tlačítka přiblížení jsou ve sloupci vpravo, štítek vlevo nad spodní lištou */
+@media (max-width: 640px) {
+  .radar-stitek { right: auto; left: max(10px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); max-width: calc(100vw - 80px); font-size: .7rem; }
+}

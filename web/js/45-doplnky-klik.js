@@ -1,5 +1,5 @@
   const pluginRegistry = {}, pluginLibs = {}, pluginClicks = [], pluginFrames = [];
-  let pluginCapture = false, pluginCursor = '';
+  let pluginCapture = false, pluginCursor = '', pluginRain = false;   // pluginRain: déšť kreslí doplněk (radar), ne celoplošný
   const runFrameLayer = (layerName, view, t) => {
     if (!view) return;
     for (const h of [...pluginFrames]) {
