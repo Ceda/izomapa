@@ -43,7 +43,7 @@
   const NOGO = 0.8;
   const sailOk = (dx, dy, WD) => Math.abs(dx * WD[0] + dy * WD[1]) <= Math.cos(NOGO) * Math.hypot(dx, dy);
   const sailSide = (h, WD) => Math.cos(h) * -WD[1] + Math.sin(h) * WD[0] < 0 ? 'R' : 'L';   // R = plachta na levoboku (+t), vždy na závětrné straně
-  const sailTrim = (h, WD) => { const c = Math.cos(h) * WD[0] + Math.sin(h) * WD[1]; return c < -0.3 ? 0 : c < 0.5 ? 1 : 2; };   // 0 ostře proti větru (plachta přitažená), 2 po větru (povolená)
+  const sailTrim = (h, WD) => Math.cos(h) * WD[0] + Math.sin(h) * WD[1] < 0 ? 0 : 1;   // 0 proti větru (plachta přitažená), 1 po větru (povolená)
 
   // modely lodí: kvádry [s0, s1, t0, t1, z0, z1, rgb] (s podél lodi dopředu, t napříč, z nahoru; metry)
   const WHITE = [238, 240, 238], GL = [64, 84, 108], DK = [44, 46, 50], WOOD = [150, 108, 66], BLUE = [40, 86, 160], SKN = [222, 172, 136];
@@ -57,8 +57,8 @@
       box(-0.75, -0.5, -0.6, 0.6, 0.4, 0.95, c);             // opěradlo
       for (const t of [-0.3, 0.3]) { box(-0.5, -0.2, t - 0.17, t + 0.17, 0.4, 0.95, t < 0 ? [47, 111, 209] : [214, 64, 40]); box(-0.45, -0.25, t - 0.1, t + 0.1, 0.95, 1.2, SKN); }
     } else if (kind.startsWith('pl')) {                      // plachetnice 5 m: trup, kokpit, stěžeň, hlavní plachta a kosatka (stupňovitě)
-      // plR1: strana plachet (R = +t) a povolení 0–2 podle větru (sailSide, sailTrim); šikmá plachta po kouscích, kvádry jsou podél os lodi
-      const sd = kind[2] === 'R' ? 1 : kind[2] === 'L' ? -1 : 0, be = [0.15, 0.55, 1.15][+kind[3] || 0] * sd;
+      // plR1: strana plachet (R = +t) a povolení 0–1 podle větru (sailSide, sailTrim); šikmá plachta po kouscích, kvádry jsou podél os lodi
+      const sd = kind[2] === 'R' ? 1 : kind[2] === 'L' ? -1 : 0, be = [0.3, 0.9][+kind[3] || 0] * sd;
       const sail = (s0, dir, L, z0, z1, n) => { for (let m = 0; m < n; m++) { const a = L * m / n, b2 = L * (m + 1) / n, s1 = s0 + dir * Math.cos(be) * a, s2 = s0 + dir * Math.cos(be) * b2, t1 = Math.sin(be) * a, t2 = Math.sin(be) * b2;
         box(Math.min(s1, s2), Math.max(s1, s2), Math.min(t1, t2) - 0.03, Math.max(t1, t2) + 0.03, z0, z1, c); } };
       box(-2.5, 1.9, -0.9, 0.9, 0, 0.5, WHITE); box(1.9, 2.5, -0.45, 0.45, 0, 0.5, WHITE);
@@ -245,6 +245,7 @@
       };
 
       // vítr ve světových souřadnicích (kam fouká) pro plachetnice a zimu na ledu; prohlížeč zná jen směr na obrazovce, převod zpět z 00-zaklad.js
+      const windOf = (w) => w && Number.isFinite(w.strength) && Number.isFinite(w.dx) && Number.isFinite(w.dy) ? w : null;   // neúplná odpověď modelu (NaN) = jako bez větru
       let WD = [0.7071, -0.7071], windSt = 1;                // bez skutečného větru jako kouř z komínů: vítr na obrazovce doprava
       const setWind = (w) => { if (!w) return; windSt = w.strength; const a = w.dx / 0.7071, c = -w.dy / 0.3536, e = (a + c) / 2, nn = (c - a) / 2, l = Math.hypot(e, nn); if (l > 1e-6) WD = [e / l, nn / l]; };
 
@@ -263,8 +264,12 @@
         const p = pick(bc[0], bc[1], bR, 20, sailA); if (!p) continue;
         const v0 = 2.2 + rnd(n) * 1.2;
         boats.push({ kind: 'pl', c: SAIL_COL[k % SAIL_COL.length], x: p[0], y: p[1], home: null, mg: 20, v: v0, q: rnd(n + 50), h: rnd(n + 7) * 6.28, wait: rnd(n + 3) * 10, len: 5,
-          next: (b) => { b.v = v0 * Math.min(1.3, 0.6 + 0.4 * windSt);   // slabý vítr = pomalu; cíl jen mimo mrtvý úhel, jinak počká a zkusí znovu
-            return pick(b.x, b.y, 600, b.mg, sailA, [b.x, b.y], (x, y) => sailOk(x - b.x, y - b.y, WD)); } });
+          next: (b) => { b.v = v0 * Math.min(1.3, 0.6 + 0.4 * windSt);   // slabý vítr = pomalu
+            // cíl jen mimo mrtvý úhel; v úzké zátoce napříč větrem žádný není, po 3 marných pokusech (3 s čekání) proto i bez větru
+            const t = pick(b.x, b.y, 600, b.mg, sailA, [b.x, b.y], (x, y) => sailOk(x - b.x, y - b.y, WD) && Math.hypot(x - b.x, y - b.y) >= 15);
+            if (t) { b.nf = 0; return t; }
+            if ((b.nf = (b.nf || 0) + 1) < 3) return null;
+            b.nf = 0; return pick(b.x, b.y, 600, b.mg, sailA, [b.x, b.y], (x, y) => Math.hypot(x - b.x, y - b.y) >= 15); } });
       }
       // stojící lodě (kotvici: [záď], [příď]): uvázané u mola, motorové čluny, lodičky vytažené na břehu; v noci i mimo sezónu (v zimě je jezero zamrzlé)
       const KCOL = [BLUE, [30, 56, 120], [178, 40, 36], [42, 120, 90], [60, 62, 68]], DCOL = [[214, 64, 40], [238, 240, 238], [47, 111, 209], [242, 196, 48], [42, 163, 107]];
@@ -585,26 +590,38 @@
         for (let i = 0; i < w * h; i++) m[i] = d[i * 4 + 3] > 200 ? 1 : 0;
         return { x0, y0, x1, y1, w, m };
       })();
-      const ripOcc = new Map(); let ripOccT = 0;            // zakrytí buňky stromem nebo domem na břehu: jednou za 4 s znovu (stromy se načítají se čtverci)
+      // zakrytí buňky stromem nebo domem na břehu: každá buňka má vlastní platnost 3–6 s (stromy se načítají se čtverci)
+      // a ve snímku se dopočítá nejvýš RIP_Q buněk, ostatní se zatím nekreslí (bez špičky stovek dotazů naráz)
+      const ripOcc = new Map(), RIP_Q = 12;
       const hash = (a, b) => { let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663); h = Math.imul(h ^ (h >>> 13), 0x5bd1e995); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
-      function drawRipples(ctx, view) {
-        const w = view.wind, { sx, ox, oy, cw, ch } = view;
-        if (!w || view.night > 0.6 || sx <= 0.25) return;
+      const wet = (ix, iy) => { const mx = ((ix - rip.x0) / MS) | 0, my = ((iy - rip.y0) / MS) | 0; return mx >= 0 && my >= 0 && mx < rip.w && rip.m[my * rip.w + mx] === 1; };
+      function drawRipples(ctx, view, w) {
+        const { sx, ox, oy, cw, ch } = view;
+        if (!w || w.strength < 0.34 || view.eco || view.night > 0.6 || sx <= 0.25) return;   // bezvětří (< 1 m/s), úsporný režim a slabá zařízení bez čeřin
         const RG = sx < 0.5 ? 112 : 56;                     // buňka v px obrazu; z dálky řidší mřížka (4× méně buněk ve snímku)
         const share = Math.min(0.6, w.strength * 0.3), t = view.now / 1000, q = Math.max(1, Math.round(sx * 1.5)), wl = Math.min(4, Math.round(w.strength * 1.5));
-        const cl = Math.hypot(2 * w.dy, w.dx / 2) || 1, cx = 2 * w.dy / cl * q, cy = -w.dx / 2 / cl * q, dr = w.strength * 2 * sx, A = w.strength > 2 ? 3.3 : 2.6;   // hřeben kolmo na vítr ve světě
+        const cl = Math.hypot(2 * w.dy, w.dx / 2) || 1, ux = 2 * w.dy / cl, uy = -w.dx / 2 / cl, cx = ux * q, cy = uy * q, dr = w.strength * 2 * sx, A = w.strength > 2 ? 3.3 : 2.6;   // hřeben kolmo na vítr ve světě
+        // krajní body čárky v px obrazu: půl délky napříč větrem a největší posun po větru (záblesk trvá fázi 0,78–2,37)
+        const hx = ux * (wl + 1) * q / sx, hy = uy * (wl + 1) * q / sx, Dx = w.dx * 2.37 * dr / sx, Dy = w.dy * 2.37 * dr / sx;
         const gx0 = Math.floor(Math.max(rip.x0, -ox / sx) / RG), gx1 = Math.floor(Math.min(rip.x1, (cw - ox) / sx) / RG);
         const gy0 = Math.floor(Math.max(rip.y0, -oy / sx) / RG), gy1 = Math.floor(Math.min(rip.y1, (ch - oy) / sx) / RG);
+        if (ripOcc.size > 6000) ripOcc.clear();              // po dlouhém posouvání po jezeře
+        let budget = RIP_Q;
         ctx.fillStyle = 'rgb(235,248,255)';
-        if (view.now - ripOccT > 4000) { ripOcc.clear(); ripOccT = view.now; }
         for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
           const r = hash(gx, gy); if (r >= share) continue;
           const f = t * 2.2 + r * 977, a = Math.sin(f); if (a < 0.7) continue;
-          const ix = (gx + hash(gy, gx)) * RG, iy = (gy + r / share) * RG, mx = ((ix - rip.x0) / MS) | 0, my = ((iy - rip.y0) / MS) | 0;
-          if (mx < 0 || my < 0 || mx >= rip.w || !rip.m[my * rip.w + mx]) continue;
-          const key = RG * 1e9 + gy * 65536 + gx; let hid = ripOcc.get(key);
-          if (hid === undefined) { const [x, y] = api.imgToWorld(ix, iy); ripOcc.set(key, (hid = api.occluded(x, y, gz(x, y) + 0.1))); }
-          if (hid) continue;
+          const ix = (gx + hash(gy, gx)) * RG, iy = (gy + r / share) * RG;
+          if (!wet(ix - hx, iy - hy) || !wet(ix + hx, iy + hy) || !wet(ix + Dx - hx, iy + Dy - hy) || !wet(ix + Dx + hx, iy + Dy + hy)) continue;   // celá dráha čárky na vodě
+          const key = RG * 1e9 + gy * 65536 + gx; let o = ripOcc.get(key);
+          if (!o || view.now > o[1]) {
+            if (!budget) { if (!o) continue; } else {
+              budget--;
+              const hid = [[ix - hx, iy - hy], [ix + hx, iy + hy], [ix + Dx - hx, iy + Dy - hy], [ix + Dx + hx, iy + Dy + hy]].some(([px, py]) => { const [x, y] = api.imgToWorld(px, py); return api.occluded(x, y, gz(x, y) + 0.1); });
+              ripOcc.set(key, (o = [hid, view.now + 3000 + r / share * 3000]));
+            }
+          }
+          if (o[0]) continue;
           const dd = (f % 6.2832) * dr, X = ox + ix * sx + w.dx * dd, Y = oy + iy * sx + w.dy * dd;
           ctx.globalAlpha = Math.min(1, (a - 0.7) * A);
           for (let k = -wl; k <= wl; k++) ctx.fillRect(Math.round(X + k * cx), Math.round(Y + k * cy), q, q);
@@ -614,13 +631,14 @@
 
       unsub = api.onFrame((ctx, view, t) => {
         const dt = Math.min(0.1, view.dt || 0), { sx, ox, oy } = view;
-        drawnS.length = 0; live.length = 0; setWind(view.wind);
+        const vw = windOf(view.wind);
+        drawnS.length = 0; live.length = 0; setWind(vw);
         if (view.season === 'winter') {                    // v zimě je jezero zamrzlé: žádné lodě ani koupání, jen ozdobené parníky u mola
           drawIce(ctx, view, dt);
           if (layerOn('l-traffic') && view.sx > 0.12) for (const S of ships) if (S.kot && xmasOn(S, view)) drawShip(ctx, view, shipItem(S, shipPose(S, Date.now(), 'winter', view.weather), view));
           return;
         }
-        drawRipples(ctx, view);
+        drawRipples(ctx, view, vw);
         const day = view.night > 0.45 ? 0 : 1, share = (SEASON[view.season] ?? 0) * (WEATHER[view.weather] ?? 1) * day;
         const smallShare = share * (view.eco ? 0.5 : 1), nowMs = Date.now();
         const windF = view.wind && view.wind.strength > 1.5 ? 0.4 : 1;   // od ~4,5 m/s na kajaku jezdí málokdo
@@ -727,7 +745,7 @@
 
       // zimní provoz: jen ve dne za jasna; jachty a kiteři potřebují vítr (síla 1 ≈ 3 m/s), silný vítr (≥ 6,6 m/s, víc prohlížeč nerozliší) nikoho nepustí
       function drawIce(ctx, view, dt) {
-        const { sx, ox, oy } = view, w = view.wind, st = w ? w.strength : 1;
+        const { sx, ox, oy } = view, w = windOf(view.wind), st = w ? w.strength : 1;
         if (!ice.length || view.night > 0.3 || view.weather !== 'clear' || st >= 2.2) return;
         const eco = view.eco ? 0.5 : 1, windShare = Math.max(0, Math.min(1, (st - 0.3) / 0.7)) * eco;
         const traffic = layerOn('l-traffic') && sx > 0.12, people = layerOn('l-people');

@@ -16,5 +16,5 @@ assert(sailOk(0, 0, WD));                                    // nulový úsek ne
 // +t v modelu lodi je levobok; kurz na východ: závětří (jih) je pravobok -> 'L' (-t), kurz na západ: jih je levobok -> 'R' (+t)
 assert.equal(sailSide(rad(90), WD), 'L');
 assert.equal(sailSide(rad(270), WD), 'R');
-assert.deepEqual([0, 90, 180].map((c) => sailTrim(rad(c), WD)), [0, 1, 2]);   // proti větru přitažená, napříč, po větru povolená
+assert.deepEqual([0, 60, 120, 180].map((c) => sailTrim(rad(c), WD)), [0, 0, 1, 1]);   // proti větru přitažená, po větru povolená
 console.log('plachetnice OK');
