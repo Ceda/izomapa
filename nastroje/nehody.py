@@ -5,7 +5,7 @@
 # Soubory .xls v archivu jsou HTML tabulky v cp1250: IntGPS.xls (p1 id, d/e souřadnice S-JTSK EPSG:5514), Inehody.xls (p2a datum,
 # p2b čas HHMM, 25xx = neznámá hodina, p6 druh, p13a/b/c usmrcení/těžce/lehce zranění, p14*100 škoda v Kč).
 # Stažená data jsou nedůvěryhodná: z archivu se vybalí jen tyto dva soubory (bez cest) a čtou se jen regexem.
-import json, os, re, subprocess, sys, tempfile
+import json, math, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, '.')
 
@@ -23,8 +23,9 @@ def radky(text):
 
 
 def cislo(s, typ=float):
-    try: return typ(s.replace(',', '.'))
+    try: v = typ(s.replace(',', '.'))
     except (ValueError, AttributeError): return None
+    return v if math.isfinite(v) else None
 
 
 def nehody(gps, neh, bbox, to_ll):
@@ -64,6 +65,7 @@ def vybal(arch, kam):
     if arch.is_dir(): return arch
     try: subprocess.run(['unrar', 'e', '-y', '-inul', '-n' + SOUBORY[0], '-n' + SOUBORY[1], str(arch), str(kam) + os.sep], check=True)
     except (OSError, subprocess.CalledProcessError):
+        if not shutil.which('bsdtar'): sys.exit('nehody: archiv RAR neumím rozbalit (chybí unrar i bsdtar) – rozbal ho sám (7-Zip) a předej složku')
         subprocess.run(['bsdtar', '-x', '-f', str(arch), '-C', str(kam), '--include', '*IntGPS.xls', '--include', '*Inehody.xls', '-s', ',.*/,,'], check=True)
     return kam
 
