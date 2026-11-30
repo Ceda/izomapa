@@ -1,4 +1,4 @@
-  const SWIM = {};                                             // oblečení chodce přepsané na plavky (drawPerson)
+  let SWIM = {}, nSWIM = 0;                                             // oblečení chodce přepsané na plavky (drawPerson)
   window.Izomapa = {
     libs: pluginLibs,
     registerLib(id, api) { if (id) pluginLibs[id] = api; },
@@ -64,6 +64,7 @@
       if (u < 0.3) return false;
       const season = o.season || state.season, kid = !!o.kid, key = season + (kid ? 'k' : '') + i + (o.swim ? 's' + o.swim : '') + (o.dres ? 'd' + o.dres : '');
       let f = outfitOf(season, i, kid);
+      if ((o.swim || o.dres) && !SWIM[key] && ++nSWIM > 4000) { SWIM = {}; nSWIM = 1; }   // los dresů se mění po půlhodinách: strop jako PSPR
       if (o.swim) f = SWIM[key] || (SWIM[key] = { ...f, top: 'tank', topC: i % 2 ? o.swim : f.skin, bot: 'shorts', botC: o.swim, shoes: f.skin, bag: null, hat: null, scarf: null, gloves: null, glasses: false });
       if (o.dres) f = SWIM[key] || (SWIM[key] = { ...f, top: 'tee', topC: o.dres[0], bot: 'shorts', botC: o.dres[1], bag: null, hat: null, scarf: null, gloves: null });
       const ip = toImg(x, y, z), s1 = toImg(x + (o.dx || 0), y + (o.dy || 0), z), X = view.ox + ip[0] * view.sx, Y = view.oy + ip[1] * view.sx;
