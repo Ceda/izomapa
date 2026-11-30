@@ -264,6 +264,18 @@ Bez něj se k otisku IP přidává veřejně známá výchozí „sůl“ z kód
 kdyby databáze unikla. Před spamem chrání jen limit 3 hlášení za hodinu na IP adresu (`worker.js` umí i Cloudflare
 Turnstile přes `TURNSTILE_SECRET`, ale formulář v mapě zatím token neposílá, takže ho nezapínejte).
 
+### Anonymní statistika návštěv (volitelné)
+
+Na stejném serveru jde zapnout i souhrnnou statistiku: `"statistika": true` v `mesto.json` a `build_html.py`.
+Mapa pak počítá, kolik lidí přišlo, z jakého zařízení a v kolik hodin, co si prohlížejí, na co klikají a co hledají,
+a součty jedné návštěvy pošle při odchodu na `/api/stat`. Neukládá cookies, ID návštěvníka ani IP adresu.
+Tabulku přidá migrace `hlaseni/migrations/0002_stat.sql` (krok 3 výše, `migrations apply` ji u běžícího serveru doplní),
+přehled chrání stejné heslo `ADMIN_PASSWORD`. Přehled otevřete na mapě s `#heat=30` na konci adresy (počet dní, `0` = vše):
+heatmapa kliků nebo pohledu a panel se souhrny.
+Server přijme jen známé souhrny v pevném tvaru, jen z vlastní adresy mapy (`Origin`) a nejvýš 20 000 zápisů za den.
+Adresy z hledání a budovy bez jména se ukládají jen jako druh, ne konkrétně. Endpoint běží, kdykoli je navázaná databáze `DB`,
+i bez `"statistika": true`; proti zahlcení pomůže pravidlo Rate limiting v Cloudflare na `/api/stat`.
+
 ## Známé pasti
 
 - **Chyby v OpenStreetMap** se do mapy propíšou: kostel na špatném místě, potok pod domy, rybník jako asfalt.
