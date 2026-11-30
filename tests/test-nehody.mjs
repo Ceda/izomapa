@@ -1,5 +1,6 @@
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/nehody/nehody.js', 'utf8');
+new Function(src);                                       // syntaxe celého souboru (zbytek testu zkouší jen výřez)
 const { vyber, scena } = new Function(src.slice(src.indexOf('const rnd'), src.indexOf('// ---- kreslení')) + 'return { vyber, scena };')();
 const dr = (d) => { const a = Array(10).fill(0); a[d] = 1; return a; };
 const M = [[0, 0, 0.3, 1, 1, dr(3), 0, 0, ['2026']], [50, 9, 1.2, -1, 6, [0, 3, 1, 2, 0, 0, 0, 0, 0, 0], 2, 0, ['2026']], [-80, 4, 2, 1, 2, dr(1), 0, 0, ['2026']]];

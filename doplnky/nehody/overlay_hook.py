@@ -97,22 +97,27 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         budovy = list(shapely.make_valid(shapely.transform(G, lambda c: np.column_stack(to_xy(c[:, 1], c[:, 0])))))
     bstrom = shapely.STRtree(budovy) if budovy else None
     import numpy as np
-    T = [np.asarray(json.loads(Path(geo.chunk_dir(c), 'scene.json').read_text(encoding='utf-8')).get('trees') or [[0]*7], float).reshape(-1, 7)[:, :2] + geo.chunk_center(c)
-         for c in geo.CHUNKS if Path(geo.chunk_dir(c), 'scene.json').is_file()]   # stromy scén čtverců (s pásem sousedů, duplicity nevadí)
-    T = np.concatenate(T) if T else np.zeros((0, 2))
-    out, vyn = [], 0
+    T = []
+    for c in geo.CHUNKS:
+        if Path(geo.chunk_dir(c), 'scene.json').is_file():
+            t = np.asarray(json.loads(Path(geo.chunk_dir(c), 'scene.json').read_text(encoding='utf-8')).get('trees') or [[0] * 7], float).reshape(-1, 7)
+            t[:, :2] += geo.chunk_center(c); T.append(t)   # stromy scén čtverců (s pásem sousedů, duplicity nevadí)
+    T = np.concatenate(T) if T else np.zeros((0, 7))
+    out, vyn, stromy = [], 0, set()
     for m in shluky(raw['nehody'], to_xy):
         if geo.chunk_of(m['x'], m['y']) not in geo.CHUNKS: vyn += 1; continue
         okoli = [budovy[i] for i in bstrom.query(shapely.Point(m['x'], m['y']).buffer(R_SNAP + DELKA))] if bstrom else []
-        k = prichyt(m, sil, strom, okoli, T[(abs(T[:, 0] - m['x']) < R_SNAP + DELKA) & (abs(T[:, 1] - m['y']) < R_SNAP + DELKA)])
+        k = prichyt(m, sil, strom, okoli, T[(abs(T[:, 0] - m['x']) < R_SNAP + DELKA) & (abs(T[:, 1] - m['y']) < R_SNAP + DELKA), :2])
         if k is None: vyn += 1; continue
         out.append([*k, m['n'], m['druhy'], m['zraneni'], m['usmrceni'], sorted(m['roky'])])
+        u = T[np.hypot(T[:, 0] - k[0], T[:, 1] - k[1]) < 30]   # stromy u scény (data čtverců mají jen stromy u cest): policista za korunou se schová
+        stromy.update((round(t[0], 1), round(t[1], 1)) + (round(t[2], 1), t[3], int(t[4]), int(t[5])) for t in u.tolist() if t[5] != 2)
     print(f'nehody: {len(raw["nehody"])} nehod -> {len(out)} míst ({sum(q[4] >= 2 for q in out)} s aspoň 2 nehodami), {vyn} vynecháno')
     if not out:
         return False
     return {'mista': out, 'obdobi': raw.get('obdobi', ''), 'zdroj': raw.get('zdroj', 'Policie ČR'),
             'url': raw.get('url', 'https://policie.gov.cz/statistiky-dopravni-nehodovosti-za-rok-2026'),
-            'najednou': int(raw.get('najednou', 1)), 'sance': float(raw.get('sance', 0.35))}
+            'najednou': int(raw.get('najednou', 1)), 'sance': float(raw.get('sance', 0.35)), 'stromy': [list(t) for t in sorted(stromy)]}
 
 
 if __name__ == '__main__':                     # samokontrola: shluk a přichycení na krajnici
