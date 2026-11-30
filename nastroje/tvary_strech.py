@@ -1,12 +1,13 @@
-# tvar střechy z laseru DMP 1G (body třídy 6 v půdorysu zmenšeném o 0,5 m): plochá, nebo sedlová / valbová složená z dílů
+# tvar střechy z povrchu DMP OK (pixely 0,5 m v půdorysu zmenšeném o 0,5 m), kde je nejistý, z laseru DMP 1G (body třídy 6):
+# plochá, nebo sedlová / valbová složená z dílů
 # Díly jsou obdélníky jako v prep.py (roof_parts: hlavní křídlo, příčné křídlo, L, T, kříž) a render.html z nich kreslí
 # horní obálku. Pro každý díl se zkouší hřeben podél delší i kratší strany, sedlo i valba a posun půdorysu vůči laseru.
 # -> assets/tvary_strech.json: id budovy -> [tvar, sklon °, [[lon, lat, úhel hřebene ° od východu proti směru hodin, délka podél hřebene, šířka], …]]
-# jen jisté případy, ostatní chybí. Spouštět po dmp_fetch.py z kořene repa: .venv/bin/python nastroje/tvary_strech.py
-import glob, itertools, json, math
+# jen jisté případy, ostatní chybí. Spouštět po dmp_fetch.py a dmp_vysky.py z kořene repa: .venv/bin/python nastroje/tvary_strech.py
+import glob, itertools, json, math, os, sys
 import numpy as np
 
-MIN_BODU, MIN_HUSTOTA = 25, 0.4      # na střechách rodinných domů vzorku (Staré Splavy) kolem 1,1 bodu/m²
+MIN_BODU, MIN_HUSTOTA = 25, 0.4      # laser na střechách rodinných domů (Staré Splavy) kolem 1,1 bodu/m², DMP OK 4 pixely/m²
 POSUN = [(dx, dy) for dx in np.arange(-1.5, 1.51, 0.5) for dy in np.arange(-1.5, 1.51, 0.5)]   # půdorys z Overture bývá vůči laseru posunutý
 
 
@@ -143,19 +144,27 @@ def budovy():
 
 
 def sheet(f):
-    """z jednoho listu -> ({index budovy: body třídy 6 v zmenšeném půdorysu}, {index: výšky terénu v pásu 1–14 m kolem})"""
-    import laspy, shapely
-    global PS, RING
+    """list DMP OK -> {index budovy: (pixely DMP OK v zmenšeném půdorysu opravené o posun, výšky terénu DMR 5G v pásu 1–14 m,
+    body laseru třídy 6 v zmenšeném půdorysu)}"""
+    import shapely
+    from nastroje import dmpok
+    global PS, RING, POSUNY
     if 'PS' not in globals():
         P = budovy()[1]; PS = shapely.buffer(P, -0.5); RING = shapely.difference(shapely.buffer(P, 14), shapely.buffer(P, 1))
-    l = laspy.read(f); X, Y, Z, C = np.array(l.x), np.array(l.y), np.array(l.z), np.array(l.classification); out = ({}, {})
-    for cls, polys, o in ((6, PS, out[0]), (2, RING, out[1])):
-        m = C == cls
-        if not m.any(): continue
-        pi, ti = shapely.STRtree(shapely.points(X[m], Y[m])).query(polys, predicate='contains')
-        q = np.argsort(pi); pi, ti = pi[q], ti[q]; xyz = np.column_stack([X[m], Y[m], Z[m]])
-        u, st = np.unique(pi, return_index=True); st = list(st) + [len(pi)]
-        for j, k in enumerate(u): o[int(k)] = xyz[ti[st[j]:st[j + 1]]] if cls == 6 else xyz[ti[st[j]:st[j + 1]], 2]
+        POSUNY = json.load(open('build/dmpok/posuny.json')) if os.path.exists('build/dmpok/posuny.json') else {}
+    n = os.path.basename(f)[:-4]; r = dmpok.rastr(f); R, X0, Y0, px = r
+    ext = shapely.box(X0, Y0 - R.shape[0] * px, X0 + R.shape[1] * px, Y0); po = POSUNY.get(n, dmpok.POSUN_VYCHOZI)
+    zem = dmpok.laz(f'build/dmr/{n}.laz'); L = dmpok.laz(f'build/dmp/{n}.laz', 6) if os.path.exists(f'build/dmp/{n}.laz') else np.zeros((0, 3))
+    out = {}
+    for xyz, polys, j in ((zem, RING, 1), (L, PS, 2)):
+        if not len(xyz): continue
+        ks = shapely.STRtree(polys).query(ext)
+        pi, ti = shapely.STRtree(shapely.points(xyz[:, :2])).query(polys[ks], predicate='contains')
+        for k in np.unique(pi): out.setdefault(int(ks[k]), [np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3))])[j] = xyz[ti[pi == k]][:, 2] if j == 1 else xyz[ti[pi == k]]
+    for k in shapely.STRtree(PS).query(ext):
+        if PS[k].is_empty: continue
+        o = dmpok.pixely(r, PS[k])
+        if len(o): o[:, 2] -= po; out.setdefault(int(k), [np.zeros((0, 3)), np.zeros(0), np.zeros((0, 3))])[0] = o
     return out
 
 
@@ -169,25 +178,46 @@ def zemepisne(D, Ti):
     return out
 
 
+def vyber(poly, ok, laser, zem, zdroj=None):
+    """tvar pro budovu: z DMP OK; z laseru, když DMP OK nejistý a výšky obou souhlasí (do 1,5 m), nebo když dmp_vysky.py
+    poznal stavbu pod stromy (zdroj 'laser'); pod stromy bez laseru nic. -> (tvar, sklon, díly, odkud) nebo None"""
+    if zdroj == 'pod stromy': return None
+    if zdroj != 'laser' and len(ok):
+        r = tvar(poly, ok, zem)
+        if r[0]: return r[0], r[1], r[2], 'dmpok'
+    if len(laser) and (zdroj == 'laser' or (len(ok) and abs(np.median(ok[:, 2]) - np.median(laser[:, 2])) <= 1.5)):
+        r = tvar(poly, laser, zem)
+        if r[0]: return r[0], r[1], r[2], 'laser'
+    return None
+
+
 if __name__ == '__main__':
     from multiprocessing import Pool
     from pyproj import Transformer
-    # jediný zdroj tvaru je laser; ortofoto sklon ani hřeben nezměří, takže novější zdroj, který by ho opravil, tu není
-    print('laser DMP 1G: skenováno 2009–2013 (datum listu ČÚZK neuvádí). Dům postavený nebo přestavěný později má tvar podle stavu\n'
-          'při skenování, nebo žádný; oprava: assets/upresneni.json "b": {id: {"r": tvar}}', flush=True)
+    sys.path.insert(0, '.')
+    from nastroje import dmpok
+    # ortofoto sklon ani hřeben nezměří; DMP OK je z leteckých snímků (aktualizace po 2 letech), laser jen doplňuje
+    print('výškopis ČÚZK:', dmpok.roky(), '\nDům postavený nebo přestavěný po snímkování má tvar podle stavu při snímkování, nebo žádný;'
+          ' oprava: assets/upresneni.json "b": {id: {"r": tvar}}', flush=True)
+    fs = sorted(glob.glob('build/dmpok/*.tif'))
+    if not fs: sys.exit('chybí build/dmpok/*.tif (DMP OK), spusť nejdřív python dmp_fetch.py a python dmp_vysky.py')   # jinak by přepsal tvary prázdnými
     ids, P = budovy()
-    with Pool(4) as p: listy = p.map(sheet, sorted(glob.glob('build/dmp/*.laz')))
-    acc, zem = {}, {}
-    for o, g in listy:
-        for k, v in o.items(): acc.setdefault(k, []).append(v)
-        for k, v in g.items(): zem.setdefault(k, []).append(v)
+    with Pool(4) as p: listy = p.map(sheet, fs)
+    acc = {}
+    for o in listy:
+        for k, v in o.items():
+            q = acc.setdefault(k, [[], [], []])
+            for j in range(3): q[j].append(v[j])
+    zdroje = {k: v[9] for k, v in json.load(open('build/dmp_vysky.json')).items() if len(v) > 9} if os.path.exists('build/dmp_vysky.json') else {}
+    if not zdroje: print('chybí build/dmp_vysky.json se zdrojem výšek (spusť nejdřív dmp_vysky.py): tvary i nad stavbami pod stromy budou z DMP OK', flush=True)
     res, stat = {}, {}
     Ti = Transformer.from_crs(5514, 4326, always_xy=True)
-    for k, v in acc.items():
+    for k, (ok, zem, laser) in sorted(acc.items()):
         # nad 650 m² kreslí prep.py střechu plochou tak jako tak
-        if P[k].geom_type != 'Polygon' or not 25 <= P[k].area <= 650 or k not in zem: continue
-        r, sklon, D, e = tvar(P[k], np.vstack(v), float(np.median(np.concatenate(zem[k]))))
-        q = r or 'nejisté: ' + e.get('proc', '?'); stat[q] = stat.get(q, 0) + 1
-        if r: res[ids[k]] = [r, sklon, zemepisne(D, Ti)]
+        zem = np.concatenate(zem)
+        if P[k].geom_type != 'Polygon' or not 25 <= P[k].area <= 650 or len(zem) < 2: continue
+        r = vyber(P[k], np.vstack(ok), np.vstack(laser), float(np.median(zem)), zdroje.get(ids[k]))
+        q = f'{r[0]} ({r[3]})' if r else 'nejisté'; stat[q] = stat.get(q, 0) + 1
+        if r: res[ids[k]] = [r[0], r[1], zemepisne(r[2], Ti)]
     json.dump(res, open('assets/tvary_strech.json', 'w'), separators=(',', ':'))
     print(json.dumps(stat, ensure_ascii=False, indent=1))
