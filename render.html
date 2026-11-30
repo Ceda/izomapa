@@ -1085,20 +1085,32 @@ function pamModely(W, R, X) {
 
   // ploty, živé ploty, zdi, vedení
   const L = newBuf();
-  const hedgeCol = SEASON_ID === 3 ? [0.20, 0.30, 0.20] : SEASON_ID === 2 ? [0.36, 0.42, 0.20] : [0.24, 0.44, 0.22];
-  for (const [kind, h, col, w] of [['fence', 1.25, [0.40, 0.38, 0.35], 0.06], ['hedge', 1.6, hedgeCol, 0.9], ['wall', 1.2, [0.62, 0.60, 0.56], 0.35]]) {
-    for (const pl of scene.lines[kind]) for (let i = 0; i < pl.length - 1; i++) {
-      const [x0, y0, z0] = pl[i], [x1, y1, z1] = pl[i + 1];
-      const len = Math.hypot(x1 - x0, y1 - y0); if (len < 0.1) continue;
-      const nx = -(y1 - y0) / len * w / 2, ny = (x1 - x0) / len * w / 2;
-      const aw = [0, 1, 1, 0];
-      const A = (x, y, z) => tv(x, y, z);
-      pushQuad(L, A(x0 + nx, y0 + ny, z0 - 0.3), A(x1 + nx, y1 + ny, z1 - 0.3), A(x1 + nx, y1 + ny, z1 + h), A(x0 + nx, y0 + ny, z0 + h), col, aw);
-      pushQuad(L, A(x1 - nx, y1 - ny, z1 - 0.3), A(x0 - nx, y0 - ny, z0 - 0.3), A(x0 - nx, y0 - ny, z0 + h), A(x1 - nx, y1 - ny, z1 + h), col, aw);
-      pushQuad(L, A(x0 + nx, y0 + ny, z0 + h), A(x1 + nx, y1 + ny, z1 + h), A(x1 - nx, y1 - ny, z1 + h), A(x0 - nx, y0 - ny, z0 + h), col.map((v) => v * 1.1), aw);
-      if (kind === 'fence') for (let d = 0; d < len; d += 2.5) {
+  const hedgeCol = SEASON_ID === 3 ? [0.22, 0.30, 0.22] : SEASON_ID === 2 ? [0.36, 0.40, 0.22] : [0.27, 0.40, 0.24];
+  const hedgeTop = (x, y) => 1.05 + 0.25 * ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;   // nerovný vršek, stejný ve společném bodě úseků
+  const FENCE = [0.66, 0.60, 0.50], FPOST = [0.42, 0.37, 0.31];
+  // svislý pás podél úseku od výšky b do t (nad terénem); ht = výška vršku v bodě (živý plot)
+  const band = (x0, y0, z0, x1, y1, z1, w, b, t0, t1, col) => {
+    const len = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / len * w / 2, ny = (x1 - x0) / len * w / 2, aw = [0, 1, 1, 0], A = tv;
+    pushQuad(L, A(x0 + nx, y0 + ny, z0 + b), A(x1 + nx, y1 + ny, z1 + b), A(x1 + nx, y1 + ny, z1 + t1), A(x0 + nx, y0 + ny, z0 + t0), col, aw);
+    pushQuad(L, A(x1 - nx, y1 - ny, z1 + b), A(x0 - nx, y0 - ny, z0 + b), A(x0 - nx, y0 - ny, z0 + t0), A(x1 - nx, y1 - ny, z1 + t1), col, aw);
+    pushQuad(L, A(x0 + nx, y0 + ny, z0 + t0), A(x1 + nx, y1 + ny, z1 + t1), A(x1 - nx, y1 - ny, z1 + t1), A(x0 - nx, y0 - ny, z0 + t0), col.map((v) => v * 1.1), aw);
+  };
+  for (const kind of ['fence', 'hedge', 'wall']) for (const pl of scene.lines[kind]) for (let i = 0; i < pl.length - 1; i++) {
+    const [x0, y0, z0] = pl[i], [x1, y1, z1] = pl[i + 1];
+    const len = Math.hypot(x1 - x0, y1 - y0); if (len < 0.1) continue;
+    if (kind === 'wall') band(x0, y0, z0, x1, y1, z1, 0.35, -0.3, 1.2, 1.2, [0.62, 0.60, 0.56]);
+    else if (kind === 'hedge') band(x0, y0, z0, x1, y1, z1, 0.8, -0.3, hedgeTop(x0, y0), hedgeTop(x1, y1), hedgeCol);
+    else {   // laťkový plot: dvě příčky, laťky po 20 cm (průhledný, ne stěna), sloupky po 2,5 m
+      const h = 1.1, ang = Math.atan2(y1 - y0, x1 - x0);
+      band(x0, y0, z0, x1, y1, z1, 0.04, h - 0.25, h - 0.17, h - 0.17, FENCE);
+      band(x0, y0, z0, x1, y1, z1, 0.04, 0.15, 0.23, 0.23, FENCE);
+      for (let d = 0.1; d < len; d += 0.2) {
         const t = d / len, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
-        pushBox(L, frameAt(x, y, z, 0), -0.07, 0.07, -0.07, 0.07, -0.3, h + 0.15, [0.30, 0.28, 0.26], [0, 1, 0, 0]);
+        pushBox(L, frameAt(x, y, z, ang), -0.035, 0.035, -0.012, 0.012, -0.1, h, FENCE, [0, 1, 0, 0]);
+      }
+      for (let d = 0; d < len; d += 2.5) {
+        const t = d / len;
+        pushBox(L, frameAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, ang), -0.05, 0.05, -0.05, 0.05, -0.3, h + 0.05, FPOST, [0, 1, 0, 0]);
       }
     }
   }

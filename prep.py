@@ -1645,6 +1645,12 @@ for _, r in inf.iterrows():
         l = l.segmentize(4.0)
         xs_, ys_ = np.array(l.coords).T
         lines_out[kk].append([[round(x, 2), round(y, 2), round(float(zz), 2)] for x, y, zz in zip(xs_, ys_, ground(xs_, ys_))])
+if os.path.exists('assets/ploty_odhad.json'):     # ploty odhadnuté z katastru (nastroje/ploty.py), výjimky v upresneni.json "ploty_skryt"
+    _skryt = shapely.unary_union([Point(*to_local(lo, la)).buffer(5) for la, lo in UP.get('ploty_skryt', [])])
+    for q in json.load(open('assets/ploty_odhad.json', encoding='utf-8')):
+        for l in lines(LineString([to_local(lo, la) for la, lo in q['q']]).difference(_skryt).intersection(AREA)):
+            xs_, ys_ = np.array(l.segmentize(4.0).coords).T
+            lines_out[q['k']].append([[round(x, 2), round(y, 2), round(float(zz), 2)] for x, y, zz in zip(xs_, ys_, ground(xs_, ys_))])
 for k in props: props[k] = [[round(v, 3) for v in q] for q in props[k]]
 cars = [[round(x, 2), round(y, 2), round(float(ground(x, y)), 2), round(a, 3), ci] for x, y, a, ci in cars]
 cars += [[round(x, 2), round(y, 2), round(z, 2), round(a, 3), ci] for x, y, z, a, ci in ROOF_CARS if AREA.contains(Point(x, y))]   # parkoviště na střechách
