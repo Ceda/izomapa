@@ -54,6 +54,7 @@
     btn.addEventListener('click', () => (hra.active ? hra.stop() : hra.start()));
     end.addEventListener('click', () => hra.stop());
     if (o.dostupna) setInterval(() => { const ok = o.dostupna(); btn.hidden = !ok; if (!ok) hra.stop(); }, 1000);
+    if (new URLSearchParams(location.search).get('hra') === o.id) setTimeout(() => hra.start(), 1500);   // ?hra=<id>: hra se spustí sama (zkoušení)
     return hra;
   }
 

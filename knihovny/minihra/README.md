@@ -12,4 +12,6 @@ const hra = Izomapa.getLib('minihra').create(api, {
 api.onFrame((ctx, view) => { if (!hra.active) return; /* hra.keys.up/down/left/right/action */ hra.follow(x, y); hra.hud('Body: 3'); });
 ```
 
+Vyzkoušet: `?hra=<id>` hru po načtení spustí sama.
+
 V `manifest.json` doplňku: `"libs": ["minihra"]`. Když hra neběží, nestojí nic (kromě kontroly `dostupna` jednou za sekundu).
