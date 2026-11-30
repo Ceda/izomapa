@@ -270,7 +270,8 @@
       }
 
       const hra = api.getLib('minihra').create(api, {
-        id: ID, ikona: '🚢', nazev: 'Řídit parník', napoveda: 'Ilustrační hra: ▲▼ plyn, ◀▶ kormidlo, Esc konec. Vozíš cestující mezi zastávkami.',
+        id: ID, ikona: '🚢', nazev: 'Řídit parník', napoveda: 'Ilustrační hra: vozíš cestující mezi zastávkami. Esc konec.',
+        klavesy: { up: 'plyn +', down: 'plyn −', left: 'kormidlo', right: 'kormidlo', action: 'znovu u mola' },
         dostupna: () => { const e = api.getEnvironment(); return !!L()?.ships?.length && e.season !== 'winter' && e.night < 0.5; },
         onStart() { s = null; hudTxt = ''; }, onStop() { s = null; },
       });
