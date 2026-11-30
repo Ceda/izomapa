@@ -72,6 +72,9 @@
   }
   const zaDojezd = (u, now) => (now <= u.do ? 10 + 2 * u.n : Math.max(2, u.n));   // body za dovezené: včas víc, pozdě méně
   const lidi = (n) => `${n} ${n < 5 ? 'lidi' : 'lidí'}`;
+  // úspěchy (m = uložené {bez, foto, plach, n: převržených plachetnic celkem}) jako řádek pro konec hry
+  const USPECHY = [['bez', 'Bez škrábnutí'], ['foto', 'Fotograf Lochnesky'], ['plach', 'Postrach plachtařů']], PLACH = 5;
+  const uspechyTxt = (m) => USPECHY.map(([k, n]) => `${n} ${m[k] ? '✓' : k === 'plach' ? `${Math.min(m.n || 0, PLACH)}/${PLACH}` : '–'}`).join(', ');
   // chůze postavy po lomené čáře p.cesta rychlostí 1,3 m/s od času p.t0: poloha, směr, úsek i a jestli došla
   function chuze(p, now) {
     let w = Math.max(0, (now - p.t0) / 1000 * 1.3);
@@ -150,6 +153,11 @@
       const hlaska = (t, ms = 2500) => { s.msg = [t, Date.now() + ms]; };
       // všechny body a hlášky jdou tudy: skóre nejde pod nulu, hláška ukáže změnu
       const udalost = (b, t, ms) => { s.body = Math.max(0, s.body + b); hlaska(t + (b ? ` ${b > 0 ? '+' : '−'}${Math.abs(b)}` : ''), ms); };
+      // úspěchy v localStorage (jen try/catch: soukromé okno, zakázané úložiště); nový ukáže hlášku
+      const KLIC = 'izomapa-minihra-rizeni_lodi-uspechy';
+      const mam = (() => { try { return JSON.parse(localStorage.getItem(KLIC)) || {}; } catch { return {}; } })();
+      const uloz = () => { try { localStorage.setItem(KLIC, JSON.stringify(mam)); } catch { /* bez úložiště jen do konce stránky */ } };
+      const ziskej = (k) => { if (mam[k]) return; mam[k] = 1; uloz(); hlaska(`Úspěch: ${USPECHY.find((u) => u[0] === k)[1]}!`, 5000); };
       const bublina = (x, y, z, text, ms = 2500) => s.bub.push({ x, y, z, text, do: Date.now() + ms });
       const naPalube = () => s.u?.faze === 'veze';
       const nesMisto = (voda) => {                          // příšera 18–26 m před přídí (podle rychlosti), na volné vodě a na očích
@@ -176,7 +184,7 @@
           let k = 0;
           for (const p of s.lide) if (p.f === 'ceka') { p.f = 'nastupuje'; p.t0 = now + 500 * k++; p.cesta = [p.cesta[0], palu]; }
           if (s.lide.some((p) => p.f === 'nastupuje' && chuze(p, now).hotovo)) s.lide = s.lide.filter((p) => !(p.f === 'nastupuje' && chuze(p, now).hotovo));
-          if (!s.lide.some((p) => p.f === 'nastupuje')) { u.faze = 'veze'; s.kind += 'p'; udalost(0, `Nastoupili, dovez ${lidi(u.n)} do: ${s.cile[u.b].nazev}`, 4000); }
+          if (!s.lide.some((p) => p.f === 'nastupuje')) { u.faze = 'veze'; s.kind += 'p'; s.skrab = false; udalost(0, `Nastoupili, dovez ${lidi(u.n)} do: ${s.cile[u.b].nazev}`, 4000); }
           return;
         }
         if (!s.lide.some((p) => p.f === 'vystupuje')) {     // začátek výstupu: z paluby na molo, odtud od vody pryč (z konce mola ke břehu)
@@ -193,6 +201,7 @@
           for (const p of s.lide) if (p.f === 'vystupuje') p.f = 'odchazi';
           udalost(b, `${c.nazev}: dovezl jsi ${lidi(u.n)} ${vcas ? 'včas' : 'pozdě'}`, 4000);
           bublina(c.mx, c.my, gz(c.mx, c.my) + 2, vcas ? 'Děkujeme!' : 'Konečně…');
+          if (!s.skrab) ziskej('bez');                      // celá cesta s cestujícími bez nárazu, mělčiny a srážky
           const bl = s.cile.map((q, i) => [Math.hypot(q.x - c.x, q.y - c.y), i]).filter(([, i]) => i !== u.b).sort((p, q) => p[0] - q[0]);
           ukol(bl[Math.floor(Math.random() * Math.min(3, bl.length))][1]);   // další hlouček čeká na některé z blízkých zastávek
         }
@@ -215,15 +224,15 @@
           if (b.kind === 'sl') {
             if (b.imun > now) continue;
             b.imun = now + 3000; b.t = null; b.wait = 3; odstrc(b, b, now, voda);
-            udalost(-2, 'Šplouch! Odstrčil jsi šlapadlo.'); bublina(b.x, b.y, gz(b.x, b.y) + 1.5, 'Šplouch!');
+            s.skrab = true; udalost(-2, 'Šplouch! Odstrčil jsi šlapadlo.'); bublina(b.x, b.y, gz(b.x, b.y) + 1.5, 'Šplouch!');
           } else {
             b.skryt_do = now + 20000; s.prevr.push({ ...b, t0: now }); s.v *= 0.6;
-            udalost(-3, 'Převrhl jsi plachetnici!'); bublina(b.x, b.y, gz(b.x, b.y) + 1, 'Hej, kapitáne!', 3500);
+            s.skrab = true; udalost(-3, 'Převrhl jsi plachetnici!'); mam.n = (mam.n || 0) + 1; uloz(); if (mam.n >= PLACH) ziskej('plach'); bublina(b.x, b.y, gz(b.x, b.y) + 1, 'Hej, kapitáne!', 3500);
           }
         }
         for (const k of srazky(s, lib.kajaky || [], now)) {
           k.ref.skryt_do = now + 8000; const o = { ...k, moving: false }; odstrc(o, k, now, voda);
-          udalost(-2, 'Šplouch! Kajak odletěl stranou.'); bublina(k.x, k.y, gz(k.x, k.y) + 1.2, 'Šplouch!');
+          s.skrab = true; udalost(-2, 'Šplouch! Kajak odletěl stranou.'); bublina(k.x, k.y, gz(k.x, k.y) + 1.2, 'Šplouch!');
         }
         const pl = s.plaze.find((P) => trup(s).some(([x, y]) => P.A.dist(x, y) < ZONA));
         if (pl && pl !== s.plaz) hlaska(`${pl.nazev}: koupající, jen pomalu!`, 3000);
@@ -256,7 +265,7 @@
         }
         const d = Math.hypot(N.mx - s.x, N.my - s.y);
         N.foto = !s.foto && nt > 2 && nt < 18 && d > 6 && d < 45 && Math.abs(s.v) < 2.5 ? N.foto + dt : 0;
-        if (N.foto >= 3) { s.foto = now; udalost(0, 'Cvak! Máš fotku Lochnesky.', 4000); }
+        if (N.foto >= 3) { s.foto = now; udalost(0, 'Cvak! Máš fotku Lochnesky.', 4000); ziskej('foto'); }
         if (nt > NEP) { s.nes = null; s.nesT = now + (90 + Math.random() * 60) * 1000; }
       }
 
@@ -286,16 +295,16 @@
         const now = Date.now(), dt = Math.min(0.1, view.dt || 0), k = hra.keys, voda = lib.voda, { sx, ox, oy } = view;
         const u = s.u;
         if (s.konec) { if (k.action && !pk.action) { s = null; pk.action = true; return; } }
-        else if (s.potop) { if (now - s.potop > 4500) s.konec = `Parník se potopil. Lochneska děkuje za oběd. Body ${s.body}, rekord ${hra.best(s.body)}. Mezerník = znovu u mola.`; }
+        else if (s.potop) { if (now - s.potop > 4500) s.konec = `Parník se potopil. Lochneska děkuje za oběd. Body ${s.body}, rekord ${hra.best(s.body)}. Úspěchy: ${uspechyTxt(mam)}. Mezerník = znovu u mola.`; }
         else {
           const drzi = u && (u.faze === 'nastup' || u.faze === 'vystup');   // u mola při nástupu a výstupu loď stojí
           if (drzi) { s.g = 1; pk.up = k.up; pk.down = k.down; } else paka(s, k, pk);
           const br = plavba(s, drzi ? {} : k, dt, voda), zpet = s.mel?.dir < 0 ? '▲' : '▼';
           if (br === 'naraz') {
-            s.otres = now + 700; udalost(-5, `Bum! Náraz do břehu. Couvni (${zpet}).`);
+            s.otres = now + 700; s.skrab = true; udalost(-5, `Bum! Náraz do břehu. Couvni (${zpet}).`);
             if (naPalube()) { udalost(-3, 'Cestující se lekli!'); bublina(s.x, s.y, gz(s.x, s.y) + 3, 'Áááá!'); }
           } else if (br === 'melcina') {
-            udalost(-2, `Mělčina! Uvízl jsi, vycouvej (${zpet}).`, 4000);
+            s.skrab = true; udalost(-2, `Mělčina! Uvízl jsi, vycouvej (${zpet}).`, 4000);
             if (naPalube()) { udalost(-2, `Mělčina, cestující se lekli! Vycouvej (${zpet}).`, 4000); bublina(s.x, s.y, gz(s.x, s.y) + 3, 'Co to bylo?'); }
           }
           kolize(lib, now);
@@ -470,7 +479,7 @@
         let t;
         if (s.konec) t = s.konec;
         else {
-          const msg = s.msg && now < s.msg[1] ? s.msg[0] : now - s.t0 < 6000 ? 'Ilustrační hra: ▲▼ plyn, ◀▶ kormidlo, Esc konec.' : '';
+          const msg = s.msg && now < s.msg[1] ? s.msg[0] : now - s.t0 < 6000 ? `Ilustrační hra: ▲▼ plyn, ◀▶ kormidlo, Esc konec. Úspěchy: ${uspechyTxt(mam)}` : '';
           let ut = '';
           if (U) {
             const a = toImg(s.x, s.y, 0), p = toImg(cil.x, cil.y, 0), d = Math.round(Math.hypot(cil.x - s.x, cil.y - s.y)), zb = Math.round((U.do - now) / 1000);
