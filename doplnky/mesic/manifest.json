@@ -1,0 +1,9 @@
+{
+  "id": "mesic",
+  "name": "Měsíc nad vodou",
+  "version": "1.0.0",
+  "description": "Za noci, kdy je Měsíc nad obzorem, se na hladině jezera a větších rybníků třpytí měsíční cesta ve směru k Měsíci (jas a šířka podle fáze, výšky a větru); štítek ukazuje fázi a východ nebo západ Měsíce. Poloha i fáze se počítají v prohlížeči.",
+  "hook": "overlay_hook.py",
+  "scripts": ["mesic.js"],
+  "styles": ["mesic.css"]
+}

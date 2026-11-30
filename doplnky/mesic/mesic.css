@@ -1,0 +1,10 @@
+/* Štítek „🌔 Měsíc dorůstá, 78 % · zapadá 3:12“ nad štítkem radaru vpravo dole */
+.mesic-stitek {
+  position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 100px);
+  max-width: calc(100vw - 32px); padding: 3px 8px; font-family: var(--display); font-size: .78rem; font-variant-numeric: tabular-nums;
+  color: var(--ink); background: var(--panel); border: 2px solid var(--edge); box-shadow: 2px 2px 0 rgba(0, 0, 0, .35);
+}
+.mesic-stitek[hidden] { display: none; }
+@media (max-width: 640px) {
+  .mesic-stitek { right: auto; left: max(10px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 108px); max-width: calc(100vw - 80px); font-size: .7rem; }
+}

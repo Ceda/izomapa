@@ -1,0 +1,5 @@
+{
+  "_pozn": "Měsíc nad vodou. Zapnutí: zkopíruj do assets/doplnky/mesic.json (stačí i {}). Vodu bere stejně jako doplněk mlha: obrys jezera z assets/doplnky/lode.json (voda), rybníky z dat čtverců (rybniky_ha = nejmenší plocha v ha, 0 = bez rybníků), do voda níže jen další ruční plochy [[lat, lon], …] z ortofota ČÚZK. Vyzkoušení: ?mesic=1 v adrese mapy (úplněk nad obzorem hned).",
+  "rybniky_ha": 2,
+  "voda": []
+}
