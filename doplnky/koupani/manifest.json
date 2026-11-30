@@ -1,0 +1,9 @@
+{
+  "id": "koupani",
+  "name": "Kvalita koupací vody",
+  "version": "1.0.0",
+  "description": "Poslední výsledek odběru koupací vody u pláží (MZd koupaci-vody.cz, v Libereckém kraji i teplota a poznámka z KHS) z nastroje/koupani.py; zblízka cedulka s kapkou, kliknutím bublina s datem odběru, hodnocením a odkazem na zdroj.",
+  "hook": "overlay_hook.py",
+  "scripts": ["koupani.js"],
+  "styles": []
+}
