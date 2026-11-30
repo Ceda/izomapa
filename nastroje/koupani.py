@@ -35,7 +35,7 @@ def mzd_mista(features):
         except (KeyError, TypeError, ValueError): continue
         st = str(a.get('lastEvaluationResult') or '')
         out.append({'nazev': str(a.get('title') or '').strip()[:80], 'lat': round(lat, 6), 'lon': round(lon, 6),
-                    'datum': datum(a.get('lastEvaluationDate')), 'stupen': int(st) if st in '12345' and st else None,
+                    'datum': datum(a.get('lastEvaluationDate')), 'stupen': int(st) if st in ('1', '2', '3', '4', '5') else None,
                     'kraj': a.get('province') or ''})
     return [m for m in out if m['nazev']]
 
@@ -53,7 +53,7 @@ def khs_parse(t):
             if not d: continue
             tm = re.search(r'teplota vody\s*(\d+(?:,\d+)?)\s*°C', txt)
             pozn = re.sub(r'^\s*teplota vody\s*\d+(?:,\d+)?\s*°C\s*,?\s*', '', txt).strip()
-            odbery.append({'datum': d, 'stupen': int(ico) if ico in '12345' else None,
+            odbery.append({'datum': d, 'stupen': int(ico) if ico in ('1', '2', '3', '4', '5') else None,
                            'teplota': float(tm[1].replace(',', '.')) if tm else None, 'pozn': pozn[:120] or None})
         out[m[1]] = {'nazev': html.unescape(m[2]).strip(), 'odber': max(odbery, key=lambda o: o['datum']) if odbery else None}
     return out
@@ -77,11 +77,13 @@ def sparuj(nazev, khs):
 
 def spoj(mista, khs):
     """místa MZd doplněná o teplotu a poznámku z KHS, když je odběr KHS aspoň tak čerstvý jako ten v MZd"""
-    out = []
+    out, pouzite = [], set()
     for m in mista:
         r = {'nazev': m['nazev'], 'lat': m['lat'], 'lon': m['lon'], 'datum': m['datum'], 'stupen': m['stupen'],
              'teplota': None, 'pozn': None, 'zdroj': 'mzd', 'url': 'https://www.koupaci-vody.cz/'}
         slug = sparuj(m['nazev'], khs) if khs else None
+        if slug in pouzite: slug = None                # dvě místa MZd na jedno místo KHS: druhé bez cizí teploty
+        pouzite.add(slug)
         o = slug and khs[slug]['odber']
         if slug: r.update(url=f'{KHS}/koupaci-sezona/{slug}', zdroj='khs', nazev=khs[slug]['nazev'])
         if o and (not m['datum'] or o['datum'] >= m['datum']):
@@ -99,10 +101,12 @@ def _test():
     assert k['vodni-nadrz-mseno-jablonec-nad-nisou']['odber']['teplota'] == 19.7
     assert sparuj('Máchovo jezero - pláž hotelu Port', k) == 'machovo-jezero-plaz-u-hotelu-port'
     assert sparuj('Máchovo jezero - Borný', k) is None and sparuj('Máchovo jezero - Doksy', k) == 'machovo-jezero-doksy'
+    assert sparuj('Máchovo jezero - Kluček', {'machovo-jezero-klucek': {'nazev': 'Máchovo jezero – Klůček'}}) == 'machovo-jezero-klucek'
     m = mzd_mista([{'attributes': {'title': 'Máchovo jezero - Doksy', 'lastEvaluationDate': '17.08.2026', 'lastEvaluationResult': '2'},
                     'geometry': {'x': 14.6467, 'y': 50.5753}}, {'attributes': {'title': 'Bez polohy'}, 'geometry': None}])
     assert len(m) == 1 and m[0]['datum'] == '2026-08-17' and m[0]['stupen'] == 2
     r = spoj(m, k)[0]
+    assert sorted(x['zdroj'] for x in spoj(m + m, k)) == ['khs', 'mzd']
     assert (r['datum'], r['stupen'], r['teplota'], r['zdroj']) == ('2026-08-24', 3, 21.3, 'khs') and r['url'].endswith('/machovo-jezero-doksy')
     print('self-check OK')
 
