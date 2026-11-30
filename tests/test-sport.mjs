@@ -18,3 +18,11 @@ const noc = (h) => 1.78e9 - (1.78e9 % 86400) + h * 3600;
 for (let d = 0; d < 60; d++) { assert(!hra(H[0], 0, noc(2) + d * 86400, 'summer', false), 'fotbal ve 2 h'); assert(!hra(H[3], 3, noc(15) + d * 86400, 'winter', false), 'volejbal v zimě'); }
 assert(Array.from({ length: 60 }, (_, d) => hra(H[0], 0, noc(17) + d * 86400, 'summer', false)).some(Boolean), 'fotbal se nikdy nehraje');
 console.log('sport OK');
+// dresy klubu (7. pole hřiště): trénink v obou sadách klubu, zápas domácí v klubových
+const KL = [['#2f6fd1', '#2f6fd1'], ['#f2c230', '#2f6fd1']], pk = [...H[0], KL];
+for (let loc = 1.78e9; loc < 1.78e9 + 86400; loc += 1800) {
+  const gk = hra(pk, 0, loc, 'summer', true);
+  assert.deepStrictEqual(gk.dres[0], KL[0], 'domácí v dresech klubu');
+  if (!gk.zapas) assert.deepStrictEqual(gk.dres[1], KL[1], 'trénink v druhé sadě klubu');
+}
+console.log('sport dresy klubu OK');
