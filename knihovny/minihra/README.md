@@ -14,6 +14,7 @@ const hra = Izomapa.getLib('minihra').create(api, {
   popis: () => 'Rekord 12 b.',                                // řádek v nabídce her (text nebo funkce)
   dostupna: () => api.getEnvironment().season !== 'winter',   // jinak je v nabídce zašedlá a běžící hra skončí
   kdy: 'Jen mimo zimu.',                                      // proč teď nejde hrát (v nabídce)
+  souhrn: () => `Body ${body}, rekord ${hra.best(body)}`,   // po konci hry (i po Esc) se chvíli ukáže dole
   onStart() {}, onStop() {},
 });
 api.onFrame((ctx, view) => {
