@@ -271,7 +271,8 @@
       }
 
       const hra = api.getLib('minihra').create(api, {
-        id: ID, ikona: '🚢', nazev: 'Řídit parník', napoveda: 'Ilustrační hra: vozíš cestující mezi zastávkami. Plyn ↑↓ nebo telegraf, kormidlo ←→ nebo kolo. Esc konec.',
+        id: ID, ikona: '🚢', nazev: 'Řídit parník', napoveda: 'Ilustrační hra: vozíš cestující mezi zastávkami. Esc konec.',
+        klavesy: { up: 'plyn +', down: 'plyn −', left: 'kormidlo', right: 'kormidlo', action: 'znovu u mola' },
         dostupna: () => { const e = api.getEnvironment(); return !!L()?.ships?.length && e.season !== 'winter' && e.night < 0.5; },
         onStart() { s = null; hudTxt = ''; }, onStop() { s = null; },
       });
@@ -518,7 +519,7 @@
         let t;
         if (s.konec) t = s.konec;
         else {
-          const msg = s.msg && now < s.msg[1] ? s.msg[0] : now - s.t0 < 6000 ? `Ilustrační hra: ▲▼ plyn, ◀▶ kormidlo, Esc konec. Úspěchy: ${uspechyTxt(mam)}` : '';
+          const msg = s.msg && now < s.msg[1] ? s.msg[0] : now - s.t0 < 6000 ? `Úspěchy: ${uspechyTxt(mam)}` : '';
           let ut = '';
           if (U) {
             const a = toImg(s.x, s.y, 0), p = toImg(cil.x, cil.y, 0), d = Math.round(Math.hypot(cil.x - s.x, cil.y - s.y)), zb = Math.round((U.do - now) / 1000);
