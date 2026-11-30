@@ -35,7 +35,9 @@
     if (!force && r(1) >= pst) return null;
     const zapas = druh === 'fotbal' && (force ? r(2) < 0.5 : vik), a = Math.floor(r(4) * DRESY.length), b = (a + 1 + Math.floor(r(5) * (DRESY.length - 1))) % DRESY.length;
     const n = druh === 'fotbal' ? (zapas ? 11 : 6 + Math.floor(r(3) * 4)) : druh === 'maly_fotbal' ? 2 + Math.floor(r(3) * 4) : druh === 'tenis' ? (r(3) < 0.25 ? 2 : 1) : 2;
-    return { n, zapas, deti: druh === 'maly_fotbal' && r(6) < 0.5, seed: i * 13 + slot % 997, dres: [DRESY[a], zapas ? DRESY[b] : [DRESY[a][1], DRESY[a][0]]] };
+    const K = p[6];                                   // dresy klubu [[triko, trenýrky], [druhá sada]]: trénink v obou sadách, zápas domácí proti cizím
+    const dres = K ? [K[0], zapas ? DRESY[DRESY[a][0] === K[0][0] ? b : a] : K[1] || [K[0][1], K[0][0]]] : [DRESY[a], zapas ? DRESY[b] : [DRESY[a][1], DRESY[a][0]]];
+    return { n, zapas, deti: druh === 'maly_fotbal' && r(6) < 0.5, seed: i * 13 + slot % 997, dres };
   }
 
   // fotbal v čase t (s): hráči [s podél hřiště, w napříč, tým 0/1/2 = rozhodčí, číslo] a míč [s, w, z]; tým 0 brání s < 0
