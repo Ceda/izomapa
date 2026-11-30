@@ -111,6 +111,9 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     loc = lambda q: tuple(float(v) for v in geo.to_local(q[1], q[0]))   # [lat, lon] -> (x, y); to_local bere lon první
     centra = [geo.chunk_center(c) for c in geo.CHUNKS]
     uvnitr = lambda x, y: any(abs(x - cx) <= geo.HALF and abs(y - cy) <= geo.HALF for cx, cy in centra)
+    V = [loc(q) for r in voda for q in r]
+    bx0, by0, bx1, by1 = min(p[0] for p in V) - 60, min(p[1] for p in V) - 60, max(p[0] for p in V) + 60, max(p[1] for p in V) + 60
+    blizko = lambda x, y: bx0 <= x <= bx1 and by0 <= y <= by1   # jen okolí vody: velké město nemusí držet všechny stromy a domy
     budovy, kmeny, stromy = [], [], []
     for c in geo.CHUNKS:
         sf = Path(geo.chunk_dir(c), 'scene.json')
@@ -122,15 +125,15 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         except ValueError:                              # scéna se právě přepisuje (prep.py běží): čtverec bez budov a stromů
             print(f'rybari: {sf} nejde přečíst, čtverec bez budov a stromů')
             continue
-        budovy += [[(x + ox, y + oy) for x, y in b['p']] for b in sc.get('buildings', []) if len(b.get('p') or []) >= 3]
+        budovy += [[(x + ox, y + oy) for x, y in b['p']] for b in sc.get('buildings', []) if len(b.get('p') or []) >= 3 and any(blizko(x + ox, y + oy) for x, y in b['p'])]
         T = [t for t in sc.get('trees', []) if len(t) < 6 or t[5] != 2]                 # jako v overlay.py: bez druhu 2
         bor = any(t[4] == 2 for t in T)                                                 # scéna s borovicemi: ostatní jehličnany jsou smrky (3)
         for t in T:
-            if abs(t[0]) > geo.HALF or abs(t[1]) > geo.HALF:                            # bez pásu sousedů
+            if abs(t[0]) > geo.HALF or abs(t[1]) > geo.HALF or not blizko(t[0] + ox, t[1] + oy):   # bez pásu sousedů a daleko od vody
                 continue
             kmeny.append((t[0] + ox, t[1] + oy))
             stromy.append([round(t[0] + ox, 2), round(t[1] + oy, 2), round(t[2], 1), t[3], 3 if bor and t[4] == 1 else t[4], t[5] if len(t) > 5 else 0, *t[6:7]])
-    vyhnout = [(*loc(p['q']), p.get('radius', 30)) for p in lode.get('pujcovny') or []]
+    vyhnout = [(*loc(p['q']), p.get('radius', 110)) for p in lode.get('pujcovny') or []]
     vyhnout += [(*loc(p['q']), p.get('radius', 140)) for p in (lode.get('zima') or {}).get('bruslari') or []]
     out = mista([[loc(q) for q in r] for r in voda],
                 plaze=[[loc(q) for q in p['q']] for p in lode.get('plaze') or [] if len(p.get('q') or []) >= 3],
