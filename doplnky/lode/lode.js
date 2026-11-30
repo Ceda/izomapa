@@ -778,6 +778,39 @@
         }
       }, { layer: 'world' });
 
+      // stopa bruslaře: bod po 2 m do kruhové fronty (48 bodů [ix, iy, čas], bod obrazu mapy), střídavě kousek vlevo a vpravo
+      // jako odrazy bruslí; mizí za STOPA_MS. Bod za stromem nebo domem (zakrytí bruslaře z posledního snímku) čáru přeruší.
+      const STOPA_N = 48, STOPA_MS = 30000;
+      function stopaKrok(b, ix, iy, now) {
+        if (b.st && Math.hypot(b.x - b.lx, b.y - b.ly) < 2) return;
+        if (!b.st) { b.st = new Float64Array(STOPA_N * 3); b.sk = 0; b.sn = 0; }
+        else if (Math.hypot(b.x - b.lx, b.y - b.ly) > 10) b.sn = 0;   // přemístěný bruslař (minihra) nekreslí přes jezero čáru
+        const s = (b.sk & 1 ? 0.25 : -0.25), o = toImg(b.x - Math.sin(b.h) * s, b.y + Math.cos(b.h) * s, 0), c = toImg(b.x, b.y, 0), k = b.sk * 3;
+        b.st[k] = ix + o[0] - c[0]; b.st[k + 1] = iy + o[1] - c[1]; b.st[k + 2] = b.hid ? -1 : now;
+        b.sk = (b.sk + 1) % STOPA_N; b.sn = Math.min(STOPA_N, b.sn + 1); b.lx = b.x; b.ly = b.y;
+      }
+      // všechny stopy čtyřmi tahy podle stáří (světlé tenké rýhy, starší průhlednější), pod bruslaři
+      function stopyKresli(ctx, view, u) {
+        const { sx, ox, oy, now } = view, P = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+        let any = false;
+        for (const b of liveI) {
+          if (b.kind !== 'br' || !(b.sn >= 2)) continue;
+          const S = b.st, j0 = (b.sk - 1 + STOPA_N) % STOPA_N;
+          if (!view.vis(S[j0 * 3], S[j0 * 3 + 1], 700)) continue;   // stopa sahá nejvýš ~130 m za bruslaře
+          for (let m = 0; m < b.sn - 1; m++) {
+            const a = ((j0 - m + STOPA_N) % STOPA_N) * 3, c = ((j0 - m - 1 + STOPA_N) % STOPA_N) * 3, age = now - S[c + 2];
+            if (age > STOPA_MS) break;
+            if (S[a + 2] < 0 || S[c + 2] < 0) continue;
+            const p = P[Math.min(3, Math.floor(age / STOPA_MS * 4))];
+            p.moveTo(ox + S[a] * sx, oy + S[a + 1] * sx); p.lineTo(ox + S[c] * sx, oy + S[c + 1] * sx); any = true;
+          }
+        }
+        if (!any) return;
+        ctx.strokeStyle = '#eef6ff'; ctx.lineWidth = Math.max(1, u * 0.6);
+        [0.5, 0.34, 0.2, 0.09].forEach((a, k) => { ctx.globalAlpha = a; ctx.stroke(P[k]); });
+        ctx.globalAlpha = 1;
+      }
+
       // zimní provoz: jen ve dne za jasna; jachty a kiteři potřebují vítr (síla 1 ≈ 3 m/s), silný vítr (≥ 6,6 m/s, víc prohlížeč nerozliší) nikoho nepustí
       function drawIce(ctx, view, dt) {
         const { sx, ox, oy } = view, w = windOf(view.wind), st = w ? w.strength : 1;
@@ -791,9 +824,11 @@
           if (!on || b.skryt_do > Date.now()) continue;
           stepBoat(b, dt); liveI.push(b);
           const [ix, iy] = toImg(b.x, b.y, gz(b.x, b.y));
+          if (b.kind === 'br' && b.moving) stopaKrok(b, ix, iy, view.now);
           if (view.vis(ix, iy, 300)) list.push([b, ix, iy]);
         }
         list.sort((p, r) => p[2] - r[2]);
+        if (people && u >= 0.3) stopyKresli(ctx, view, u);
         const tt = view.now / 1000;
         for (const [b, ix, iy] of list) {
           const X = Math.round(ox + ix * sx), Y = Math.round(oy + iy * sx);
