@@ -24,6 +24,11 @@
       li.append(t, b); ul.append(li);
     }
   }
+  let souhrnEl = null, souhrnT = 0;
+  function ukazSouhrn(t) {
+    if (!souhrnEl) { souhrnEl = el('div', 'minihra-souhrn'); souhrnEl.setAttribute('role', 'status'); souhrnEl.addEventListener('click', () => { souhrnEl.hidden = true; }); document.body.append(souhrnEl); }
+    souhrnEl.textContent = t; souhrnEl.hidden = false; clearTimeout(souhrnT); souhrnT = setTimeout(() => { souhrnEl.hidden = true; }, 7000);
+  }
   function zaregistruj(api, hra, o) {
     if (!menu) {
       menuBtn = el('button', 'px-btn minihra-btn', '🎮'); menuBtn.type = 'button'; menuBtn.title = 'Minihry'; menuBtn.setAttribute('aria-label', 'Minihry');
@@ -39,7 +44,7 @@
     hry.push({ hra, o });
   }
 
-  // o = { id, ikona, nazev, popis (text nebo funkce, řádek v nabídce her), kdy (kdy jde hrát, když teď ne), napoveda (řádek pod tlačítky), klavesy: { up: 'plyn', action: 'nahodit', … } (popisky; tlačítka
+  // o = { id, ikona, nazev, souhrn (funkce: text po konci hry, i po Esc), popis (text nebo funkce, řádek v nabídce her), kdy (kdy jde hrát, když teď ne), napoveda (řádek pod tlačítky), klavesy: { up: 'plyn', action: 'nahodit', … } (popisky; tlačítka
   //       bez popisku se skryjí, bez klavesy jsou vidět všechna), dostupna(): bool (např. jen ve dne), onStart(), onStop() }
   function create(api, o) {
     const keys = { up: false, down: false, left: false, right: false, action: false }, tap = new Set();   // tap: stisky od posledního pressed()
@@ -48,12 +53,12 @@
     panel.setAttribute('role', 'group'); panel.setAttribute('aria-label', o.nazev); panel.hidden = true;
     jm.append(o.ikona + ' ', el('b', '', o.nazev));
     const stav = el('span', 'minihra-stav'), end = el('button', 'px-btn minihra-konec', 'Konec');
-    stav.setAttribute('aria-live', 'polite'); end.type = 'button'; end.title = 'Konec hry (Esc)';
+    end.type = 'button'; end.title = 'Konec hry (Esc)';
     top.append(jm, stav, end);
     const btns = el('div', 'minihra-btns'), B = {}, kl = o.klavesy;
     const drz = (k, v) => { keys[k] = v; if (v) tap.add(k); B[k].classList.toggle('on', v); };
     for (const [k, s, label] of TL) {
-      const b = B[k] = el('button', 'px-btn minihra-' + k, s); b.type = 'button'; b.setAttribute('aria-label', kl?.[k] || label);
+      const b = B[k] = el('button', 'px-btn minihra-' + k, s); b.type = 'button'; b.setAttribute('aria-label', kl?.[k] ? `${kl[k]}${k === 'left' ? ' vlevo' : k === 'right' ? ' vpravo' : ''}` : label);
       b.hidden = !!kl && !kl[k];
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); drz(k, true); try { b.setPointerCapture(e.pointerId); } catch {} });
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => drz(k, false));
@@ -71,17 +76,20 @@
       for (const r of radky) popis.append(el('span', '', `${r.z} = ${r.t}`));
       btns.append(popis);
     }
-    const hint = el('p', 'minihra-hint');
+    const hint = el('p', 'minihra-hint'); hint.setAttribute('aria-live', 'polite');   // nápověda se mění jen při událostech
     panel.append(top, btns, hint);
     document.body.append(panel);
 
     const onKey = (down) => (e) => {
-      if (!hra.active || e.target.closest?.('input, textarea')) return;
+      if (!hra.active || e.target.closest?.('input, textarea') || (e.code === 'Enter' && panel.contains(e.target))) return;
+      if (down && (e.metaKey || e.ctrlKey || e.altKey)) return;   // Cmd+S apod.: macOS nepošle keyup, klávesa by zůstala držená
       const k = KEYS[e.code];
       if (e.code === 'Escape') { if (down) hra.stop(); } else if (k) { if (!(down && e.repeat)) drz(k, down); } else return;
       e.preventDefault(); e.stopPropagation();           // mapa (OpenSeadragon) by šipkami a WASD posouvala pohled
     };
     window.addEventListener('keydown', onKey(true), true); window.addEventListener('keyup', onKey(false), true);
+    const pust = () => { for (const k in keys) if (keys[k]) drz(k, false); };   // přepnutí okna (Cmd+Tab): keyup nepřijde
+    window.addEventListener('blur', pust); document.addEventListener('visibilitychange', pust);
     let stavTxt = '';
     const hra = {
       active: false, keys,
@@ -94,7 +102,9 @@
       stop() {
         if (!hra.active) return;
         hra.active = false; if (current === hra) current = null;
+        const t = o.souhrn?.();                         // souhrn hry (rekord, úspěchy) zůstane chvíli vidět i po Esc
         for (const k in keys) drz(k, false); tap.clear();
+        if (t) ukazSouhrn(`${o.ikona} ${o.nazev}: ${t}`);
         menuBtn?.setAttribute('aria-pressed', 'false'); panel.hidden = true; document.body.classList.remove('minihra-hraje');
         o.onStop?.();
       },
