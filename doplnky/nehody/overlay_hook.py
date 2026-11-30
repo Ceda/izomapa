@@ -35,14 +35,14 @@ def shluky(neh: list, to_xy, r: float = R_SHLUK) -> list[dict]:
 
 
 def silnice(seg: Path, to_xy) -> list:
-    """sjízdné silnice [(LineString v m, třída, šířka, [(t0, t1) mostu, normalizovaně])]"""
+    """sjízdné silnice [(LineString v m, třída, šířka, [(t0, t1) mostu nebo tunelu, normalizovaně])]"""
     import numpy as np, pyarrow.parquet as pq, shapely
     out = []
     for r in pq.read_table(seg, columns=['subtype', 'class', 'road_flags', 'geometry']).to_pylist():
         if r['subtype'] != 'road' or r['class'] not in RW: continue
         g = shapely.transform(shapely.from_wkb(r['geometry']), lambda c: np.column_stack(to_xy(c[:, 1], c[:, 0])))
         most = [(0.0, 1.0) if f.get('between') is None else tuple(map(float, f['between']))
-                for f in r.get('road_flags') or [] if 'is_bridge' in list(f.get('values') or [])]
+                for f in r.get('road_flags') or [] if {'is_bridge', 'is_tunnel', 'is_under_construction'} & set(f.get('values') or [])]   # most, tunel, stavba: scéna tam nepatří
         for ls in getattr(g, 'geoms', [g]): out.append((ls, r['class'], RW[r['class']], most))
     return out
 
@@ -69,8 +69,9 @@ def prichyt(m: dict, sil: list, strom, budovy: list, stromy=None) -> list | None
         kolize = sum(b.intersection(pas).area for b in budovy if b.intersects(pas)) * 10 \
             + sum(sil[i][0].buffer(sil[i][2] / 2).intersection(pas).area for i in strom.query(pas) if sil[i][0] is not ls)
         sk = kolize + (3 * int(shapely.contains_xy(pas.buffer(3), stromy[:, 0], stromy[:, 1]).sum()) if stromy is not None and len(stromy) else 0)
-        if best is None or sk < best[0] - 0.5: best = (sk, kolize, [round(x, 1), round(y, 1), round(a, 3), st])
-    return best[2] if best[1] < 30 else None    # i lepší strana pod domem nebo v křižovatce: místo vynechat
+        if kolize >= 30: continue                  # strana pod domem nebo v křižovatce: jen druhá, jinak místo vynechat
+        if best is None or sk < best[0] - 0.5: best = (sk, [round(x, 1), round(y, 1), round(a, 3), st])
+    return best and best[1]
 
 
 def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
@@ -97,27 +98,29 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         budovy = list(shapely.make_valid(shapely.transform(G, lambda c: np.column_stack(to_xy(c[:, 1], c[:, 0])))))
     bstrom = shapely.STRtree(budovy) if budovy else None
     import numpy as np
-    T = []
+    TR = []                                        # stromy čtverců bez pásu sousedů, stejný tvar jako z overlay.py (stejná kresba a zakrytí)
     for c in geo.CHUNKS:
-        if Path(geo.chunk_dir(c), 'scene.json').is_file():
-            t = np.asarray(json.loads(Path(geo.chunk_dir(c), 'scene.json').read_text(encoding='utf-8')).get('trees') or [[0] * 7], float).reshape(-1, 7)
-            t[:, :2] += geo.chunk_center(c); T.append(t)   # stromy scén čtverců (s pásem sousedů, duplicity nevadí)
-    T = np.concatenate(T) if T else np.zeros((0, 7))
+        f = Path(geo.chunk_dir(c), 'scene.json')
+        if not f.is_file(): continue
+        sc, (ox, oy) = json.loads(f.read_text(encoding='utf-8')), geo.chunk_center(c)
+        bor = any(t[4] == 2 for t in sc['trees'] if len(t) < 6 or t[5] != 2)   # jako v overlay.py: s borovicí jsou ostatní jehličnany smrky (3)
+        TR += [[round(t[0] + ox, 2), round(t[1] + oy, 2), round(t[2], 1), t[3], 3 if bor and t[4] == 1 else t[4], t[5] if len(t) > 5 else 0, *t[6:7]]
+               for t in sc['trees'] if (len(t) < 6 or t[5] != 2) and abs(t[0]) <= geo.HALF and abs(t[1]) <= geo.HALF]
+    T = np.array([t[:2] for t in TR], float).reshape(-1, 2)
     out, vyn, stromy = [], 0, set()
     for m in shluky(raw['nehody'], to_xy):
         if geo.chunk_of(m['x'], m['y']) not in geo.CHUNKS: vyn += 1; continue
         okoli = [budovy[i] for i in bstrom.query(shapely.Point(m['x'], m['y']).buffer(R_SNAP + DELKA))] if bstrom else []
-        k = prichyt(m, sil, strom, okoli, T[(abs(T[:, 0] - m['x']) < R_SNAP + DELKA) & (abs(T[:, 1] - m['y']) < R_SNAP + DELKA), :2])
+        k = prichyt(m, sil, strom, okoli, T[(abs(T[:, 0] - m['x']) < R_SNAP + DELKA) & (abs(T[:, 1] - m['y']) < R_SNAP + DELKA)])
         if k is None: vyn += 1; continue
         out.append([*k, m['n'], m['druhy'], m['zraneni'], m['usmrceni'], sorted(m['roky'])])
-        u = T[np.hypot(T[:, 0] - k[0], T[:, 1] - k[1]) < 30]   # stromy u scény (data čtverců mají jen stromy u cest): policista za korunou se schová
-        stromy.update((round(t[0], 1), round(t[1], 1)) + (round(t[2], 1), t[3], int(t[4]), int(t[5])) for t in u.tolist() if t[5] != 2)
+        stromy.update(np.flatnonzero(np.hypot(T[:, 0] - k[0], T[:, 1] - k[1]) < 30).tolist())   # stromy u scény (data čtverců mají jen stromy u cest): policista za korunou se schová
     print(f'nehody: {len(raw["nehody"])} nehod -> {len(out)} míst ({sum(q[4] >= 2 for q in out)} s aspoň 2 nehodami), {vyn} vynecháno')
     if not out:
         return False
     return {'mista': out, 'obdobi': raw.get('obdobi', ''), 'zdroj': raw.get('zdroj', 'Policie ČR'),
-            'url': raw.get('url', 'https://policie.gov.cz/statistiky-dopravni-nehodovosti-za-rok-2026'),
-            'najednou': int(raw.get('najednou', 1)), 'sance': float(raw.get('sance', 0.35)), 'stromy': [list(t) for t in sorted(stromy)]}
+            'url': u if (u := str(raw.get('url', 'https://policie.gov.cz/statistiky-dopravni-nehodovosti-za-rok-2026'))).startswith(('https://', 'http://')) else '',
+            'najednou': int(raw.get('najednou', 1)), 'sance': float(raw.get('sance', 0.35)), 'stromy': [TR[i] for i in sorted(stromy)]}
 
 
 if __name__ == '__main__':                     # samokontrola: shluk a přichycení na krajnici
@@ -135,6 +138,9 @@ if __name__ == '__main__':                     # samokontrola: shluk a přichyce
     import numpy as np
     k = prichyt({'x': 3, 'y': 10}, sil, shapely.STRtree([sil[0][0]]), [], np.array([[0.0, 5], [4, 6]]))
     assert k == [3.0, -3.0, 0.0, -1], k                                      # na severu stromy: druhá strana
+    k = prichyt({'x': 3, 'y': 10}, sil, shapely.STRtree([sil[0][0]]), [shapely.box(-20, -30, 20, -2)], np.array([[x, 5.0] for x in range(-10, 10)]))
+    assert k == [3.0, 3.0, 0.0, 1], k                                        # na jihu dům, na severu stromy: strana se stromy, nevypadne
+    assert prichyt({'x': 3, 'y': 10}, sil, shapely.STRtree([sil[0][0]]), dum + [shapely.box(-20, -30, 20, -2)]) is None   # domy na obou stranách
     assert prichyt({'x': 0, 'y': 40}, sil, shapely.STRtree([sil[0][0]]), []) is None   # daleko od silnice
     park = [(sil[0][0], 'service', 3.6, [])]
     assert prichyt({'x': 0, 'y': 5}, park, shapely.STRtree([park[0][0]]), []) is None   # jen parkoviště

@@ -182,7 +182,8 @@
         t.textContent = `Na tomto místě Policie ČR evidovala za ${D.obdobi || 'sledované období'} ${n} ${n === 1 ? 'nehodu' : n < 5 ? 'nehody' : 'nehod'} (${druhy})`
           + (m[6] ? `, zraněných osob: ${m[6]}.` : '.') + ' Auta a lidé ve scéně jsou vymyšlení.';
         pop.appendChild(t);
-        const a = document.createElement('a'); a.target = '_blank'; a.rel = 'noopener'; a.style.color = '#8cc4ff'; a.href = D.url; a.textContent = 'Zdroj: ' + D.zdroj;
+        const a = document.createElement(D.url ? 'a' : 'span'); a.style.color = '#8cc4ff'; a.textContent = 'Zdroj: ' + D.zdroj;
+        if (D.url) { a.target = '_blank'; a.rel = 'noopener'; a.href = D.url; }
         pop.appendChild(a);
         document.body.appendChild(pop);
         return true;
