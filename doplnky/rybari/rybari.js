@@ -181,7 +181,7 @@
           if (view.night > 0.05) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(14,20,44,${Math.min(0.6, view.night * 0.9)})`; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'source-over'; }   // za soumraku ztmavit
           api.drawOccluded(cv, ip[0] - span / sx, ip[1] - span / sx, 2 * span / sx, 2 * span / sx, o.x, o.y, z + 0.5, view);   // stromy a domy před rybářem ho zakryjí
           const X = ox + ip[0] * sx, Y = oy + ip[1] * sx;
-          drawn.push([X + Math.min(e[0], -6 * u) - 8, Y + e[1] - 8, Math.max(e[2], 6 * u) - Math.min(e[0], -6 * u) + 16, -e[1] + 12, o.k]);
+          if (!api.occluded(o.x, o.y, z + 1.2)) drawn.push([X + Math.min(e[0], -6 * u) - 8, Y + e[1] - 8, Math.max(e[2], 6 * u) - Math.min(e[0], -6 * u) + 16, -e[1] + 12, o.k]);
         }
       }, { layer: 'world' });
 
