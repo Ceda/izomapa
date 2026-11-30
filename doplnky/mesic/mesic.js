@@ -56,6 +56,8 @@
       const pxM = (Math.hypot(EX[0], EX[1]) + Math.hypot(EY[0], EY[1])) / 2;   // px mapy na metr
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       for (const r of D.voda) for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      // střed cesty pevně ve středu největší vodní plochy (podle středu obrazovky by cesta jezdila s mapou)
+      const VR = D.voda.reduce((m, r) => (r.length > m.length ? r : m), D.voda[0]), JC = [0, 1].map((i) => VR.reduce((s, q) => s + q[i], 0) / VR.length);
       // maska vody (nejvýš 1024 px) jako u oparu, k břehu slábne jen do 8 m (odraz sahá skoro k břehu)
       const MS = Math.max(2, (x1 - x0) / 1024, (y1 - y0) / 1024), mask = document.createElement('canvas');
       mask.width = Math.ceil((x1 - x0) / MS) + 2; mask.height = Math.ceil((y1 - y0) / MS) + 2;
@@ -95,7 +97,7 @@
         // osy pásu ve světě (u k Měsíci, v napříč) a v pixelech mapy na metr
         const ue = Math.sin(M.az), un = Math.cos(M.az), DU = [ue * EX[0] + un * EY[0], ue * EX[1] + un * EY[1]], DV = [un * EX[0] - ue * EY[0], un * EX[1] - ue * EY[1]];
         const L = Math.max(150, Math.min(700, 140 / Math.tan(Math.max(M.alt, 0.05)))), W = 5 + 0.25 * altD + 10 * Math.min(1.5, vitr);   // délka, pološířka v m
-        const ax = (cw / 2 - ox) / sx, ay = (ch / 2 - oy) / sx, aw = api.imgToWorld(ax, ay), u0 = aw[0] * ue + aw[1] * un, v0 = aw[0] * un - aw[1] * ue;
+        const ax = JC[0] - 0.45 * L * DU[0], ay = JC[1] - 0.45 * L * DU[1], aw = api.imgToWorld(ax, ay), u0 = aw[0] * ue + aw[1] * un, v0 = aw[0] * un - aw[1] * ue;
         // obdélník pásu v px mapy ∩ voda ∩ obrazovka
         let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
         for (const [a, b] of [[-0.15 * L, -2.5 * W], [-0.15 * L, 2.5 * W], [L, -2.5 * W], [L, 2.5 * W]]) {
