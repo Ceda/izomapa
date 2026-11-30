@@ -1,9 +1,35 @@
 .minihra-btn { width: 22px; height: 52px; min-height: 0; padding: 0; display: grid; place-items: center; font-size: 1rem; border-left: 0; }
-.minihra-hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 8px; align-items: center;
-  max-width: calc(100vw - 32px); padding: 6px 6px 6px 12px; background: var(--panel, #1f2433); color: var(--ink, #f2f0ea); border: 2px solid var(--edge, #000); font-size: .9rem; }
-.minihra-hud[hidden], .minihra-pad[hidden] { display: none; }
-.minihra-pad { position: fixed; right: 16px; bottom: 16px; z-index: 30; display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); gap: 4px; }
-.minihra-pad button { width: 48px; height: 48px; padding: 0; font-size: 1.1rem; touch-action: none; user-select: none; }
-.minihra-up { grid-area: 1 / 2; } .minihra-left { grid-area: 2 / 1; } .minihra-action { grid-area: 2 / 2; } .minihra-right { grid-area: 2 / 3; } .minihra-down { grid-area: 3 / 2; }
-@media (pointer: fine) { .minihra-pad { display: none; } }
+/* ovládací panel hry. PC: dole uprostřed, šipky jako na klávesnici, vedle akce a popisky kláves. Mobil: poloprůhledné ovládání
+   přes mapu – lišta se stavem a Koncem, pod ní akce vlevo a kříž vpravo (jako gamepad); delší text roste nahoru, tlačítka stojí. */
+.minihra-panel { position: fixed; z-index: 30; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%);
+  width: min(460px, calc(100vw - 20px)); box-sizing: border-box; display: grid; gap: 8px; padding: 10px 12px;
+  background: var(--panel, #232d42); color: var(--ink, #eef1e6); border: 2px solid var(--edge, #3a4762); box-shadow: 4px 4px 0 rgba(0, 0, 0, .35);
+  font-family: var(--body); user-select: none; -webkit-user-select: none; }
+.minihra-panel[hidden] { display: none; }
+.minihra-top { display: flex; align-items: center; gap: 10px; }
+.minihra-jm { white-space: nowrap; flex: none; }
+.minihra-jm b { font-family: var(--display); font-weight: 500; color: var(--lamp, #f2c66d); }
+.minihra-stav { flex: 1; min-width: 0; font-size: .82rem; line-height: 1.25; text-align: center; font-variant-numeric: tabular-nums; }
+.minihra-konec { flex: none; height: 32px; min-height: 0; padding: 0 12px; font-family: var(--display); font-size: .8rem; color: #fff; background: var(--tile, #c9583b); border-color: #8a3a22; }
+.minihra-btns { display: grid; grid-template-columns: repeat(3, 44px) 6px 44px auto; grid-template-rows: 40px 40px; gap: 5px; justify-content: center; align-items: center; }
+.minihra-btns .px-btn { width: 44px; height: 40px; min-width: 0; min-height: 0; padding: 0; font-size: 1.1rem; touch-action: none; }
+.minihra-btns .px-btn[hidden] { display: none; }
+.minihra-btns .px-btn.on { background: var(--tile, #c9583b); color: #fff; }
+.minihra-up { grid-area: 1 / 2; } .minihra-left { grid-area: 2 / 1; } .minihra-down { grid-area: 2 / 2; } .minihra-right { grid-area: 2 / 3; } .minihra-action { grid-area: 2 / 5; }
+.minihra-kl { grid-area: 1 / 6 / 3 / 7; display: grid; gap: 2px; padding-left: 6px; font-size: .76rem; color: var(--muted, #a9b3c4); white-space: nowrap; }
+.minihra-hint { margin: 0; font-size: .74rem; line-height: 1.3; color: var(--muted, #a9b3c4); text-align: center; }
 @media (max-width: 720px) { .minihra-btn { width: 32px; height: 48px; border: 2px solid var(--edge); border-right: 0; } }
+@media (max-width: 640px) {
+  .minihra-panel { left: 10px; right: 10px; width: auto; transform: none; bottom: calc(env(safe-area-inset-bottom, 0px) + 78px);
+    padding: 0; background: none; border: 0; box-shadow: none; touch-action: none; }   /* celá plocha chytá klepnutí, i mezi tlačítky */
+  .minihra-btns { order: 3; grid-template-columns: 64px 1fr repeat(3, 54px); grid-template-rows: repeat(3, 50px); gap: 4px 6px; justify-content: stretch; }
+  .minihra-btns .px-btn { width: 54px; height: 50px; background: rgba(29, 38, 56, .55); border-color: rgba(58, 71, 98, .8); box-shadow: none; }
+  .minihra-btns .minihra-action { grid-area: 2 / 1 / 4 / 2; width: 64px; height: 72px; align-self: end; }
+  .minihra-up { grid-area: 1 / 4; } .minihra-left { grid-area: 2 / 3; } .minihra-right { grid-area: 2 / 5; } .minihra-down { grid-area: 3 / 4; }
+  .minihra-kl { display: none; }
+  body.minihra-hraje .controls { display: none; }   /* tlačítka mapy vpravo dole by prosvítala pod ovládáním */
+  .minihra-top { order: 1; gap: 8px; padding: 6px 8px; background: var(--panel); border: 2px solid var(--edge); }
+  .minihra-jm b { display: none; }   /* na úzkém displeji stačí ikona, místo dostane stav */
+  .minihra-stav { font-size: .78rem; text-align: left; }
+  .minihra-hint { order: 2; margin-top: -8px; padding: 3px 8px; background: var(--panel); border: 2px solid var(--edge); border-top: 0; text-align: left; }
+}

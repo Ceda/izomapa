@@ -1,17 +1,30 @@
 # Knihovna `minihra`
 
-Společný základ miniher: tlačítko ve svislé liště, klávesy (šipky, WASD, mezerník, Esc) a dotyková tlačítka,
-panel nahoře se skóre a tlačítkem konce, kamera za hráčem a rekord v prohlížeči (`localStorage`). Najednou běží jen jedna hra.
+Společný základ miniher: tlačítko ve svislé liště, klávesy (šipky, WASD, mezerník, Esc), ovládací panel, kamera za hráčem
+a rekord v prohlížeči (`localStorage`). Najednou běží jen jedna hra.
+
+Panel (jako ruční řízení vrtulníku v Liberci): nahoře ikona a název hry, stavový text a tlačítko Konec, pod tím tlačítka
+▲◀▼▶ a akce (na PC rozložená jako klávesnice s popisky kláves, na mobilu kříž vpravo a akce vlevo) a řádek nápovědy.
 
 ```js
 const hra = Izomapa.getLib('minihra').create(api, {
-  id: 'rizeni_lodi', ikona: '🚢', nazev: 'Řídit parník', napoveda: 'Šipky nebo WASD, Esc konec',
+  id: 'rizeni_lodi', ikona: '🚢', nazev: 'Řídit parník',
+  klavesy: { up: 'plyn', down: 'zpět', left: 'kormidlo', right: 'kormidlo' },   // popisky; tlačítka bez popisku se skryjí (bez klavesy jsou vidět všechna)
+  napoveda: 'Dojeď k zastávce a zastav. Esc konec.',                            // řádek pod tlačítky
   dostupna: () => api.getEnvironment().season !== 'winter',   // jinak se tlačítko skryje a běžící hra skončí
   onStart() {}, onStop() {},
 });
-api.onFrame((ctx, view) => { if (!hra.active) return; /* hra.keys.up/down/left/right/action = drženo, hra.pressed('action') = stisk od minula */ hra.follow(x, y); hra.hud('Body: 3'); });
+api.onFrame((ctx, view) => {
+  if (!hra.active) return;
+  // hra.keys.up/down/left/right/action = drženo, hra.pressed('action') = stisk od minula
+  hra.follow(x, y);            // kamera za hráčem (svět v m); hra.follow(x, y, z, zoom) i přiblíží (zoom jako u api.panTo)
+  hra.hud('Body: 3');          // stavový text; DOM se přepíše jen při změně, jde volat každý snímek
+});
+hra.hint('Zasekni!');          // změní řádek nápovědy (start ho vrátí na napoveda)
+hra.best(body);                // rekord (vyšší je lepší), bez čísla jen přečte (0 = zatím žádný)
+hra.best(sekundy, { nizsi: true });   // rekord, kde je lepší nižší hodnota (čas závodu); bez rekordu vrátí null
 ```
 
-Vyzkoušet: `?hra=<id>` hru po načtení spustí sama.
+Vyzkoušet: `?hra=<id>` hru po načtení spustí sama; když zrovna není dostupná, zkouší to každou sekundu, nejvýš asi 10 s.
 
 V `manifest.json` doplňku: `"libs": ["minihra"]`. Když hra neběží, nestojí nic (kromě kontroly `dostupna` jednou za sekundu).
