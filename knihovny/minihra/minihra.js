@@ -1,61 +1,96 @@
 // Společný základ miniher (řízení parníku, lední jachta, rybaření, let, penalty): tlačítko ve svislé liště, klávesy a
-// dotyková tlačítka, panel se skóre, kamera za hráčem a rekord v prohlížeči. Kreslení a pravidla si dělá každá hra sama.
+// ovládací panel (lišta se stavem a Koncem, tlačítka ▲◀▼▶ a akce, nápověda), kamera za hráčem a rekord v prohlížeči.
+// Kreslení a pravidla si dělá každá hra sama.
 (() => {
   const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'action', Enter: 'action' };
+  const TL = [['up', '▲', 'Nahoru'], ['left', '◀', 'Vlevo'], ['down', '▼', 'Dolů'], ['right', '▶', 'Vpravo'], ['action', '●', 'Akce']];
+  const ZN = { up: '↑', down: '↓', left: '←', right: '→', action: 'mezerník' };   // popisky kláves na PC
+  // rekord: uložený s (null = zatím žádný) a nové skóre; lepší z obou (nizsi: lepší je nižší, např. čas závodu)
+  const lepsi = (s, score, nizsi) => (score == null || !Number.isFinite(+score) ? s : s == null ? +score : nizsi ? Math.min(s, +score) : Math.max(s, +score));
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   let current = null;                                    // najednou běží jen jedna hra
 
-  // o = { id, ikona, nazev, napoveda, dostupna(): bool (např. jen ve dne), onStart(), onStop() }
+  // o = { id, ikona, nazev, napoveda (řádek pod tlačítky), klavesy: { up: 'plyn', action: 'nahodit', … } (popisky; tlačítka
+  //       bez popisku se skryjí, bez klavesy jsou vidět všechna), dostupna(): bool (např. jen ve dne), onStart(), onStop() }
   function create(api, o) {
     const keys = { up: false, down: false, left: false, right: false, action: false }, tap = new Set();   // tap: stisky od posledního pressed()
     const btn = el('button', 'px-btn minihra-btn', o.ikona);
     btn.type = 'button'; btn.title = o.nazev; btn.setAttribute('aria-label', o.nazev);
     api.getUiSlot('sidebar-tabs')?.appendChild(btn);
-    const hud = el('div', 'minihra-hud'), txt = el('span'), end = el('button', 'px-btn', '×');
-    end.type = 'button'; end.title = 'Konec hry (Esc)'; end.setAttribute('aria-label', 'Konec hry');
-    hud.append(txt, end); hud.hidden = true; hud.setAttribute('aria-live', 'polite');
-    const pad = el('div', 'minihra-pad'); pad.hidden = true;
-    for (const [k, s] of [['left', '◀'], ['up', '▲'], ['action', '●'], ['down', '▼'], ['right', '▶']]) {
-      const b = el('button', 'px-btn minihra-' + k, s); b.type = 'button'; b.setAttribute('aria-label', k);
-      const set = (v) => (e) => { e.preventDefault(); keys[k] = v; if (v) tap.add(k); };
-      b.addEventListener('pointerdown', set(true)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, set(false));
-      pad.append(b);
+
+    const panel = el('div', 'minihra-panel'), top = el('div', 'minihra-top'), jm = el('span', 'minihra-jm');
+    panel.setAttribute('role', 'group'); panel.setAttribute('aria-label', o.nazev); panel.hidden = true;
+    jm.append(o.ikona + ' ', el('b', '', o.nazev));
+    const stav = el('span', 'minihra-stav'), end = el('button', 'px-btn minihra-konec', 'Konec');
+    stav.setAttribute('aria-live', 'polite'); end.type = 'button'; end.title = 'Konec hry (Esc)';
+    top.append(jm, stav, end);
+    const btns = el('div', 'minihra-btns'), B = {}, kl = o.klavesy;
+    const drz = (k, v) => { keys[k] = v; if (v) tap.add(k); B[k].classList.toggle('on', v); };
+    for (const [k, s, label] of TL) {
+      const b = B[k] = el('button', 'px-btn minihra-' + k, s); b.type = 'button'; b.setAttribute('aria-label', kl?.[k] || label);
+      b.hidden = !!kl && !kl[k];
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); drz(k, true); try { b.setPointerCapture(e.pointerId); } catch {} });
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => drz(k, false));
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      btns.append(b);
     }
-    document.body.append(hud, pad);
+    if (kl) {                                            // „↑ = plyn“, stejné popisky vedle sebe se slijí („←→ = kormidlo“)
+      const radky = [], popis = el('div', 'minihra-kl');
+      for (const k of ['up', 'down', 'left', 'right', 'action']) {
+        if (!kl[k]) continue;
+        const p = radky.at(-1);
+        if (p && p.t === kl[k] && k !== 'action') p.z += ZN[k]; else radky.push({ z: ZN[k], t: kl[k] });
+      }
+      for (const r of radky) popis.append(el('span', '', `${r.z} = ${r.t}`));
+      btns.append(popis);
+    }
+    const hint = el('p', 'minihra-hint');
+    panel.append(top, btns, hint);
+    document.body.append(panel);
+
     const onKey = (down) => (e) => {
       if (!hra.active || e.target.closest?.('input, textarea')) return;
-      if (e.code === 'Escape') { if (down) hra.stop(); } else if (KEYS[e.code]) { keys[KEYS[e.code]] = down; if (down && !e.repeat) tap.add(KEYS[e.code]); } else return;
+      const k = KEYS[e.code];
+      if (e.code === 'Escape') { if (down) hra.stop(); } else if (k) { if (!(down && e.repeat)) drz(k, down); } else return;
       e.preventDefault(); e.stopPropagation();           // mapa (OpenSeadragon) by šipkami a WASD posouvala pohled
     };
     window.addEventListener('keydown', onKey(true), true); window.addEventListener('keyup', onKey(false), true);
+    let stavTxt = '';
     const hra = {
       active: false, keys,
       start() {
         if (hra.active || (o.dostupna && !o.dostupna())) return;
         current?.stop(); current = hra; hra.active = true;
-        btn.setAttribute('aria-pressed', 'true'); hud.hidden = false; pad.hidden = false; hra.hud(o.napoveda || '');
+        btn.setAttribute('aria-pressed', 'true'); panel.hidden = false; document.body.classList.add('minihra-hraje'); hra.hud(''); hra.hint(o.napoveda || '');
         o.onStart?.();
       },
       stop() {
         if (!hra.active) return;
         hra.active = false; if (current === hra) current = null;
-        for (const k in keys) keys[k] = false; tap.clear();
-        btn.setAttribute('aria-pressed', 'false'); hud.hidden = true; pad.hidden = true;
+        for (const k in keys) drz(k, false); tap.clear();
+        btn.setAttribute('aria-pressed', 'false'); panel.hidden = true; document.body.classList.remove('minihra-hraje');
         o.onStop?.();
       },
       pressed(k) { return tap.delete(k); },               // byl od posledního dotazu stisk? (krátké ťuknutí mezi snímky se neztratí)
-      hud(text) { txt.textContent = text; },
-      follow(x, y, z) { const [ix, iy] = api.toImg(x, y, z ?? api.gz(x, y)); api.panTo(ix, iy, undefined, false); },   // kamera za hráčem (svět v m)
-      best(score) {                                        // rekord v tomto prohlížeči; bez score jen přečte
-        const k = 'izomapa-minihra-' + o.id; let b = 0;
-        try { b = +localStorage.getItem(k) || 0; if (score > b) { localStorage.setItem(k, String(score)); b = score; } } catch { b = Math.max(b, score || 0); }
+      hud(text) { const t = text == null ? '' : String(text); if (t !== stavTxt) stav.textContent = stavTxt = t; },   // stav v liště (DOM jen při změně)
+      hint(text) { hint.textContent = text || ''; hint.hidden = !text; },
+      // kamera za hráčem (svět v m); zoom = přiblížení jako u api.panTo, bez něj zůstane
+      follow(x, y, z, zoom) { const [ix, iy] = api.toImg(x, y, z ?? api.gz(x, y)); api.panTo(ix, iy, zoom, false); },
+      best(score, { nizsi = false } = {}) {               // rekord v tomto prohlížeči; bez score jen přečte (nizsi bez rekordu: null)
+        const k = 'izomapa-minihra-' + o.id; let v = null;
+        try { v = localStorage.getItem(k); } catch {}
+        const s = nizsi ? (+v > 0 ? +v : null) : +v || 0, b = lepsi(s, score, nizsi);
+        if (b !== s) try { localStorage.setItem(k, String(b)); } catch {}
         return b;
       },
     };
     btn.addEventListener('click', () => (hra.active ? hra.stop() : hra.start()));
     end.addEventListener('click', () => hra.stop());
     if (o.dostupna) setInterval(() => { const ok = o.dostupna(); btn.hidden = !ok; if (!ok) hra.stop(); }, 1000);
-    if (new URLSearchParams(location.search).get('hra') === o.id) setTimeout(() => hra.start(), 1500);   // ?hra=<id>: hra se spustí sama (zkoušení)
+    if (new URLSearchParams(location.search).get('hra') === o.id) {   // ?hra=<id>: hra se spustí sama (zkoušení), až bude dostupná (nejvýš ~10 s)
+      const zkus = (n) => { hra.start(); if (!hra.active && n < 10) setTimeout(zkus, 1000, n + 1); };
+      setTimeout(zkus, 1500, 1);
+    }
     return hra;
   }
 
