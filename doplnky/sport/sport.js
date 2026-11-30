@@ -21,7 +21,7 @@
 
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   const DRESY = [['#c23a2a', '#f2f0ea'], ['#2f6fd1', '#f2f0ea'], ['#f2f0ea', '#1d1f24'], ['#2aa36b', '#f2f0ea'], ['#f2c230', '#1d3a7a'], ['#1d3a7a', '#1d3a7a'], ['#e86a1a', '#1d1f24'], ['#7a1f3a', '#f2f0ea']];
-  const SEZ = { summer: 1, spring: 0.8, autumn: 0.8, winter: 0.2 }, SEZ_V = { summer: 1, spring: 0.25, autumn: 0.25, winter: 0 };
+  const SEZ = { summer: 1, spring: 0.8, autumn: 0.8, winter: 0 }, SEZ_V = { summer: 1, spring: 0.25, autumn: 0.25, winter: 0 };
   const clamp = (v, a) => Math.max(-a, Math.min(a, v)), sm = (f) => f * f * (3 - 2 * f);
 
   // co se hraje na hřišti p (i = pořadí) v půlhodině, kam patří loc (pražské sekundy od 1970): null, nebo {n: hráčů na stranu, zapas, deti, seed, dres}
