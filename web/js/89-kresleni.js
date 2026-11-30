@@ -310,12 +310,13 @@
     {
       const fade = Math.max(0, Math.min(1, (0.45 - sx) / 0.25));
       const dark = night > 0.5 ? 2 : (state.weather === 'rain' || state.weather === 'snow') ? 1 : 0;
-      const shownClouds = cloudsShown();
+      const cloudCov = realCloud && $('realWeather').checked ? realCloud : null;
       clouds.forEach((c, i) => {
         c.x += dt * (state.weather === 'rain' ? 30 : 14); if (c.x > MX1 + 1800) c.x = MX0 - 1800;
-        if (fade <= 0 || i >= shownClouds) return;
+        if (fade <= 0) return;
+        const vis = cloudVis(c, i, cloudCov); if (vis <= 0) return;
         const [shadowC, bodyC] = cloudBitmap(c, dark, dark);
-        ctx.globalAlpha = fade;
+        ctx.globalAlpha = fade * vis;
         ctx.drawImage(shadowC, Math.round(ox + (c.x + c.minx * BS) * sx), Math.round(oy + (c.y + c.miny * BS) * sx), Math.round(shadowC.width * BS * sx), Math.round(shadowC.height * BS * sx));
         ctx.drawImage(bodyC, Math.round(ox + (c.x - 260 + c.minx * BS) * sx), Math.round(oy + (c.y - 620 + c.miny * BS) * sx), Math.round(bodyC.width * BS * sx), Math.round(bodyC.height * BS * sx));
         ctx.globalAlpha = 1;

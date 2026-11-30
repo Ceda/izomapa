@@ -22,12 +22,18 @@
     const key = new Set(blocks.map((b) => b.join(','))); const uniq = [...key].map((s) => s.split(',').map(Number));
     return { x: MX0 - 1500 + rnd(i + 1) * (MX1 - MX0 + 3000), y: MY0 + 600 + rnd(i + 2) * (MY1 - MY0 - 1200), blocks: uniq, bottom: new Set(uniq.filter(([x, y]) => !key.has(x + ',' + (y + 1))).map((b) => b.join(','))) };
   });
-  // počet mraků podle oblačnosti z modelu Open-Meteo (realCloud v 00-zaklad.js, jen se „Podle skutečného počasí“); řídí jen počet,
-  // ne polohu (jeden bod modelu; družicové snímky ČHMÚ nemají zveřejněné georeferencování ani CORS). Při srážkách aspoň 21,
-  // bez dat nebo s ručním počasím jako dřív: za jasna 21, jinak 30. Při chybě obnovy zůstává poslední hodnota.
-  const cloudsFor = (cover, weather) => cover == null ? (weather === 'clear' ? 21 : 30)
-    : Math.max(weather === 'rain' || weather === 'snow' ? 21 : 0, Math.round(30 * Math.min(100, Math.max(0, cover)) / 100));
-  const cloudsShown = () => cloudsFor(realCloud != null && $('realWeather').checked ? realCloud : null, state.weather);
+  // mraky podle oblačnosti z modelu Open-Meteo (realCloud: mřížka CG z 00-zaklad.js, jen se „Podle skutečného počasí“):
+  // každý mrak má práh c.r, je vidět tam, kde bilineárně interpolovaná oblačnost pod ním práh přesáhne, s plynulým přechodem
+  // (dojede-li do jasna, zmizí). Zataženo = všech 30, jasno = žádný, při dešti a sněžení aspoň 70 % (~21 mraků).
+  // Bez dat nebo s ručním počasím jako dřív: za jasna 21 mraků, jinak 30. Mraky se dál jen posouvají větrem.
+  const coverAt = (G, cov, x, y) => {
+    const fx = Math.min(G.n - 1, Math.max(0, (x + G.R) / G.step)), fy = Math.min(G.n - 1, Math.max(0, (y + G.R) / G.step));
+    const i = Math.min(G.n - 2, Math.floor(fx)), j = Math.min(G.n - 2, Math.floor(fy)), tx = fx - i, ty = fy - j, v = (a, b) => cov[(j + b) * G.n + i + a];
+    return v(0, 0) * (1 - tx) * (1 - ty) + v(1, 0) * tx * (1 - ty) + v(0, 1) * (1 - tx) * ty + v(1, 1) * tx * ty;
+  };
+  const cloudAlpha = (cover, r, weather) => Math.min(1, Math.max(0, ((weather === 'rain' || weather === 'snow' ? Math.max(cover, 70) : cover) / 100 - r) / 0.15));
+  clouds.forEach((c, i) => { c.r = rnd(i + 77) * 0.85; });
+  const cloudVis = (c, i, cov) => cov ? cloudAlpha(coverAt(CG, cov, ...imgToWorld(c.x, c.y)), c.r, state.weather) : state.weather === 'clear' && i > 20 ? 0 : 1;
   const BS = 22;
   for (const c of clouds) { c.minx = Math.min(...c.blocks.map((b) => b[0])); c.miny = Math.min(...c.blocks.map((b) => b[1])); c.bmp = {}; }
   function cloudBitmap(c, key, dark) {
