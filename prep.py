@@ -282,7 +282,7 @@ if os.path.exists('build/zelen_maska.png'):
     _n = np.array(notree); _n[_hit] = 0; notree.paste(Image.fromarray(_n))
 # pitch: bílé čáry hřiště. Překrývající se hřiště z dat se sloučí (jinak se čáry kříží); čáry jen u zhruba obdélníkových
 pitch_polys = [p for _, r in lu.iterrows() if r['class'] == 'pitch' and SAT['lu'].get(r.id, 'pitch') in ('pitch', 'track', 'court_blue')
-               and _tag(r, 'sport') != 'tennis' and _tag(r, 'surface') != 'sand' for p in polys(r.geom) if p.area > 30 and p.intersects(DRAWBOX)]
+               and _tag(r, 'sport') != 'tennis' and _tag(r, 'surface') != 'sand' for p in polys(r.geom) if p.area > 30]
 # 3D brány a sítě (render.html) a hřiště pro doplněk sport: z celých (neoříznutých) tvarů, aby sousední čtverce daly totéž
 GOALS, TNET, SPORT = [], [], []
 SOCCER = [r.geom for _, r in lu.iterrows() if r['class'] == 'pitch' and _tag(r, 'sport') == 'soccer']
@@ -318,6 +318,7 @@ for _, r in lu.iterrows():
                 if _vpasu(cx_, cy_): TNET.append([cx_, cy_, float(ground(cx_, cy_)), math.atan2(v[1], v[0]), k_])
                 if _vlastni(cx_, cy_): SPORT.append([cx_, cy_, math.atan2(u[1], u[0]), 23.77 * k_, 10.97 * k_, 'tenis'])
 for p in polys(shapely.unary_union(pitch_polys)) if pitch_polys else []:
+    if not p.intersects(DRAWBOX): continue                     # sloučit celé tvary, až pak vybrat: sousední čtverce dají stejný obrys
     o = p.minimum_rotated_rectangle
     if p.area / max(o.area, 1) < 0.86: continue                 # nepravidelný tvar: jen plocha bez čar
     q = o.buffer(-0.6, join_style=2)
