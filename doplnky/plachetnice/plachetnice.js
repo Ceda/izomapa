@@ -120,6 +120,7 @@
       const hra = api.getLib('minihra').create(api, {
         id: ID, ikona: '⛵', nazev: 'Plachetnice', napoveda: NAP,
         klavesy: { left: 'kormidlo', right: 'kormidlo', up: 'přitáhnout plachtu', down: 'povolit plachtu' },
+        zebricek: { nizsi: true, fmt, tabulky: Object.entries(LODE).map(([t, l]) => [`plachetnice-${t}`, l.nazev]) },
         popis: () => { const R = rekordy(), r = TYPY.filter((t) => R[t]).map((t) => `${LODE[t].nazev} ${fmt(R[t])}`); return `Závod plachetnic kolem bójek na jezeře, tři lodě na výběr.${r.length ? ` Rekordy: ${r.join(', ')}.` : ''}`; },
         kdy: 'Na jaře, v létě a na podzim ve dne, bez deště, sněhu a mlhy.',
         dostupna: () => { const e = api.getEnvironment(); return e.season !== 'winter' && e.night < 0.3 && !['rain', 'snow', 'fog'].includes(e.weather) && !!lode()?.voda; },
@@ -269,7 +270,7 @@
         const tg = s.i < T.boje.length ? T.boje[s.i] : T.start;
         if (Math.hypot(tg[0] - s.x, tg[1] - s.y) < 10) {
           if (s.i < T.boje.length) { s.i++; zprava(`Bójka ${s.i} ✓`, 1.5); } else {
-            const cas = s.t + s.pen, b = s.best; s.best = rekord(s.typ, cas);
+            const cas = s.t + s.pen, b = s.best; s.best = rekord(s.typ, cas); hra.vysledek(Math.round(cas * 10) / 10, { tabulka: `plachetnice-${s.typ}`, nadpis: s.B.nazev });
             zprava(b === null || cas < b ? `Cíl ${fmt(cas)} · nový rekord (${s.B.nazev})!` : `Cíl ${fmt(cas)}`, 4);
             s.i = 0; s.t = 0; s.pen = 0;
           }

@@ -4,6 +4,6 @@
   "version": "1.0.0",
   "description": "Minihra: let kluzákem nad mapou, stoupání v termikách a oblet cílů (místa z mista.json nebo vlastní cíle). Ilustrační, jen ve dne a za suchého počasí.",
   "hook": "overlay_hook.py",
-  "libs": ["minihra"],
+  "libs": ["minihra", "profanity"],
   "scripts": ["let_kluzakem.js"]
 }

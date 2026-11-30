@@ -42,7 +42,7 @@
       b.append(s1, s2); b.addEventListener('click', () => pick(r)); li.appendChild(b); ul.appendChild(li);
     });
   }
-  function pick(r) { r.go(); $('q').value = r.label; res = []; cur = -1; renderResults(); }
+  function pick(r) { st('s', r.label); r.go(); $('q').value = r.label; res = []; cur = -1; renderResults(); }
   $('qClear').addEventListener('click', () => { const q = $('q'); q.value = ''; q.dispatchEvent(new Event('input')); q.focus(); });   // křížek v poli
   $('q').addEventListener('input', (e) => {
     const q = norm(e.target.value.trim());
@@ -101,9 +101,7 @@
   }
   // sdílení: odkaz obsahuje polohu, přiblížení, roční období a denní dobu (#zima-noc@50.77,15.06,0.8)
   async function share() {
-    const tok = [{ spring: 'jaro', summer: 'leto', autumn: 'podzim', winter: 'zima' }[state.season]];
-    if (state.night > 0.7) tok.push('noc'); else if (state.night > 0.25) tok.push('soumrak');
-    const url = `${location.origin}${location.pathname}#${tok.join('-')}@${(location.hash.split('@')[1] || '')}`;
+    const url = `${location.origin}${location.pathname}#${lookTokens(true).join('-')}@${(location.hash.split('@')[1] || '')}`;
     const toast = (t) => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(share.t); share.t = setTimeout(() => { $('toast').hidden = true; }, 2200); };
     try {
       if (navigator.share && isMobile()) { await navigator.share({ title: document.title, url }); return; }

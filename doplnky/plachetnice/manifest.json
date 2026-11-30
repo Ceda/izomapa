@@ -3,7 +3,7 @@
   "name": "Plachetnice",
   "version": "1.0.0",
   "description": "Minihra: závod plachetnic na čas kolem bójek na jezeře, tři lodě na výběr (Optimist, Laser, Katamarán), rychlost podle úhlu k větru a otěže. Na jaře, v létě a na podzim ve dne, s doplňkem lode. Ilustrační hra.",
-  "libs": ["minihra"],
+  "libs": ["minihra", "profanity"],
   "scripts": ["plachetnice.js"],
   "styles": []
 }

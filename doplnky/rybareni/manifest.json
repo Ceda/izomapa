@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Minihra: hráč nahodí z břehu (v zimě z ledu u díry), počká na záběr, zasekne a zdolá rybu (ilustrační, rekord nejtěžší ryby v prohlížeči).",
   "hook": "overlay_hook.py",
-  "libs": ["minihra"],
+  "libs": ["minihra", "profanity"],
   "scripts": [
     "rybareni.js"
   ]

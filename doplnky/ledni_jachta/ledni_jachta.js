@@ -120,6 +120,7 @@
       const hra = api.getLib('minihra').create(api, {
         id: ID, ikona: '⛵', nazev: 'Lední jachta', napoveda: NAP,
         klavesy: { left: 'kormidlo', right: 'kormidlo', up: 'přitáhnout plachtu', down: 'povolit plachtu', action: 'brzda' },
+        zebricek: { nizsi: true, fmt },
         popis: () => { const b = rekord(); return `Závod lední jachty kolem praporků na zamrzlém jezeře.${b !== null ? ` Rekord ${fmt(b)}.` : ''}`; },
         kdy: 'Jen v zimě (zamrzlé jezero), ve dne a bez deště.',
         dostupna: () => { const e = api.getEnvironment(); return e.season === 'winter' && e.night < 0.3 && e.weather !== 'rain' && !!lode()?.voda; },
@@ -261,7 +262,7 @@
         const tg = s.i < T.boje.length ? T.boje[s.i] : T.start;
         if (Math.hypot(tg[0] - s.x, tg[1] - s.y) < 14) {
           if (s.i < T.boje.length) { s.i++; zprava(`Praporek ${s.i} ✓`, 1.5); } else {
-            const cas = s.t + s.pen, b = s.best; s.best = rekord(cas);
+            const cas = s.t + s.pen, b = s.best; s.best = rekord(cas); hra.vysledek(Math.round(cas * 10) / 10);
             zprava(b === null || cas < b ? `Cíl ${fmt(cas)} · nový rekord!` : `Cíl ${fmt(cas)}`, 4);
             s.i = 0; s.t = 0; s.pen = 0;
           }

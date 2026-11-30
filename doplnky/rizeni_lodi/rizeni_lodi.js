@@ -273,11 +273,12 @@
       const hra = api.getLib('minihra').create(api, {
         id: ID, ikona: '🚢', nazev: 'Řídit parník', napoveda: 'Ilustrační hra: vozíš cestující mezi zastávkami. Esc konec.',
         klavesy: { up: 'plyn +', down: 'plyn −', left: 'kormidlo', right: 'kormidlo', action: 'znovu u mola' },
+        zebricek: { fmt: (v) => `${v} b` },
         popis: () => { const b = hra.best(); return `Vozíš cestující mezi zastávkami, pozor na lodičky a Lochnesku.${b ? ` Rekord ${b} b.` : ''} Úspěchy: ${uspechyTxt(mam)}.`; },
         kdy: 'Jen ve dne a mimo zimu (jezero zamrzá).',
         dostupna: () => { const e = api.getEnvironment(); return !!L()?.ships?.length && e.season !== 'winter' && e.night < 0.5; },
         souhrn: () => (s && !s.potop ? `Body ${s.body}, rekord ${hra.best(s.body)}. Úspěchy: ${uspechyTxt(mam)}.` : ''),   // po potopení už souhrn ukázal konec hry
-        onStart() { s = null; hudTxt = ''; }, onStop() { s = null; },
+        onStart() { s = null; hudTxt = ''; }, onStop() { if (s && !s.potop && s.body > 0) hra.vysledek(s.body); s = null; },
       });
 
       // ovládání jako na lodi: lodní telegraf (klik na stupeň nastaví plyn) a kormidelní kolo (držení levé/pravé půlky
@@ -333,7 +334,7 @@
         const now = Date.now(), dt = Math.min(0.1, view.dt || 0), k = hra.keys, voda = lib.voda, { sx, ox, oy } = view;
         const u = s.u;
         if (s.konec) { if (k.action && !pk.action) { s = null; pk.action = true; return; } }
-        else if (s.potop) { if (now - s.potop > 4500) s.konec = `Parník se potopil. Lochneska děkuje za oběd. Body ${s.body}, rekord ${hra.best(s.body)}. Úspěchy: ${uspechyTxt(mam)}. Mezerník = znovu u mola.`; }
+        else if (s.potop) { if (now - s.potop > 4500) { s.konec = `Parník se potopil. Lochneska děkuje za oběd. Body ${s.body}, rekord ${hra.best(s.body)}. Úspěchy: ${uspechyTxt(mam)}. Mezerník = znovu u mola.`; if (s.body > 0) hra.vysledek(s.body); } }
         else {
           const drzi = u && (u.faze === 'nastup' || u.faze === 'vystup');   // u mola při nástupu a výstupu loď stojí
           if (drzi) { s.g = 1; pk.up = k.up; pk.down = k.down; } else paka(s, k, pk);

@@ -58,6 +58,19 @@
   const SEASON_TOKEN = { jaro: 'spring', leto: 'summer', podzim: 'autumn', zima: 'winter' };
   for (const t of hashTokens) { if (SEASON_TOKEN[t]) state.season = SEASON_TOKEN[t]; if (t === 'noc') state.night = 1; if (t === 'soumrak') state.night = 0.42; if (t === 'vse') state.wip = true; }
   if (state.season === 'winter') state.weather = 'snow';
+  // vzhled v odkazu (#zima-noc@lat,lon,km): sdílení ho má vždy, adresní řádek jen když ho člověk zvolil sám nebo přišel z odkazu
+  let lookPinned = hashTokens.some((t) => SEASON_TOKEN[t] || t === 'noc' || t === 'soumrak');
+  function lookTokens(all) {
+    const tok = [];
+    if (all || lookPinned) tok.push({ spring: 'jaro', summer: 'leto', autumn: 'podzim', winter: 'zima' }[state.season]);
+    if (all || (lookPinned && !$('realTime').checked)) { if (state.night > 0.7) tok.push('noc'); else if (state.night > 0.25) tok.push('soumrak'); }
+    return tok;
+  }
+  function writeHash(at = location.hash.split('@')[1]) {      // ostatní značky (vse, doplňky) zůstávají
+    const keep = location.hash.slice(1).split('@')[0].split('-').filter((t) => t && !SEASON_TOKEN[t] && t !== 'noc' && t !== 'soumrak');
+    const base = [...lookTokens(false), ...keep].join('-'), h = at ? `#${base}@${at}` : base ? `#${base}` : '';
+    if (h !== location.hash) history.replaceState(null, '', h || location.pathname + location.search);
+  }
   const WIP = Object.values(TILES.chunks || {}).some((c) => c.status !== 'hotovo');
 
 

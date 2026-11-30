@@ -90,11 +90,12 @@
         id: ID, ikona: '🎣', nazev: 'Rybařit',
         napoveda: NAPOVEDA,
         klavesy: { left: 'směr', right: 'směr', up: 'délka, navíjet', down: 'délka', action: 'nahodit, zaseknout' },
+        zebricek: { fmt: (v) => `${kg(v)} kg` },
         popis: () => { const b = hra.best(); return `Nahoď, počkej na záběr a zasekni. V zimě na ledu.${b ? ` Rekord ${String(b.toFixed(2)).replace('.', ',')} kg.` : ''}`; },
         kdy: 'Jen ve dne a bez deště.',
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.6 && e.weather !== 'rain'; },   // sníh ano: zimní pohled ho zapne sám
         onStart() { G = { start: true, n: 0, sum: 0, best: hra.best(), msg: '' }; },
-        onStop() { G = null; },
+        onStop() { if (G?.max) hra.vysledek(G.max); G = null; },
       });
 
       // ovládání jako u prutu: šipky směru a délky nahození (jen při míření), naviják (držet = navíjet, sloupek ukazuje napětí
@@ -225,7 +226,7 @@
           else if (v === 'venku') {
             const r = G.r; G.st = 'konec'; G.t = 0; G.ulovek = r;
             if (r.vtip) G.msg = r.druh === 'Leknín' ? 'Vytáhl jsi leknín. Rybě to nepomohlo.' : 'Stará bota! Velikost 44, jen do páru.';
-            else { const b0 = G.best; G.n++; G.sum += r.kg; G.best = hra.best(r.kg); G.msg = `${r.druh} ${kg(r.kg)} kg!${r.kg > b0 ? ' Nový rekord!' : ''}`; }
+            else { const b0 = G.best; G.n++; G.sum += r.kg; G.max = Math.max(G.max || 0, r.kg); G.best = hra.best(r.kg); G.msg = `${r.druh} ${kg(r.kg)} kg!${r.kg > b0 ? ' Nový rekord!' : ''}`; }
           }
         } else if (G.st === 'konec') {
           if (press && G.t > PAUZA) { G.st = 'mir'; G.t = 0; G.ulovek = null; }

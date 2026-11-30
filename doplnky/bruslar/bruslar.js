@@ -61,6 +61,7 @@
       const hra = api.getLib('minihra').create(api, {
         id: ID, ikona: '⛸️', nazev: 'Bruslař', napoveda: NAPOVEDA,
         klavesy: { up: 'odraz', down: 'brzda', left: 'zatáčet', right: 'zatáčet', action: 'skok / piruet' },
+        zebricek: { fmt: (v) => `${v} b` },
         popis: () => { const b = hra.best(); return `Bruslení po zamrzlém jezeře: body za dráhu a figury, led nevydrží hlouček.${b ? ` Rekord ${b} b.` : ''}`; },
         kdy: 'Jen v zimě (zamrzlé jezero), ve dne a bez deště. Bruslaři kolem jsou jen za jasna.',
         dostupna: () => { const e = api.getEnvironment(); return e.season === 'winter' && e.night < 0.3 && e.weather !== 'rain' && !!lode()?.voda; },
@@ -134,7 +135,7 @@
         s.tl = praska(s.tl, s.n, dt);
         if (s.n >= DAV_N) zprava('Led praská, moc lidí u sebe!', 0.3);
         if (propad(s.tl)) {
-          s.konec = { t: now, x: s.x, y: s.y }; s.v = 0; s.rek = hra.best(body());
+          s.konec = { t: now, x: s.x, y: s.y }; s.v = 0; s.rek = hra.best(body()); if (body() > 0) hra.vysledek(body());
           zprava('Propadl ses – na ledu se nedrž v hloučku.', 1e9); hra.hint('Mezerník nebo Znovu = bruslit dál, Esc konec.');
         }
         s.msgT -= dt;

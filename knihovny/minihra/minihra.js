@@ -21,8 +21,57 @@
       if (!ok) t.append(el('span', 'minihra-kdy', o.kdy || 'Teď se hrát nedá.'));
       b.type = 'button'; b.disabled = !ok && !hra.active; b.setAttribute('aria-label', `${hra.active ? 'Konec' : 'Hrát'}: ${o.nazev}`);
       b.addEventListener('click', () => { menu.close(); hra.active ? hra.stop() : hra.start(); });
-      li.append(t, b); ul.append(li);
+      li.append(t, b);
+      // tabulky: [[id, popisek]] = víc žebříčků jedné hry (např. podle lodi), jinak jeden
+      if (zbOk !== false && o.zebricek) for (const [tab, pop] of o.zebricek.tabulky || [[o.zebricek.tabulka || o.id, '']]) {
+        const z = el('button', 'px-btn minihra-zb-btn', `🏆${pop ? ' ' + pop : ''}`); z.type = 'button'; z.title = z.ariaLabel = `Žebříček: ${o.nazev}${pop ? ' – ' + pop : ''}`;
+        z.addEventListener('click', () => zebricek(o, { ...o.zebricek, tabulka: tab, nadpis: pop })); li.append(z);
+      }
+      ul.append(li);
     }
+  }
+  // anonymní statistika mapy (web/js/58-statistika.js), bez ní se událost ničeho nedotkne
+  const stat = (k) => dispatchEvent(new CustomEvent('izo-stat', { detail: ['g', k] }));
+  // žebříček (functions/api/zebricek.js): po dokončené hře jméno a TOP 10; bez serveru (404) se okno neukáže.
+  // Skóre počítá prohlížeč, takže je to žebříček pro zábavu.
+  let zbOk = null, zbDlg = null;
+  const zbApi = (q, init) => fetch('api/zebricek' + q, init).then((r) => (r.status === 404 ? Promise.reject(404) : r.json()));
+  function zebricek(o, { skore = null, nizsi = false, tabulka = o.id, text = '', nadpis = '', fmt = (v) => String(v) } = {}) {
+    if (zbOk === false) return;
+    if (!zbDlg) {
+      zbDlg = el('dialog', 'help minihra-zebricek'); const zavri = el('button', 'px-btn close', '×');
+      zavri.type = 'button'; zavri.setAttribute('aria-label', 'Zavřít'); zavri.addEventListener('click', () => zbDlg.close());
+      zbDlg.append(zavri, el('h2'), el('p', 'minihra-zb-vysl'), el('form', 'minihra-zb-form'), el('ol', 'minihra-zb-top'), el('p', 'muted', 'Výsledky počítá prohlížeč, žebříček je pro zábavu.'));
+      zbDlg.addEventListener('click', (e) => { if (e.target === zbDlg) zbDlg.close(); });
+      document.body.append(zbDlg);
+    }
+    const [, h, vysl, form, ol] = zbDlg.children, poradi = nizsi ? 'asc' : 'desc';
+    h.textContent = `🏆 ${o.nazev}${nadpis ? ' – ' + nadpis : ''}`; vysl.textContent = skore == null ? '' : `Tvůj výsledek: ${text || fmt(skore)}`;
+    const vypis = (top, ja) => {
+      ol.replaceChildren(...top.map((r) => { const li = el('li', '', `${r.jmeno} – ${fmt(r.skore)}`); if (r.jmeno === ja) li.className = 'ja'; return li; }));
+      if (!top.length) ol.append(el('li', 'muted', 'Zatím nikdo, buď první.'));
+    };
+    form.replaceChildren();
+    if (skore != null) {
+      let jm = ''; try { jm = localStorage.getItem('izomapa-jmeno') || ''; } catch {}
+      const inp = el('input'), ok = el('button', 'px-btn', 'Zapsat'), msg = el('span', 'minihra-zb-msg');
+      inp.maxLength = 24; inp.value = jm; inp.placeholder = 'Tvoje jméno'; inp.setAttribute('aria-label', 'Jméno do žebříčku'); ok.type = 'submit';
+      form.append(inp, ok, msg);
+      form.onsubmit = (e) => {
+        e.preventDefault(); const jmeno = inp.value.trim();
+        if (window.Izomapa?.getLib?.('profanity')?.contains?.(jmeno)) { msg.textContent = 'Tohle jméno do žebříčku nedáme, zkus jiné.'; return; }
+        ok.disabled = true;
+        zbApi('', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hra: tabulka, skore, jmeno, poradi }) }).then((d) => {
+          if (!d.ok) { msg.textContent = d.msg || 'Zápis se nepovedl.'; ok.disabled = false; return; }
+          try { localStorage.setItem('izomapa-jmeno', jmeno); } catch {}
+          form.replaceChildren(el('p', '', `Zapsáno, jsi ${d.misto}. v pořadí.`)); vypis(d.top, jmeno);
+        }).catch(() => { msg.textContent = 'Zápis se nepovedl.'; ok.disabled = false; });
+      };
+    }
+    zbApi(`?hra=${encodeURIComponent(tabulka)}&poradi=${poradi}`).then((d) => {
+      zbOk = true; vypis(d.top || []);
+      if (!zbDlg.open) { menu?.close(); zbDlg.showModal(); if (skore != null) form.querySelector('input')?.focus(); }
+    }).catch((e) => { if (e === 404) zbOk = false; });
   }
   let souhrnEl = null, souhrnT = 0;
   function ukazSouhrn(t) {
@@ -97,7 +146,7 @@
         if (hra.active || (o.dostupna && !o.dostupna())) return;
         current?.stop(); current = hra; hra.active = true;
         menuBtn?.setAttribute('aria-pressed', 'true'); panel.hidden = false; document.body.classList.add('minihra-hraje'); hra.hud(''); hra.hint(o.napoveda || '');
-        o.onStart?.();
+        o.onStart?.(); hra.t0 = Date.now(); stat(`${o.nazev}: hra`);
       },
       stop() {
         if (!hra.active) return;
@@ -107,6 +156,7 @@
         if (t) ukazSouhrn(`${o.ikona} ${o.nazev}: ${t}`);
         menuBtn?.setAttribute('aria-pressed', 'false'); panel.hidden = true; document.body.classList.remove('minihra-hraje');
         o.onStop?.();
+        const s = (Date.now() - hra.t0) / 1000; stat(`${o.nazev}: ${s < 30 ? 'do 30 s' : s < 180 ? '30 s–3 min' : s < 600 ? '3–10 min' : 'přes 10 min'}`);
       },
       ovladani(node) { btns.hidden = true; if (popis) node.append(popis); node.classList.add('minihra-vlastni'); panel.insertBefore(node, hint); },   // vlastní ovládání místo šipek (kormidlo, páka…)
       drz,                                                // drz(k, true/false): vlastní ovládání drží klávesu jako tlačítko
@@ -122,6 +172,8 @@
         if (b !== s) try { localStorage.setItem(k, String(b)); } catch {}
         return b;
       },
+      // dokončená hra: nabídne zápis do žebříčku (o.zebricek = { nizsi, fmt } popisuje tabulku hry, opts přepíše)
+      vysledek(skore, opts = {}) { stat(`${o.nazev}: dokončeno`); zebricek(o, { ...o.zebricek, ...opts, skore }); },
     };
     zaregistruj(api, hra, o);
     end.addEventListener('click', () => hra.stop());

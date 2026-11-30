@@ -137,6 +137,7 @@
         id: ID, ikona: '🛩', nazev: 'Let kluzákem',
         klavesy: { left: 'zatáčka', right: 'zatáčka', up: 'přitáhnout', down: 'potlačit', action: 'nový let' },
         napoveda: NAPOVEDA,
+        zebricek: { fmt: (v) => `${v} b` },
         popis: () => { const b = hra.best(); return `Stoupej v termice a proleť cíle nad jezerem.${b ? ` Rekord ${b} b.` : ''}`; },
         kdy: 'Jen ve dne, bez deště, sněhu a mlhy.',
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
@@ -210,7 +211,7 @@
           const c = CILE[ci];
           if (c && Math.hypot(c.x - s.x, c.y - s.y) < 80) { body += 100; ci++; s.cil = performance.now() + 2500; if (ci >= CILE.length) { body += Math.round(agl / 2); konec = 'Všechny cíle obletěny!'; s.v = 0; } }
           if (agl <= 0 || (agl < 3 && naVode(VODA, s.x, s.y))) { s.z = gz(s.x, s.y); konec = naVode(VODA, s.x, s.y) ? 'Přistání do vody' : 'Přistání v poli'; }
-          if (konec) panel(`${konec} · ${ci}/${CILE.length} cílů · ${body} b. (rekord ${hra.best(body)})`);
+          if (konec) { panel(`${konec} · ${ci}/${CILE.length} cílů · ${body} b. (rekord ${hra.best(body)})`); if (body > 0) hra.vysledek(body); }
           const vzduch = stoupani(T, s.x, s.y, agl);
           s.dolu = vzduch > 0 ? 0 : (s.dolu || 0) + dt;   // jak dlouho letí mimo termiku
           s.vTermice = vzduch > 0;

@@ -3,7 +3,7 @@
   "name": "Řídit parník",
   "version": "1.0.0",
   "description": "Minihra: hráč řídí parník z doplňku lode po jezeře od zastávky k zastávce (páka plynu, kormidlo, setrvačnost); náraz do břehu a převržené lodičky ubírají body, občas loď spolkne Lochneska. Jen ve dne a mimo zimu, ilustrační hra.",
-  "libs": ["minihra"],
+  "libs": ["minihra", "profanity"],
   "scripts": [
     "rizeni_lodi.js"
   ]

@@ -208,6 +208,7 @@
     addEventListener('hashchange', () => {
       if (Date.now() - uiBackAt < 1500) return;                  // návrat po zavření okna (Zpět) mapu nepřesouvá
       const tok = location.hash.slice(1).split('@')[0].split('-');
+      if (tok.some((q) => SEASON_TOKEN[q] || q === 'noc' || q === 'soumrak')) lookPinned = true;
       for (const q of tok) if (SEASON_TOKEN[q]) setSeason(SEASON_TOKEN[q]);
       // sdílený odkaz má vždy roční období, noc nebo soumrak jen když platí; odkaz jen s polohou denní dobu nemění
       const denni = tok.includes('noc') ? 1 : tok.includes('soumrak') ? 0.42 : tok.some((q) => SEASON_TOKEN[q]) ? 0 : null;
@@ -218,8 +219,7 @@
     viewer.addHandler('animation-finish', () => { clearTimeout(hashT); hashT = setTimeout(() => {
       const c = viewer.viewport.getCenter(true), [x, y] = imgToWorld(c.x * W, c.y * W), [lon, lat] = lonlat(x, y);
       const km = viewer.viewport.getBounds(true).width * W * cam.mpp / 1000;
-      const base = location.hash.slice(1).split('@')[0];
-      history.replaceState(null, '', `#${base}@${lat.toFixed(5)},${lon.toFixed(5)},${km.toFixed(2)}`);
+      writeHash(`${lat.toFixed(5)},${lon.toFixed(5)},${km.toFixed(2)}`);
     }, 400); });
     loadVisible();
   }
@@ -260,6 +260,7 @@
     const t = state.night;
     const warm = Math.max(0, 1 - Math.abs(t - 0.42) / 0.32) * 0.8;
     if (warmItem) warmItem.setOpacity(warm * 0.32);
+    writeHash();
     if (darkItem) darkItem.setOpacity(smooth(0.35, 0.95, t) * 0.78);
     for (const l of LAYERS) if (l.light) l.light.setOpacity(shown(l.key) ? smooth(0.5, 0.95, t) : 0);
     const d = smooth(0.35, 0.95, t);
@@ -282,7 +283,7 @@
     document.querySelectorAll('[data-s]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === s)));
     if (s === state.season && ready) return;
     const wasWinter = state.season === 'winter';
-    state.season = s;
+    state.season = s; writeHash();
     if (s === 'winter' && state.weather === 'clear') setWeather('snow');
     if (wasWinter && s !== 'winter' && state.weather === 'snow') setWeather('clear');
     setWeather(state.weather);
@@ -316,7 +317,7 @@
     sb.disabled = !snowAllowed(); sb.title = snowAllowed() ? '' : 'Sníh jen na podzim a v zimě';
     document.querySelectorAll('[data-w]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.w === w)));
   }
-  document.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.s !== state.season) $('realWeather').checked = false; setSeason(b.dataset.s); }));
+  document.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.s !== state.season) $('realWeather').checked = false; lookPinned = true; setSeason(b.dataset.s); }));
   const saveRW = (v) => { try { localStorage.setItem('izo-realweather', v ? '1' : '0'); } catch {} };
   document.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { $('realWeather').checked = false; saveRW(false); setWeather(b.dataset.w); }));
   applyRealWeather = () => { if ($('realWeather').checked && realWeather) setWeather(realWeather); };
@@ -330,7 +331,7 @@
   document.querySelectorAll('[data-wip]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.wip === '1') === state.wip)));
   setSeason(state.season); setWeather(state.weather); applyRealWeather();
   $('night').value = Math.round(state.night * 100);
-  $('night').addEventListener('input', (e) => { state.night = e.target.value / 100; $('realTime').checked = false; saveRT(false); applyTime(); });
+  $('night').addEventListener('input', (e) => { lookPinned = true; state.night = e.target.value / 100; $('realTime').checked = false; saveRT(false); applyTime(); });
   // denní doba podle skutečné výšky slunce nad městem (zapíná se volitelně, pamatuje si to prohlížeč)
   function sunAlt(d) {
     const rad = Math.PI / 180, lat = OV.cam.lat0, lon = OV.cam.lon0;
@@ -346,9 +347,9 @@
     if (!$('realTime').checked) return;
     state.night = Math.round(nightFromSun(sunAlt(new Date())) * 100) / 100; $('night').value = Math.round(state.night * 100); applyTime();
   }
-  $('realTime').addEventListener('change', (e) => { saveRT(e.target.checked); tickReal(); });
+  $('realTime').addEventListener('change', (e) => { saveRT(e.target.checked); tickReal(); writeHash(); });
   // výchozí stav: léto, den, skutečný čas vypnutý (zapne si ho každý sám, volba se pak pamatuje)
   try { if (localStorage.getItem('izo-realtime') === '1' && !hashTokens.includes('noc') && !hashTokens.includes('soumrak')) { $('realTime').checked = true; } } catch {}
   setInterval(tickReal, 60000);
-  $('mTime').addEventListener('click', () => { state.night = state.night < 0.25 ? 0.42 : state.night < 0.7 ? 1 : 0; $('realTime').checked = false; saveRT(false); $('night').value = Math.round(state.night * 100); applyTime(); });
+  $('mTime').addEventListener('click', () => { lookPinned = true; state.night = state.night < 0.25 ? 0.42 : state.night < 0.7 ? 1 : 0; $('realTime').checked = false; saveRT(false); $('night').value = Math.round(state.night * 100); applyTime(); });
 

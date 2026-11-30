@@ -3,7 +3,7 @@
   "name": "Lední jachta",
   "version": "1.0.0",
   "description": "Minihra: závod lední jachty na čas kolem praporků na zamrzlém jezeře (rychlost podle úhlu k větru, smyk na ledu, tenký led). Jen v zimě ve dne bez deště, s doplňkem lode. Ilustrační hra.",
-  "libs": ["minihra"],
+  "libs": ["minihra", "profanity"],
   "scripts": ["ledni_jachta.js"],
   "styles": []
 }
