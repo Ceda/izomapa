@@ -1,0 +1,5 @@
+{
+  "pozn": "Minihra rybaření (doplněk rybareni): zkopírovat do assets/doplnky/rybareni.json. Obrys vody bere z assets/doplnky/lode.json, nebo z vlastního \"voda\" (prstence [lat, lon]). rozestup = m mezi místy na břehu, mista = ruční místa na břehu [lat, lon], breh_auto: false = jen ruční místa.",
+  "rozestup": 30,
+  "mista": []
+}
