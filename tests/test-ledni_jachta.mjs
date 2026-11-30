@@ -1,6 +1,6 @@
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/ledni_jachta/ledni_jachta.js', 'utf8');
-const { polara, trat, NOGO, tenky, naTenkem, prolom } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { polara, trat, NOGO, tenky, naTenkem, prolom };')();
+const { polara, trat, NOGO, tenky, naTenkem, prolom, uhel, optOtez, trimF } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { polara, trat, NOGO, tenky, naTenkem, prolom, uhel, optOtez, trimF };')();
 // polára: vítr fouká na východ; proti větru (na západ) a v mrtvém úhlu stojí, napříč skoro naplno, po větru pomaleji
 const WD = [1, 0], f = (deg) => polara(Math.PI - deg * Math.PI / 180, WD);   // deg = úhel od směru, odkud fouká
 assert.strictEqual(f(0), 0, 'proti větru'); assert.strictEqual(f(40), 0, 'mrtvý úhel'); assert(f(50) > 0, 'těsně za mrtvým úhlem jede');
@@ -10,6 +10,17 @@ assert(mx <= 1 && at >= 90 && at <= 130, `nejrychlejší kurz ${at}°`);
 for (let d = 0; d <= 180; d++) assert(Math.abs(f(d) - polara(Math.PI + d * Math.PI / 180, WD)) < 1e-9, 'souměrná na obě strany');
 assert(NOGO > 0.7 && NOGO < 0.9);
 console.log('polara OK');
+// otěž: optimum klesá od ostrého kurzu k větru po větru, rychlost je nejlepší v optimu
+const rad = (d) => d * Math.PI / 180;
+for (let d = 1; d <= 180; d++) assert(optOtez(rad(d)) <= optOtez(rad(d - 1)) + 1e-12, `optimum otěže monotónní (${d}°)`);
+assert(Math.abs(optOtez(rad(45)) - 0.9) < 0.01 && Math.abs(optOtez(rad(90)) - 0.55) < 0.01 && Math.abs(optOtez(rad(170)) - 0.15) < 0.01, 'optimum 45°/90°/170°');
+assert(Math.abs(uhel(Math.PI / 2, WD) - Math.PI / 2) < 1e-9, 'úhel napříč');
+for (const d of [50, 90, 120, 175]) {
+  const o = optOtez(rad(d)); assert.strictEqual(trimF(o, o), 1, 'v optimu naplno');
+  for (let x = 0; x <= 1; x += 0.05) assert(trimF(x, o) <= 1 && trimF(x, o) >= 0.45 - 1e-12, 'rychlost 0,45–1');
+}
+assert(Math.abs(trimF(0, 0.6) - 0.45) < 1e-9 && trimF(0.5, 0.6) > trimF(0.3, 0.6), 'čím dál od optima, tím pomaleji');
+console.log('otez OK');
 // trať na čtvercovém jezeře 1 × 1 km; jezírko 60 × 60 m trať nemá
 const ctverec = (a, b) => ({
   box: [0, 0, a, b], inside: (x, y) => x > 0 && x < a && y > 0 && y < b,
