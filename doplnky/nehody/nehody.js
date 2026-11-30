@@ -83,7 +83,7 @@
       let cist = 0, drawn = [];
       const skryty = (x, y, z, h) => {                       // zakrytí domem nebo stromem po metrech, mezipaměť (jako sport)
         const key = Math.round(x) + ',' + Math.round(y) + ',' + h; let v = OCC.get(key);
-        if (v === undefined) { if (OCC.size > 3000) OCC.clear(); v = api.occluded(x, y, z, 0.3, h); OCC.set(key, v); }
+        if (v === undefined) { if (OCC.size > 3000) OCC.clear(); v = [0.2, h / 2, h].some((dz) => api.occluded(x, y, z + dz));   // stačí zakrytý kus (koruna přes hlavu): jinak se kreslí přes strom OCC.set(key, v); }
         return v;
       };
       const SPR = new Map(), Q = 2;                        // sprite ve dvojnásobném rozlišení: pruhy a majáky aut zblízka nerozmazané
