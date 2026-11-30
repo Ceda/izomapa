@@ -102,7 +102,7 @@
           const [x0, y0, x1, y1] = voda.box; [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2]; h = 0;
           for (let r = 0, a = 0; r < 2000 && !(voda.inside(x, y) && voda.dist(x, y) > 30); r += 5, a += 0.7) { x = (x0 + x1) / 2 + Math.cos(a) * r; y = (y0 + y1) / 2 + Math.sin(a) * r; }
         }
-        s = { x, y, h, v: 0, kor: 0, g: 1, len: S.len, sir, kind: 'P' + S.i, c: S.spec, cile, u: null, lide: [], bub: [],
+        s = { x, y, h, v: 0, kor: 0, g: 1, len: S.len, sir, kind: 'P' + S.i, c: S.spec, cile, u: null, lide: [], bub: [], odstr: [], plavT: 0, plaz: null, plavcik: null, plaze: plaze(lib, voda),
           body: 0, t0: Date.now(), msg: null, otres: 0, prevr: [], konec: null, nes: null, nesT: NTEST || Math.random() < 0.25 ? Date.now() + (NTEST ? 30 : 60 + Math.random() * 60) * 1000 : Infinity };
         const w = s.sir + 3;
         for (const d of [w, -w, 2 * w, -2 * w, 0]) {
@@ -114,6 +114,17 @@
         pk = {};
         const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y));
         api.panTo(ix, iy, api.getView().zoom * ZOOM / view.sx, false);   // zblízka: ~2,2 px obrazovky na pixel mapy
+      }
+      // pláže (plaze z lode.json): zóna 30 m od pláže, kde se smí jen pomalu; bójky po ~8 m na hranici zóny ve vodě
+      const ZONA = 30;
+      function plaze(lib, voda) {
+        return (D.plaze || []).map((P) => {
+          const A = lib.area([P.q]), [x0, y0, x1, y1] = A.box, boje = [];
+          for (let x = x0 - ZONA - 4; x < x1 + ZONA + 4; x += 2) for (let y = y0 - ZONA - 4; y < y1 + ZONA + 4; y += 2) {
+            if (Math.abs(A.dist(x, y) - ZONA) < 1 && !A.inside(x, y) && voda.inside(x, y) && voda.dist(x, y) > 3 && boje.every(([bx, by]) => Math.hypot(bx - x, by - y) > 8)) boje.push([x, y]);
+          }
+          return { nazev: P.nazev || 'pláž', A, boje };
+        });
       }
       // nový úkol: na molu zastávky a čeká hlouček (po délce mola, čelem k vodě)
       function ukol(a) {
@@ -169,6 +180,46 @@
         }
       }
 
+      // odstrčení stranou od osy lodi (za 1 s, jen na vodu): šlapadlo (objekt doplňku lode) nebo kopie kajaku
+      function odstrc(o, b, now, voda) {
+        const [a, , c] = trup(s), dx = c[0] - a[0], dy = c[1] - a[1], f = Math.max(0, Math.min(1, ((b.x - a[0]) * dx + (b.y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+        let nx = b.x - a[0] - f * dx, ny = b.y - a[1] - f * dy, n = Math.hypot(nx, ny);
+        if (n < 0.1) { nx = -Math.sin(s.h); ny = Math.cos(s.h); n = 1; }
+        const d = s.sir / 2 + (b.len || 3) / 2 + 3 - n, x1 = b.x + nx / n * d, y1 = b.y + ny / n * d, ok = voda.inside(x1, y1) && voda.dist(x1, y1) > 1;
+        s.odstr.push({ o, t0: now, x0: b.x, y0: b.y, x1: ok ? x1 : b.x, y1: ok ? y1 : b.y });
+      }
+      // srážky a ohleduplnost: plachetnice se převrhne (posádka plave), šlapadlo a kajak odletí stranou, u pláže pomalu
+      // (plavčík píská), kolem rybářů na loďce pomalu (vlna loďku rozhoupe a ryba uteče)
+      function kolize(lib, now) {
+        const voda = lib.voda;
+        for (const b of srazky(s, lib.lodicky, now)) {
+          if (b.kind === 'sl') {
+            if (b.imun > now) continue;
+            b.imun = now + 3000; b.t = null; b.wait = 3; odstrc(b, b, now, voda);
+            udalost(-2, 'Šplouch! Odstrčil jsi šlapadlo.'); bublina(b.x, b.y, gz(b.x, b.y) + 1.5, 'Šplouch!');
+          } else {
+            b.skryt_do = now + 20000; s.prevr.push({ ...b, t0: now }); s.v *= 0.6;
+            udalost(-3, 'Převrhl jsi plachetnici!'); bublina(b.x, b.y, gz(b.x, b.y) + 1, 'Hej, kapitáne!', 3500);
+          }
+        }
+        for (const k of srazky(s, lib.kajaky || [], now)) {
+          k.ref.skryt_do = now + 8000; const o = { ...k, moving: false }; odstrc(o, k, now, voda);
+          udalost(-2, 'Šplouch! Kajak odletěl stranou.'); bublina(k.x, k.y, gz(k.x, k.y) + 1.2, 'Šplouch!');
+        }
+        const pl = s.plaze.find((P) => trup(s).some(([x, y]) => P.A.dist(x, y) < ZONA));
+        if (pl && pl !== s.plaz) hlaska(`${pl.nazev}: koupající, jen pomalu!`, 3000);
+        s.plaz = pl;
+        if (pl && Math.abs(s.v) > 1.8 && now > s.plavT) {
+          const q = pl.A.near(s.x, s.y); s.plavT = now + 8000; s.plavcik = { x: q[0], y: q[1], do: now + 5000 };
+          udalost(-5, 'Píííp! Plavčík: u pláže pomalu!'); bublina(q[0], q[1], gz(q[0], q[1]) + 2, 'Píííp!', 3000);
+        }
+        for (const o of api.getLib('rybari')?.lodky || []) {
+          if (o.plasT > now || Math.abs(s.v) < 1.2 || odOsy(s, o.x, o.y) > 10) continue;
+          o.plasT = now + 30000; o.houpe_do = now + 2500;
+          udalost(-2, 'Rybáře jsi rozhoupal.'); bublina(o.x, o.y, gz(o.x, o.y) + 1.5, 'Utekla mi ryba!', 3000);
+        }
+      }
+
       const hra = api.getLib('minihra').create(api, {
         id: ID, ikona: '🚢', nazev: 'Řídit parník', napoveda: 'Ilustrační hra: ▲▼ plyn, ◀▶ kormidlo, Esc konec. Vozíš cestující mezi zastávkami.',
         dostupna: () => { const e = api.getEnvironment(); return !!L()?.ships?.length && e.season !== 'winter' && e.night < 0.5; },
@@ -203,10 +254,7 @@
             s.otres = now + 700; udalost(-5, 'Bum! Náraz do břehu. Couvni (▼).');
             if (naPalube()) { udalost(-3, 'Cestující se lekli!'); bublina(s.x, s.y, gz(s.x, s.y) + 3, 'Áááá!'); }
           }
-          for (const b of srazky(s, lib.lodicky, now)) {
-            b.skryt_do = now + 20000; s.prevr.push({ ...b, t0: now }); s.v *= 0.6;
-            udalost(-3, b.kind === 'sl' ? 'Převrhl jsi šlapadlo!' : 'Převrhl jsi plachetnici!');
-          }
+          kolize(lib, now);
           if (u && (u.faze === 'k_molu' || u.faze === 'veze') && now - s.t0 > 4000 && uMola(s, s.cile[u.faze === 'k_molu' ? u.a : u.b], dt)) { u.faze = u.faze === 'k_molu' ? 'nastup' : 'vystup'; s.stoji = 0; }
           if (s.u && (s.u.faze === 'nastup' || s.u.faze === 'vystup')) prestup(now);
           if (now > s.nesT) { const m = nesMisto(voda); if (m) s.nes = { t0: now, mx: m[0], my: m[1] }; else s.nesT = now + 5000; }
@@ -229,7 +277,36 @@
           const poly = (pts, fill) => { ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 1; ctx.stroke(); };
           if (b.kind !== 'sl') poly([Q(0.5, 0.2), Q(0.5, 6), Q(-2, 5.5)], 'rgba(246,246,240,0.85)');   // plachta ležící na vodě
           poly([Q(-hl, -hw), Q(hl * 0.7, -hw), Q(hl, 0), Q(hl * 0.7, hw), Q(-hl, hw)], `rgb(${(b.c || [200, 200, 200]).map((q) => Math.round(q * 0.7)).join(',')})`);   // dno
+          if (b.kind !== 'sl') for (const [k, w] of [[-0.5, 1.8], [1, -1.7]]) {   // posádka plave u lodi: hlava s vestou a kruhy
+            const [hx, hy] = Q(k + Math.sin(a * 1.3 + k) * 0.3, w), m = Math.max(1, Math.round(hpx * 0.1 * sx));
+            ctx.fillStyle = '#1b1c22'; ctx.fillRect(hx - 2 * m, hy - 3 * m, 4 * m, 5 * m);
+            ctx.fillStyle = '#f08a24'; ctx.fillRect(hx - 2 * m, hy, 4 * m, 2 * m);
+            ctx.fillStyle = '#e8b48c'; ctx.fillRect(hx - m, hy - 2 * m, 2 * m, 2 * m);
+            ctx.fillStyle = '#5a3a22'; ctx.fillRect(hx - m, hy - 3 * m, 2 * m, m);
+            if (Math.floor(a * 2 + k) % 3 === 0) { ctx.fillStyle = '#e8b48c'; ctx.fillRect(hx + 2 * m, hy - 5 * m, m, 3 * m); }   // mává
+          }
           ctx.globalAlpha = 1;
+        }
+        // odstrčená šlapadla a kajaky: posun stranou za 1 s, kajak (kopie, doplněk lode ho 8 s nekreslí) se pak houpe a zmizí
+        s.odstr = s.odstr.filter((e) => now - e.t0 < 8000);
+        for (const e of s.odstr) {
+          const f = Math.min(1, (now - e.t0) / 1000), g = 1 - (1 - f) * (1 - f);
+          if (f < 1 || e.o.ref) { e.o.x = e.x0 + (e.x1 - e.x0) * g; e.o.y = e.y0 + (e.y1 - e.y0) * g; }
+          if (!e.o.ref) continue;
+          e.o.h += Math.sin(now / 300) * 0.002;
+          ctx.globalAlpha = Math.min(1, (8000 - (now - e.t0)) / 1500); lib.drawShip(ctx, view, e.o); ctx.globalAlpha = 1;
+        }
+        // bójky zóny u pláží (žlutá s tmavým obrysem) a plavčík na břehu, který píská
+        if (view.sx > 0.15) for (const PL of s.plaze) for (const [bx, by] of PL.boje) {
+          const z = gz(bx, by), [X, Y, ip] = P(bx, by, z);
+          if (!view.vis(ip[0], ip[1], 20)) continue;
+          const m = Math.max(2, Math.round(hpx * 0.1 * sx)), dy = Math.round(Math.sin(now / 400 + bx) * m * 0.5);
+          ctx.fillStyle = '#1b1c22'; ctx.fillRect(X - 2 * m, Y - 3 * m + dy, 4 * m, 4 * m);
+          ctx.fillStyle = '#ffd23c'; ctx.fillRect(X - m, Y - 2 * m + dy, 2 * m, 2 * m);
+        }
+        if (s.plavcik && now < s.plavcik.do) {
+          const { x, y } = s.plavcik, z = gz(x, y);
+          if (!api.occluded(x, y, z + 1)) api.drawPerson(x, y, z, 7, { season: view.season, dx: s.x - x, dy: s.y - y, dres: ['#e8402a', '#e8402a'] }, view);
         }
 
         // cestující: čekající hlouček na molu, nástup a výstup po lávce, rozchod; za stromem nebo domem se nekreslí
