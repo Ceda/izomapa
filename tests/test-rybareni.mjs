@@ -1,6 +1,6 @@
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/rybareni/rybareni.js', 'utf8');
-const { rng, ryba, cekani, zaber, ZABER, area, dopad, zdolej } = new Function(src.slice(src.indexOf('  const rng = '), src.indexOf('// ---- hra')) + 'return { rng, ryba, cekani, zaber, ZABER, area, dopad, zdolej };')();
+const { rng, ryba, cekani, kluje, zasek, ZABER, PAUZA, area, dopad, zdolej } = new Function(src.slice(src.indexOf('  const rng = '), src.indexOf('// ---- hra')) + 'return { rng, ryba, cekani, kluje, zasek, ZABER, PAUZA, area, dopad, zdolej };')();
 // los ryby: stejný seed = stejná ryba; váhy v mezích druhu; štika a candát vzácné; v zimě ani leknín, ani úhoř
 assert.deepStrictEqual(ryba('summer', rng(42)), ryba('summer', rng(42)), 'stejný seed, jiná ryba');
 for (const season of ['spring', 'summer', 'autumn', 'winter']) {
@@ -19,8 +19,12 @@ assert(velky < 100, 'velký kapr má být vzácný');
 // čekání na záběr 2–12 s, ráno a večer a na podzim kratší
 for (let r = 0; r <= 1; r += 0.05) for (const s of ['summer', 'autumn', 'winter']) for (const tf of [0, 0.5, 1]) { const t = cekani(r, s, tf); assert(t >= 2 && t <= 12, `čekání ${t}`); }
 assert(cekani(0.5, 'summer', 1) < cekani(0.5, 'summer', 0) && cekani(0.5, 'autumn', 0.5) < cekani(0.5, 'summer', 0.5), 'ráno a podzim berou víc');
-// okno záběru
-assert(ZABER === 0.7 && zaber(0) && zaber(0.69) && !zaber(0.71) && !zaber(-0.1), 'okno záběru');
+// okusování 1–2,5 s (zaseknutí = ryba se lekne), pak okno záběru 1,5 s; po konci kola se mezerník 1 s nebere
+for (let r = 0; r <= 1; r += 0.1) assert(kluje(r) >= 1 && kluje(r) <= 2.5, `okusování ${kluje(r)}`);
+assert(zasek('kluje', 0.1) === 'brzy' && zasek('kluje', 2) === 'brzy', 'zaseknutí při okusování je brzy');
+assert(ZABER === 1.5 && zasek('zaber', 0) === 'zaber' && zasek('zaber', 1.4) === 'zaber' && !zasek('zaber', 1.6) && !zasek('zaber', -0.1), 'okno záběru');
+assert(!zasek('ceka', 1) && !zasek('mir', 0) && !zasek('konec', 0), 'mimo záběr se nezasekává');
+assert(PAUZA >= 1, 'pauza po konci kola');
 // nahození: 5–25 m, jen do vody (jezero 100 × 100 m, ostrov 40–60 m), hráč na břehu x = -1
 const V = area([[[0, 0], [100, 0], [100, 100], [0, 100]], [[40, 40], [60, 40], [60, 60], [40, 60]]]);
 assert.strictEqual(dopad(-1, 50, 0, 30, V).L, 25); assert.strictEqual(dopad(-1, 50, 0, 1, V).L, 5);
