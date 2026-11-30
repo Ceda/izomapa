@@ -1,6 +1,6 @@
 # Knihovna `minihra`
 
-Společný základ miniher: tlačítko ve svislé liště, klávesy (šipky, WASD, mezerník, Esc), ovládací panel, kamera za hráčem
+Společný základ miniher: jedno tlačítko 🎮 ve svislé liště otevře nabídku všech her (název, popis, kdy jde hrát), klávesy (šipky, WASD, mezerník, Esc), ovládací panel, kamera za hráčem
 a rekord v prohlížeči (`localStorage`). Najednou běží jen jedna hra.
 
 Panel (jako ruční řízení vrtulníku v Liberci): nahoře ikona a název hry, stavový text a tlačítko Konec, pod tím tlačítka
@@ -11,7 +11,9 @@ const hra = Izomapa.getLib('minihra').create(api, {
   id: 'rizeni_lodi', ikona: '🚢', nazev: 'Řídit parník',
   klavesy: { up: 'plyn', down: 'zpět', left: 'kormidlo', right: 'kormidlo' },   // popisky; tlačítka bez popisku se skryjí (bez klavesy jsou vidět všechna)
   napoveda: 'Dojeď k zastávce a zastav. Esc konec.',                            // řádek pod tlačítky
-  dostupna: () => api.getEnvironment().season !== 'winter',   // jinak se tlačítko skryje a běžící hra skončí
+  popis: () => 'Rekord 12 b.',                                // řádek v nabídce her (text nebo funkce)
+  dostupna: () => api.getEnvironment().season !== 'winter',   // jinak je v nabídce zašedlá a běžící hra skončí
+  kdy: 'Jen mimo zimu.',                                      // proč teď nejde hrát (v nabídce)
   onStart() {}, onStop() {},
 });
 api.onFrame((ctx, view) => {
