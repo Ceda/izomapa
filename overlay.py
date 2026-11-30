@@ -345,7 +345,6 @@ def gz(x, y):
     return 0.0
 
 
-# co je potřeba dodat ručně (fotky): klíčové objekty z assets/dominanty.json, žluté značky v režimu „vč. rozpracovaného“
 places = []
 for name, lat, lon, text, obec in PLACES:
     x, y = to_local(lon, lat)
