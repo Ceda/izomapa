@@ -2,7 +2,7 @@
 // úkol s cestujícími (stání u mola, limit, body, chůze při nástupu a výstupu)
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/rizeni_lodi/rizeni_lodi.js', 'utf8');
-const { paka, krok, plavba, srazky, naBrehu, uMola, novyUkol, zaDojezd, chuze } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { paka, krok, plavba, srazky, naBrehu, uMola, novyUkol, zaDojezd, chuze };')();
+const { paka, krok, plavba, srazky, naBrehu, uMola, novyUkol, zaDojezd, chuze, spolkne } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { paka, krok, plavba, srazky, naBrehu, uMola, novyUkol, zaDojezd, chuze, spolkne };')();
 const voda = { inside: (x, y) => Math.abs(x) < 200 && Math.abs(y) < 200, dist: (x, y) => 200 - Math.max(Math.abs(x), Math.abs(y)) };   // jezero 400 × 400 m
 const lod = (o) => ({ x: 0, y: 0, h: 0, v: 0, kor: 0, g: 1, len: 16, sir: 3, ...o });
 const jed = (s, k, t, fn = krok) => { for (let i = 0; i < t * 20; i++) fn(s, k, 0.05, voda); return s; };
@@ -59,4 +59,8 @@ w = chuze(p, 2000); assert(Math.abs(w.x - 1.3) < 1e-9 && w.dx > 0 && w.i === 1, 
 w = chuze(p, 4000); assert(w.i === 2 && Math.abs(w.y - 1.3) < 1e-9 && w.dy > 0, 'druhý úsek');
 w = chuze(p, 9000); assert(w.hotovo && w.x === 2.6 && w.y === 2.6, 'konec chůze');
 w = chuze({ cesta: [[1, 1]], t0: 0, dx: -1, dy: 0 }, 5000); assert(w.hotovo && w.x === 1 && w.dx === -1, 'čekající');
+
+// Lochneska: hlava do 6 m od osy trupu spolkne, dál ne (i za zádí a před přídí)
+s = lod({ h: 0 });
+assert(spolkne(s, 0, 5) && spolkne(s, 9, 0) && !spolkne(s, 0, 7) && !spolkne(s, 15, 0), 'dosah Lochnesky');
 console.log('rizeni_lodi OK');
