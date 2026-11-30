@@ -38,14 +38,15 @@
   };
   // krok letu: s = { x, y, z (absolutní výška), hdg, v, bank, vz }, k = klávesy, gz(x, y) = terén; vrací výšku nad terénem
   function krok(s, k, dt, T, gz) {
-    const tb = k.left ? BANK : k.right ? -BANK : 0, tv = k.up ? VMAX : k.down ? VMIN : VNOR;   // nahoru potlačit, dolů přitáhnout
+    const tb = k.left ? BANK : k.right ? -BANK : 0, tv = k.up ? VMIN : k.down ? VMAX : VNOR;   // ▲ přitáhnout (stoupá za cenu rychlosti), ▼ potlačit (klesá a zrychlí)
     s.bank += Math.max(-1.2 * dt, Math.min(1.2 * dt, tb - s.bank));
-    s.v += Math.max(-4 * dt, Math.min(4 * dt, tv - s.v));
+    const v0 = s.v; s.v += Math.max(-4 * dt, Math.min(4 * dt, tv - s.v));
+    const dzE = (v0 * v0 - s.v * s.v) / (2 * G);               // výměna rychlosti za výšku (energie), jinak by ▲▼ výšku skoro neměnily
     s.hdg += G * Math.tan(s.bank) / s.v * dt;
     s.x += Math.cos(s.hdg) * s.v * dt; s.y += Math.sin(s.hdg) * s.v * dt;
     const g = gz(s.x, s.y);
     s.vz = stoupani(T, s.x, s.y, s.z - g) - klesani(s.v, s.bank);
-    s.z += s.vz * dt;
+    s.z += s.vz * dt + dzE; s.vz += dzE / dt;
     return s.z - g;
   }
 
@@ -122,7 +123,7 @@
         if (CILE.length) { const c = CILE.reduce((a, b) => (Math.hypot(b.x - sx0, b.y - sy0) < Math.hypot(a.x - sx0, a.y - sy0) ? b : a)); CILE.push(...CILE.splice(0, CILE.indexOf(c))); }   // začni nejbližším cílem
         const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y) + 400 * VH * 0.6);
         api.panTo(ix, iy, cam.w * cam.mpp / 420, false);   // na startu ~0,45 m na pixel obrazovky
-        panel('Šipky ◀ ▶ zatáčet, ▲ potlačit (rychleji, víc klesá), ▼ přitáhnout (pomaleji, užší kruh). V termice (kroužky pod mráčkem) krouži a stoupej. Obleť cíle!');
+        panel('Šipky ◀ ▶ zatáčet, ▲ přitáhnout (chvíli stoupá, ale ztrácí rychlost), ▼ potlačit (klesá a zrychlí). V termice (kroužky pod mráčkem) krouži a stoupej. Obleť cíle!');
       }
       const hra = lib.create(api, {
         id: ID, ikona: '🛩', nazev: 'Let kluzákem',
