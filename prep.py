@@ -1404,7 +1404,9 @@ for _, r in bld.iterrows():
             med, top = DMP[r.id]
             if panel: med = group_med(p.buffer(0.8), med)   # sekce jednoho paneláku stejně vysoké
             if rs == 'flat': total = eave = med
-            else: total = max(top, med + 1); eave = max(2.2, total - roofh)
+            else:
+                if area < 200 and top - med > 4: top = med + 1.5   # malá stavba pod stromem: p90 je koruna, ne hřeben (šikmá střecha má hřeben ~1–3 m nad mediánem)
+                total = max(top, med + 1); eave = max(2.2, total - roofh)
         if c == 'roof': style = 12; total = hgt if hgt and hgt < 12 else 4.5; eave = total
         if c in ('retail', 'commercial') and area > 1500 and not tenement: style = 3     # obchodní centra: pásy oken
         pal = TEN_WALLS if style == 11 else PANEL if style == 1 else WALLS
