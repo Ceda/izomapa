@@ -96,7 +96,8 @@
         const w = f * (H.p[4] + 1.6), x = H.p[0] - w * H.s, y = H.p[1] + w * H.c;
         return api.occluded(x, y, gz(x, y) + 2.4) || api.occluded(x, y, gz(x, y) + 1.4);
       });
-      api.onFrame((ctx, view, nowMs) => {
+      api.onFrame((ctx, view) => {
+        const nowMs = Date.now();                                  // třetí argument onFrame je čas snímku v s od načtení stránky, rozvrh a hra jedou podle skutečných hodin
         if (!layerOn('l-people')) return;
         if (nowMs - cist > 3000) { cist = nowMs; OCC.clear(); for (const H of hriste) H.sk = undefined; }   // stromy a domy čtverců se načítají postupně: zakrytí občas přepočítat
         const u = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * view.sx;   // jako drawPerson: postava pod 0,3 px na bod se nekreslí
