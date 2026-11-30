@@ -129,6 +129,8 @@
         id: ID, ikona: '🛩', nazev: 'Let kluzákem',
         klavesy: { left: 'zatáčka', right: 'zatáčka', up: 'přitáhnout', down: 'potlačit', action: 'nový let' },
         napoveda: 'Stoupej v termice, proleť cíle. Esc konec.',
+        popis: () => { const b = hra.best(); return `Stoupej v termice a proleť cíle nad jezerem.${b ? ` Rekord ${b} b.` : ''}`; },
+        kdy: 'Jen ve dne, bez deště, sněhu a mlhy.',
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
         onStart: novyLet, onStop() { s = null; },
       });
