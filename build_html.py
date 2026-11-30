@@ -85,6 +85,7 @@ def postav_stranku(M, html_out='site/index.html', og_cesta='og.jpg', je_obec=Fal
         'VITR': 'true' if M.get('vitr') else 'false',
         'POCASI': 'true' if M.get('pocasi') else 'false',
         'LETADLA': 'true' if M.get('letadla', False) else 'false',
+        'DLAZDICE_URL': json.dumps(M['dlazdice_url'].rstrip('/') + '/' if M.get('dlazdice_url') else ''),
         'PLUHY': 'true' if M.get('pluhy', False) else 'false',
         'NASTUPISTE': 'true' if M.get('nastupiste', False) else 'false',
         'MHD': 'true' if mhd.get('gtfs') or os.path.exists('site/mhd.json') else 'false',   # mhd.json vyrábí mhd.py jen s GTFS

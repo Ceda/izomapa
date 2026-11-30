@@ -15,6 +15,9 @@
     return [];
   });
   if (!TILES) return;
+  // dlaždice z jiného serveru (např. R2): "dlazdice_url" v mesto.json se dá před tiles/… (prázdné = stejný web)
+  const DLAZDICE_URL = {{DLAZDICE_URL}};
+  if (DLAZDICE_URL) for (const d of [TILES, ...Object.values(TILES.chunks || {})].flatMap((c) => Object.values(c))) if (d && d.Image) d.Image.Url = DLAZDICE_URL + d.Image.Url;
   // real wind for chimney smoke; the map camera looks from the south-west, so east is right and up, north is left and up
   let realWind = null, realWeather = null, realCloud = null, applyRealWeather = () => {};
   // model hlásí kód srážek i při 0 mm: padat smí jen to, co opravdu padá
