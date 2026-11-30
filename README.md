@@ -187,7 +187,7 @@ postup pro agenty v [pamatky/ZADANI_MODELARE.md](pamatky/ZADANI_MODELARE.md).
 | [Celostátní sčítání dopravy ŘSD](https://www.rsd.cz/silnice-a-dalnice/scitani-dopravy) (volitelné, `"doprava"` v `mesto.json`) | kolik aut jezdí po které silnici | **podmínky si ověřte**: web ŘSD uvádí CC BY-SA 4.0, u souboru licence není; denní křivka je odhad |
 | [Wikidata](https://www.wikidata.org/) (volitelné, `pamatky/`) | seznam kulturních památek pro vlastní modely | CC0 |
 | [Wikimedia Commons](https://commons.wikimedia.org/) (volitelné, `pamatky/`) | fotky jako podklad pro modely | různé licence: jen místní podklad, nezveřejňovat |
-| [Open-Meteo](https://open-meteo.com/) (volitelné, `"vitr": true` a `"pocasi": true` v `mesto.json`) | skutečný vítr pro kouř z komínů, skutečné počasí v mapě | CC BY 4.0, zdarma jen pro nekomerční použití; prohlížeč návštěvníka se k službě připojuje přímo |
+| [Open-Meteo](https://open-meteo.com/) (volitelné, `"vitr": true` a `"pocasi": true` v `mesto.json`) | skutečný vítr (modelový, ne měření na místě) pro kouř z komínů, čeřiny na vodě a plachetnice, skutečné počasí v mapě | CC BY 4.0, zdarma jen pro nekomerční použití; prohlížeč návštěvníka se k službě připojuje přímo |
 
 Prohlížeč má zdroje dat v patičce nápovědy, nechte je tam.
 
