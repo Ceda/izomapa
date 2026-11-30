@@ -23,10 +23,10 @@ assert.equal(updates, 2);
 // heslo: s diakritikou (prohlížeč posílá UTF-8), jiné stejně dlouhé, bez hlavičky
 const admin = (pass, env2) => worker.fetch(new Request('https://mapa.cz/api/admin/list', { headers: pass === null ? {} : { authorization: 'Basic ' + Buffer.from('a:' + pass).toString('base64') } }), env2);
 const penv = { ...env, DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }), all: async () => ({ results: [] }) }) } };
-assert.notEqual((await admin('heslo', penv)).status, 401, 'správné heslo');
+assert.equal((await admin('heslo', penv)).status, 200, 'správné heslo');
 assert.equal((await admin('hesla', penv)).status, 401, 'jiné heslo stejné délky');
 assert.equal((await admin(null, penv)).status, 401, 'bez přihlášení');
-assert.notEqual((await admin('žluťoučký', { ...penv, ADMIN_PASSWORD: 'žluťoučký' })).status, 401, 'heslo s diakritikou');
+assert.equal((await admin('žluťoučký', { ...penv, ADMIN_PASSWORD: 'žluťoučký' })).status, 200, 'heslo s diakritikou');
 
 // bez SALT se hlášení neuloží (z otisku se solí známou z kódu by šla dopočítat IP)
 assert.equal((await worker.fetch(new Request('https://mapa.cz/api/report', { method: 'POST', headers: { 'content-type': 'application/json' },
