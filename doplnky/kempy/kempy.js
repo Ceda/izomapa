@@ -178,7 +178,7 @@
             const z = gz(u.x, u.y), ip = toImg(u.x, u.y, z);
             if (!view.vis(ip[0], ip[1], 60)) continue;
             // se zakrytým středem (pod korunou, za domem) se nekreslí; ptá se jednou za 3 s (data čtverců se dohrávají)
-            if (!u.free && view.now - (u.hidT ?? -1e9) > 3000 * (0.75 + 0.5 * rnd(u.sd + 0.5))) { u.hid = api.occluded(u.x, u.y, z + 0.3, 1.2, 2); u.hidT = view.now; }   // celý stan pod korunou, ne jen střed
+            if (!u.free && view.now - (u.hidT ?? -1e9) > 3000 * (0.75 + 0.5 * rnd(u.sd + 0.5))) { u.hid = [[0, 0, 0.3], [0, 0, 1.4], [0, 0, 2.5], [1.5, 0, 1], [-1.5, 0, 1], [0, 1.5, 1], [0, -1.5, 1]].some(([dx, dy, h]) => api.occluded(u.x + dx, u.y + dy, z + h)); u.hidT = view.now; }   // stačí, když koruna zakryje kus stanu nebo karavanu: jinak by se kreslil přes ni
             if (!u.hid) list.push({ t: 0, u, z, ip });
             if (u.fire && fireOn) {
               const fz = gz(u.fx, u.fy), fp = toImg(u.fx, u.fy, fz);
