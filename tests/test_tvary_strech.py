@@ -76,6 +76,24 @@ class TvarStrechyTest(unittest.TestCase):
     def test_velky_sum_je_nejisty(self):
         self.assertIsNone(ts.tvar(DUM, body(lambda s, t: 6 + 0 * s, sum=1.0), zem=294)[0])
 
+    # výběr zdroje (vyber): DMP OK, laser jen když DMP OK nejistý a výšky souhlasí, nebo stavba pod stromy
+    def test_vyber_dmp_ok(self):
+        ok, laser = body(lambda s, t: 9 - 0.8 * np.abs(t)), body(lambda s, t: 6 + 0 * s)
+        self.assertEqual(ts.vyber(DUM, ok, laser, 294)[::3], ('gabled', 'dmpok'))
+
+    def test_vyber_laser_kdyz_dmp_ok_nejisty(self):
+        ok, laser = body(lambda s, t: 8 + 0 * s, sum=1.0), body(lambda s, t: 9 - 0.8 * np.abs(t))
+        self.assertEqual(ts.vyber(DUM, ok, laser, 294)[::3], ('gabled', 'laser'))
+
+    def test_vyber_laser_jen_kdyz_vysky_sedi(self):   # dům přestavěný po skenování laserem
+        ok, laser = body(lambda s, t: 4 + 0 * s, sum=1.0), body(lambda s, t: 9 - 0.8 * np.abs(t))
+        self.assertIsNone(ts.vyber(DUM, ok, laser, 294))
+
+    def test_vyber_pod_stromy(self):
+        ok, laser = body(lambda s, t: 6 + 0 * s), body(lambda s, t: 9 - 0.8 * np.abs(t))
+        self.assertEqual(ts.vyber(DUM, ok, laser, 294, 'laser')[::3], ('gabled', 'laser'))   # koruna nad stavbou, laser ji vidí
+        self.assertIsNone(ts.vyber(DUM, ok, np.zeros((0, 3)), 294, 'pod stromy'))
+
 
 if __name__ == '__main__':
     unittest.main()
