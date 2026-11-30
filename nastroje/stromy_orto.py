@@ -139,6 +139,17 @@ def _polygony(geo):
     return ex, bld
 
 
+def _louky(geo):
+    """louky a pastviny ZABAGED (trvalý travní porost) bez okraje 3 m: tmavší skvrny trávy tam vypadají jako koruny"""
+    import shapely
+    if not os.path.exists('assets/zabaged.json'): return None
+    ring = lambda q: [geo.to_local(lo, la) for la, lo in q]
+    g = shapely.union_all([shapely.Polygon(ring(r[0]), [ring(q) for q in r[1:]]).buffer(0).buffer(-3)
+                           for r in json.load(open('assets/zabaged.json', encoding='utf-8')).get('ttp', [])])
+    if g.is_empty: return None
+    shapely.prepare(g); return g
+
+
 def _vyjimky(ex, tree, x0, y1, w, h):
     """maska dlaždice (levý horní roh x0, y1), kde stromy nehledat; okraj 0,4 m (okap budovy)"""
     import shapely
@@ -216,7 +227,9 @@ def main():
     las, zem = _laser(geo) or (None, None)
     kd = cKDTree(las[:, :2]) if las is not None else None; kz = cKDTree(zem) if zem is not None else None
     # laser je starší než oba snímky: strom nepřidá ani neubere, výšku dává jen v mezích koruny ze snímku (vyska)
-    # a jehličnan ze snímku může jen vrátit na listnáč (jehlicnan_laser)
+    # a jehličnan ze snímku může jen vrátit na listnáč (jehlicnan_laser). Výjimka jsou louky a pastviny: tam vezme jen
+    # strom, který vidí i laser (v Doksech má laser 37 % stromů celkem, ale jen 7 % stromů na loukách: zbytek je tráva)
+    louky = _louky(geo) if kd is not None else None
     print('laser DMP 1G (skenováno 2009–2013, datum listu ČÚZK neuvádí)', 0 if las is None else len(las), 'bodů vegetace:',
           'výška stromu v mezích koruny ze snímku, jehličnan jen potvrzuje', flush=True)
     have = set(tiles); out = []
@@ -248,6 +261,7 @@ def main():
                 k = kd.query_ball_point((x, y), max(r, 2.5))
                 if k: hl = float(las[k, 2].max())
                 if hl is not None and hl < 2.5: hl = None
+                if hl is None and louky is not None and louky.contains(shapely.Point(x, y)): continue
                 con = jehlicnan_laser(con, len(k), len(kz.query_ball_point((x, y), max(r, 2.5))))
             lo, la = geo.to_lonlat(x, y)
             out.append([round(float(la), 6), round(float(lo), 6), vyska(r, con, hl), int(con), round(r, 1)])
