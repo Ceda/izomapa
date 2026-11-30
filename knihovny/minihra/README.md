@@ -21,6 +21,7 @@ api.onFrame((ctx, view) => {
   hra.hud('Body: 3');          // stavový text; DOM se přepíše jen při změně, jde volat každý snímek
 });
 hra.hint('Zasekni!');          // změní řádek nápovědy (start ho vrátí na napoveda)
+hra.ovladani(el);              // vlastní ovládání (kormidlo, páka) místo šipek; hra.drz('left', true) drží klávesu
 hra.best(body);                // rekord (vyšší je lepší), bez čísla jen přečte (0 = zatím žádný)
 hra.best(sekundy, { nizsi: true });   // rekord, kde je lepší nižší hodnota (čas závodu); bez rekordu vrátí null
 ```
