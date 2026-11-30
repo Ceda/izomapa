@@ -2,7 +2,8 @@
 // cestující mezi zastávkami jeho linky. Páka plynu (zpět, stop, pomalu, půl, plno) a kormidlo, loď má setrvačnost a zatáčí
 // jen za jízdy. Úkol „vyzvedni N lidí na X, dovez je do Y“ s časomírou: na molu čeká hlouček, po zastavení u mola nastoupí,
 // v cíli vystoupí a rozejdou se; včas víc bodů, pozdě méně. Náraz do břehu a převržené šlapadlo nebo plachetnice body ubírají,
-// s cestujícími na palubě víc (lekli se). Po minutě či dvou se před přídí vynoří Lochneska: kdo jí neuhne (být při výpadu
+// s cestujícími na palubě víc (lekli se). Pomalu u břehu loď uvízne na mělčině (nakloní se, pustí ji jen 1 s plynu opačně);
+// rychlá jízda kolem kolonie racků (doplněk ptaci) je splaší. Po minutě či dvou se před přídí vynoří Lochneska: kdo jí neuhne (být při výpadu
 // dál než 6 m), toho spolkne a parník se potopí; kdo ji pak zblízka a pomalu udrží 3 s v záběru, má fotku (?lochneska=1: po 20 s).
 // Voda, parníky, lodičky a kreslení lodi a příšery bere z Izomapa.getLib('lode'); hraje se jen ve dne a mimo zimu (jezero zamrzlé).
 (() => {
@@ -34,13 +35,21 @@
     const [a, , b] = trup(s), dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
   };
-  // krok s břehem: při nárazu se loď vrátí na poslední místo na vodě, zastaví a páka spadne na stop; true = náraz
+  // krok s břehem: loď se vrátí na poslední místo na vodě, zastaví a páka spadne na stop; rychle (od 7 km/h) = 'naraz',
+  // pomalu = 'melcina': uvízne (s.mel) a pustí ji jen plyn proti směru, kterým najela, držený 1 s; jinak false
   function plavba(s, k, dt, voda) {
-    const p = [s.x, s.y, s.h];
+    if (s.mel) {
+      s.mel.t = PLYN[s.g] * s.mel.dir < 0 ? s.mel.t + dt : 0;
+      if (s.mel.t >= 1) { s.v = -s.mel.dir * 0.5; s.mel = null; }
+      return false;
+    }
+    const p = [s.x, s.y, s.h], v = s.v;
     krok(s, k, dt);
     if (!naBrehu(s, voda)) return false;
     [s.x, s.y, s.h] = p; s.v = 0; s.kor = 0; s.g = 1;
-    return true;
+    if (Math.abs(v) >= 2) return 'naraz';
+    s.mel = { dir: v < 0 ? -1 : 1, t: 0 };
+    return 'melcina';
   }
   // lodičky, do kterých loď narazila (vzdálenost od osy trupu menší než půl délky lodičky a půl šířky parníku)
   function srazky(s, list, now) {
@@ -106,7 +115,7 @@
           for (let r = 0, a = 0; r < 2000 && !(voda.inside(x, y) && voda.dist(x, y) > 30); r += 5, a += 0.7) { x = (x0 + x1) / 2 + Math.cos(a) * r; y = (y0 + y1) / 2 + Math.sin(a) * r; }
         }
         s = { x, y, h, v: 0, kor: 0, g: 1, len: S.len, sir, kind: 'P' + S.i, c: S.spec, cile, u: null, lide: [], bub: [], odstr: [], plavT: 0, plaz: null, plavcik: null, plaze: plaze(lib, voda),
-          body: 0, t0: Date.now(), msg: null, otres: 0, prevr: [], konec: null, nes: null, nesT: Date.now() + (NTEST ? 20 : 60 + Math.random() * 60) * 1000, potop: 0, foto: 0 };
+          body: 0, t0: Date.now(), msg: null, otres: 0, prevr: [], konec: null, nes: null, nesT: Date.now() + (NTEST ? 20 : 60 + Math.random() * 60) * 1000, potop: 0, foto: 0, racT: 0, hejno: null };
         const w = s.sir + 3;
         for (const d of [w, -w, 2 * w, -2 * w, 0]) {
           const q = { ...s, x: x - Math.sin(h) * d, y: y + Math.cos(h) * d };
@@ -189,6 +198,7 @@
         }
       }
 
+      const kolonie = (api.getPluginData('ptaci')?.kolonie || []).map((K) => { const [x, y] = W(K.q); return { x, y, r: K.r || 10, sezona: K.sezona }; });
       // odstrčení stranou od osy lodi (za 1 s, jen na vodu): šlapadlo (objekt doplňku lode) nebo kopie kajaku
       function odstrc(o, b, now, voda) {
         const [a, , c] = trup(s), dx = c[0] - a[0], dy = c[1] - a[1], f = Math.max(0, Math.min(1, ((b.x - a[0]) * dx + (b.y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
@@ -221,6 +231,11 @@
         if (pl && Math.abs(s.v) > 1.8 && now > s.plavT) {
           const q = pl.A.near(s.x, s.y); s.plavT = now + 8000; s.plavcik = { x: q[0], y: q[1], do: now + 5000 };
           udalost(-5, 'Píííp! Plavčík: u pláže pomalu!'); bublina(q[0], q[1], gz(q[0], q[1]) + 2, 'Píííp!', 3000);
+        }
+        for (const K of kolonie) {                         // racci z kolonie (doplněk ptaci) vzlétnou, když loď kolem projede rychle
+          if (now < s.racT || Math.abs(s.v) < 3 || !(K.sezona || ['spring', 'summer']).includes(api.getEnvironment().season) || Math.hypot(K.x - s.x, K.y - s.y) > K.r + 35) continue;
+          s.racT = now + 40000; s.hejno = { x: K.x, y: K.y, r: K.r, t0: now };
+          udalost(-2, 'Splašil jsi racky z kolonie!'); bublina(K.x, K.y, gz(K.x, K.y) + 9, 'Kríí! Kríí!', 3000);
         }
         for (const o of api.getLib('rybari')?.lodky || []) {
           if (o.plasT > now || Math.abs(s.v) < 1.2 || odOsy(s, o.x, o.y) > 10) continue;
@@ -275,9 +290,13 @@
         else {
           const drzi = u && (u.faze === 'nastup' || u.faze === 'vystup');   // u mola při nástupu a výstupu loď stojí
           if (drzi) { s.g = 1; pk.up = k.up; pk.down = k.down; } else paka(s, k, pk);
-          if (plavba(s, drzi ? {} : k, dt, voda)) {
-            s.otres = now + 700; udalost(-5, 'Bum! Náraz do břehu. Couvni (▼).');
+          const br = plavba(s, drzi ? {} : k, dt, voda), zpet = s.mel?.dir < 0 ? '▲' : '▼';
+          if (br === 'naraz') {
+            s.otres = now + 700; udalost(-5, `Bum! Náraz do břehu. Couvni (${zpet}).`);
             if (naPalube()) { udalost(-3, 'Cestující se lekli!'); bublina(s.x, s.y, gz(s.x, s.y) + 3, 'Áááá!'); }
+          } else if (br === 'melcina') {
+            udalost(-2, `Mělčina! Uvízl jsi, vycouvej (${zpet}).`, 4000);
+            if (naPalube()) { udalost(-2, `Mělčina, cestující se lekli! Vycouvej (${zpet}).`, 4000); bublina(s.x, s.y, gz(s.x, s.y) + 3, 'Co to bylo?'); }
           }
           kolize(lib, now);
           if (u && (u.faze === 'k_molu' || u.faze === 'veze') && now - s.t0 > 4000 && uMola(s, s.cile[u.faze === 'k_molu' ? u.a : u.b], dt)) { u.faze = u.faze === 'k_molu' ? 'nastup' : 'vystup'; s.stoji = 0; }
@@ -333,6 +352,20 @@
           ctx.fillStyle = '#1b1c22'; ctx.fillRect(X - 2 * m, Y - 3 * m + dy, 4 * m, 4 * m);
           ctx.fillStyle = '#ffd23c'; ctx.fillRect(X - m, Y - 2 * m + dy, 2 * m, 2 * m);
         }
+        if (s.hejno) {                                                  // splašené hejno: vzlétne, 10 s krouží nad kolonií a sedne
+          const H = s.hejno, a = (now - H.t0) / 1000, m = Math.max(2, Math.round(hpx * 0.1 * sx * 1.5)), z0 = gz(H.x, H.y);
+          if (a > 12) s.hejno = null;
+          else for (let i = 0; i < 16; i++) {
+            const vys = Math.min(1, a / 2, (12 - a) / 2) * (8 + rnd(i) * 8), R0 = H.r * 0.4 + 4 + rnd(i + 3) * 10, fi = rnd(i + 7) * 6.28 + a * (0.5 + rnd(i + 9) * 0.4) * (i % 3 ? 1 : -1);
+            const x = H.x + Math.cos(fi) * R0, y = H.y + Math.sin(fi) * R0, [X, Y, ip] = P(x, y, z0 + vys);
+            if (!view.vis(ip[0], ip[1], 20)) continue;
+            const kr = Math.floor(now / 120 + i) % 2 ? -1 : 1;           // mávání: křídla nahoru a dolů
+            ctx.fillStyle = '#1b1c22'; ctx.fillRect(X - 3 * m, Y - m * (kr > 0 ? 2 : 0), m, m); ctx.fillRect(X + 2 * m, Y - m * (kr > 0 ? 2 : 0), m, m);   // konce křídel
+            ctx.fillStyle = '#c8ccd4'; ctx.fillRect(X - 2 * m, Y - m * (kr > 0 ? 1 : 0), m, m); ctx.fillRect(X + m, Y - m * (kr > 0 ? 1 : 0), m, m);
+            ctx.fillStyle = '#fbfaf4'; ctx.fillRect(X - m, Y, 2 * m, m);
+            ctx.fillStyle = '#3a2a22'; ctx.fillRect(X + (Math.sin(fi) > 0 ? m : -2 * m), Y, m, m);   // tmavá hlava
+          }
+        }
         if (s.plavcik && now < s.plavcik.do) {
           const { x, y } = s.plavcik, z = gz(x, y);
           if (!api.occluded(x, y, z + 1)) api.drawPerson(x, y, z, 7, { season: view.season, dx: s.x - x, dy: s.y - y, dres: ['#e8402a', '#e8402a'] }, view);
@@ -363,7 +396,7 @@
         if (pf < 1) {
           const tre = now < s.otres ? Math.sin(now / 25) * 0.4 : 0, b = { x: s.x + tre, y: s.y - tre, h: s.h + tre * 0.1, kind: s.kind, c: s.c, len: s.len, moving: true };
           const z = gz(b.x, b.y) + 0.5, n = Math.round(12 * Math.min(1, Math.abs(s.v) / 3)), q = Math.max(1, Math.round(sx));
-          if (n && s.v > 0 && !api.occluded(b.x - Math.cos(b.h) * b.len / 2, b.y - Math.sin(b.h) * b.len / 2, z)) {
+          if (n && s.v > 0 && !s.mel && !api.occluded(b.x - Math.cos(b.h) * b.len / 2, b.y - Math.sin(b.h) * b.len / 2, z)) {
             const fx = Math.cos(b.h), fy = Math.sin(b.h);
             ctx.fillStyle = 'rgba(236,246,255,0.55)';
             for (let i = 1; i <= n; i++) for (const sd of [-1, 1]) {
@@ -372,12 +405,17 @@
             }
             ctx.globalAlpha = 1;
           }
+          if (s.mel && !pf) {                                          // na mělčině: nakloněná, kolem kalná voda
+            const [X, Y] = P(b.x, b.y, z), w = s.len * hpx * sx * 0.6;
+            ctx.fillStyle = 'rgba(150,128,82,0.45)'; ctx.beginPath(); ctx.ellipse(X, Y, w, w / 2, 0, 0, 6.2832); ctx.fill();
+            ctx.save(); ctx.translate(X, Y); ctx.rotate(0.07 * (Math.cos(s.h) > 0 ? 1 : -1)); ctx.translate(-X, -Y); b.moving = false;
+          }
           if (pf) {                                                    // klesá pod hladinu, naklání se a bledne
             const [X, Y] = P(b.x, b.y, z); ctx.save(); ctx.globalAlpha = 1 - pf;
             ctx.translate(X, Y + pf * 3 * hpx * sx); ctx.rotate(pf * 0.25); ctx.translate(-X, -Y); b.moving = false;
           }
           lib.drawShip(ctx, view, b);
-          if (pf) ctx.restore();
+          if (pf || s.mel) ctx.restore();
           if (!pf && api.occluded(b.x, b.y, z + 2)) {                           // loď schovaná pod korunami u břehu: hráč ji najde podle blikající šipky
             const [X, Y] = P(b.x, b.y, z + 2), kk = Math.max(2, Math.round(sx * 1.5));
             sipka(ctx, X, Y - kk * (8 + (now % 600 < 300 ? 1 : 0)), kk);

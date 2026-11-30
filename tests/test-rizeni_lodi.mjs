@@ -1,4 +1,4 @@
-// Minihra „Řídit parník“: fyzika lodi (setrvačnost, zatáčení jen za jízdy), břeh na čtvercovém jezeře, srážky s lodičkami,
+// Minihra „Řídit parník“: fyzika lodi (setrvačnost, zatáčení jen za jízdy), břeh a mělčina na čtvercovém jezeře, srážky s lodičkami,
 // úkol s cestujícími (stání u mola, limit, body, chůze při nástupu a výstupu)
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/rizeni_lodi/rizeni_lodi.js', 'utf8');
@@ -27,9 +27,16 @@ assert(vl, 'vlevo zatočila doprava'); assert(Rp > 15 && Rf > Rp && Rf < 40, `po
 
 // břeh: plnou rychlostí na východ do břehu; loď nikdy nevyjede z vody, při nárazu stojí a páka je na stop
 s = lod({ g: 4 }); let naraz = 0;
-for (let i = 0; i < 2400; i++) { if (plavba(s, {}, 0.05, voda)) { naraz++; assert(s.v === 0 && s.g === 1, 'po nárazu jede'); s.g = 4; } assert(!naBrehu(s, voda), `na břehu ${s.x}`); }
+for (let i = 0; i < 2400; i++) { if (plavba(s, {}, 0.05, voda) === 'naraz') { naraz++; assert(s.v === 0 && s.g === 1, 'po nárazu jede'); s.g = 4; } assert(!naBrehu(s, voda), `na břehu ${s.x}`); }
 assert(naraz > 0 && s.x > 180, `k břehu nedojela ${s.x}`);
 s.g = 0; jed(s, {}, 20, plavba); assert(s.x < 170, 'od břehu necouvla');
+// mělčina: pomalu ke břehu = uvízne; plyn dopředu nepomůže, zpátečka až po 1 s
+s = lod({ x: 185, g: 2, v: 1.5 }); let r;
+for (let i = 0; i < 400 && !r; i++) r = plavba(s, {}, 0.05, voda);
+assert(r === 'melcina' && s.mel && s.v === 0 && s.g === 1, `mělčina ${r}`);
+const x0 = s.x; s.g = 4; jed(s, {}, 5, plavba); assert(s.x === x0 && s.mel, 'z mělčiny dopředu');
+s.g = 0; jed(s, {}, 0.9, plavba); assert(s.mel && s.x === x0, 'pustila dřív než za 1 s');
+jed(s, {}, 0.3, plavba); assert(!s.mel && s.v < 0, 'nepustila'); jed(s, {}, 5, plavba); assert(s.x < x0 - 3, 'necouvla z mělčiny');
 // zatáčení u břehu: příď ani záď nepřejdou na souš
 s = lod({ x: 150, y: 150, h: 0.7, g: 4, v: 5 });
 for (let i = 0; i < 2000; i++) { plavba(s, { left: i % 400 < 200, right: i % 400 >= 200 }, 0.05, voda); if (s.g === 1) s.g = 4; assert(!naBrehu(s, voda), 'roh jezera'); }
