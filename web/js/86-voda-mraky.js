@@ -22,6 +22,12 @@
     const key = new Set(blocks.map((b) => b.join(','))); const uniq = [...key].map((s) => s.split(',').map(Number));
     return { x: MX0 - 1500 + rnd(i + 1) * (MX1 - MX0 + 3000), y: MY0 + 600 + rnd(i + 2) * (MY1 - MY0 - 1200), blocks: uniq, bottom: new Set(uniq.filter(([x, y]) => !key.has(x + ',' + (y + 1))).map((b) => b.join(','))) };
   });
+  // počet mraků podle oblačnosti z modelu Open-Meteo (realCloud v 00-zaklad.js, jen se „Podle skutečného počasí“); řídí jen počet,
+  // ne polohu (jeden bod modelu; družicové snímky ČHMÚ nemají zveřejněné georeferencování ani CORS). Při srážkách aspoň 21,
+  // bez dat nebo s ručním počasím jako dřív: za jasna 21, jinak 30. Při chybě obnovy zůstává poslední hodnota.
+  const cloudsFor = (cover, weather) => cover == null ? (weather === 'clear' ? 21 : 30)
+    : Math.max(weather === 'rain' || weather === 'snow' ? 21 : 0, Math.round(30 * Math.min(100, Math.max(0, cover)) / 100));
+  const cloudsShown = () => cloudsFor(realCloud != null && $('realWeather').checked ? realCloud : null, state.weather);
   const BS = 22;
   for (const c of clouds) { c.minx = Math.min(...c.blocks.map((b) => b[0])); c.miny = Math.min(...c.blocks.map((b) => b[1])); c.bmp = {}; }
   function cloudBitmap(c, key, dark) {

@@ -16,12 +16,16 @@
   });
   if (!TILES) return;
   // real wind for chimney smoke; the map camera looks from the south-west, so east is right and up, north is left and up
-  let realWind = null, realWeather = null, applyRealWeather = () => {};
+  let realWind = null, realWeather = null, realCloud = null, applyRealWeather = () => {};
   // model hlásí kód srážek i při 0 mm: padat smí jen to, co opravdu padá
   const wmoWeather = (c, mm) => mm === 0 && ((c >= 51 && c <= 67) || (c >= 71 && c <= 77) || (c >= 80 && c <= 86) || c >= 95) ? 'clear' : (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95 ? 'rain' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow' : c === 45 || c === 48 ? 'fog' : 'clear';
-  const loadWind = () => fetch(`https://api.open-meteo.com/v1/forecast?latitude=${OV.cam.lat0}&longitude=${OV.cam.lon0}&current=precipitation,wind_speed_10m,wind_direction_10m,weather_code&wind_speed_unit=ms`)
+  const loadWind = () => fetch(`https://api.open-meteo.com/v1/forecast?latitude=${OV.cam.lat0}&longitude=${OV.cam.lon0}&current=precipitation,wind_speed_10m,wind_direction_10m,weather_code,cloud_cover&wind_speed_unit=ms`)
     .then((r) => r.json()).then(({ current: c }) => {
       if ({{POCASI}}) { realWeather = wmoWeather(c.weather_code, c.precipitation); applyRealWeather(); }
+      if ({{POCASI}} && Number.isFinite(c.cloud_cover)) {   // oblačnost = modelový odhad, ne měření; počet mraků v 86-voda-mraky.js
+        realCloud = c.cloud_cover;
+        document.getElementById('realWeatherRow').title = `Oblačnost ${realCloud} % – modelový odhad Open-Meteo pro ${c.time.slice(11)} UTC, ne měření`;
+      }
       if (!{{VITR}}) return;
       const from = c.wind_direction_10m * Math.PI / 180, e = -Math.sin(from), n = -Math.cos(from);
       realWind = { dx: 0.7071 * (e - n), dy: -0.3536 * (e + n), strength: Math.min(2.2, Math.max(0.15, c.wind_speed_10m / 3)) };

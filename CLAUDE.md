@@ -277,7 +277,7 @@ Role a postupy jsou v obyčejných návodech, takže platí pro libovolného age
   `20-souradnice` · `30-budovy` index a klikání · `40-karta` karta místa · `45-doplnky-klik` · `60-navigace` hledání, odkazy, ukázka ·
   `65-minimapa` · `70-animace` auta (`CAR_DENS`, `VTYP`, `limitCars`), přejezdy, semafory, tramvaje, MHD, lyžaři · `75-chodci` ·
   `80-vozidla` (`vehicleSprite`, `TRAINS`) · `82-stromy-u-cest` · `84-kresleni-vozidel` (`drawVehicle`, světla, vánoční výzdoba, svíčky) · `85-sypace` ·
-  `86-voda-mraky` · `87-letadla` · `87-oblacnost` počet mraků podle modelové oblačnosti · `88-pocasi` (déšť, úsporný režim `setEco`) · `89-kresleni` (`frame`) · `90-doplnky-api` (`window.Izomapa`, zavaděč).
+  `86-voda-mraky` (počet mraků podle modelové oblačnosti `cloudsFor`) · `87-letadla` · `88-pocasi` (déšť, úsporný režim `setEco`) · `89-kresleni` (`frame`) · `90-doplnky-api` (`window.Izomapa`, zavaděč).
   CSS: `00-zaklad-panel`, `10-karta-napoveda`, `20-vilda` (sledování), `30-mapa-ovladani`, `40-mobil`. Stejná čísla jako v Liberci = stejný oddíl,
   změny jde přebírat po souborech. Nový soubor = nové číslo na správném místě. Texty `{{…}}` doplní `build_html.py` z `mesto.json`
   (příp. `obce/<obec>.json`).
