@@ -87,11 +87,12 @@
       const D = api.getPluginData(ID);
       if (!D || !(D.hriste || []).length) return;
       const toImg = api.toImg, gz = api.gz, MAX = D.max || 160, OCC = new Map();
+      api.addTrees?.(D.stromy);                               // stromy u hřišť (data čtverců mají jen stromy u cest): hráč za korunou se schová
       let cist = 0;
       const hriste = D.hriste.map((p) => ({ p, c: Math.cos(p[2]), s: Math.sin(p[2]), z: gz(p[0], p[1]), r: Math.max(p[3], p[4]) / 2 }));
-      const skryty = (x, y, z) => {                         // zakrytí domem nebo stromem po metrech, mezipaměť
+      const skryty = (x, y, z) => {                         // skrytý, když je za domem nebo stromem kterákoli část (nohy, trup, hlava), jinak běhá přes koruny; mezipaměť po metrech
         const key = Math.round(x) + ',' + Math.round(y); let v = OCC.get(key);
-        if (v === undefined) { if (OCC.size > 5000) OCC.clear(); v = api.occluded(x, y, z, 0.3, 1.6); OCC.set(key, v); }
+        if (v === undefined) { if (OCC.size > 5000) OCC.clear(); v = [0.2, 0.9, 1.6].some((h) => api.occluded(x, y, z + h)); OCC.set(key, v); }
         return v;
       };
       const sitSkryta = (H) => [-0.5, -0.25, 0, 0.25, 0.5].some((f) => {   // síť se nekreslí, když ji kus zakrývá strom nebo dům (neořezává se)
