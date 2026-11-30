@@ -1,8 +1,6 @@
-"""Kvalita koupací vody: parser KHS na uloženém výřezu stránky (tests/vzorky/khs_koupani.html) a hook doplňku koupani."""
+"""Kvalita koupací vody: hook doplňku koupani (parser a prostředník testuje tests/test-koupani.mjs)."""
 import importlib.util
 import json
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,11 +12,6 @@ spec.loader.exec_module(H)
 
 
 class TestKoupani(unittest.TestCase):
-    def test_parser_khs(self):
-        r = subprocess.run([sys.executable, 'nastroje/koupani.py', '--test'], cwd=ROOT, capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn('self-check OK', r.stdout)
-
     def test_hook(self):
         raw = json.loads((ROOT / 'priklady/koupani.sample.json').read_text(encoding='utf-8'))
         raw['mista'] += [{'nazev': 'Mimo mapu', 'lat': 49.0, 'lon': 16.0},
@@ -28,8 +21,13 @@ class TestKoupani(unittest.TestCase):
             f = Path(d) / 'koupani.json'
             f.write_text(json.dumps(raw), encoding='utf-8')
             cam = {'lon0': 14.65, 'lat0': 50.58, 'kx': 70000.0, 'ky': 111000.0, 'half': 5000, 'grounds': [{'cx': 0, 'cy': 0}]}
-            out = H.build_overlay({'data_file': f, 'cam': cam, 'project_xy': lambda lat, lon: (lon * 10, lat * 10)})
+            ctx = {'data_file': f, 'cam': cam}
+            out = H.build_overlay(ctx)
+            f.write_text('{}', encoding='utf-8')
+            prazdne = H.build_overlay(ctx)
         self.assertEqual(out['stazeno'], raw['stazeno'])
+        self.assertEqual(out['bbox'], [round(50.58 - 5000 / 111000, 4), round(50.58 + 5000 / 111000, 4), round(14.65 - 5000 / 70000, 4), round(14.65 + 5000 / 70000, 4)])
+        self.assertEqual((prazdne['m'], prazdne['bbox']), ([], out['bbox']), 'soubor {} = jen živá data')
         n = {m['n']: m for m in out['m']}
         self.assertNotIn('Mimo mapu', n)
         self.assertEqual(len(n), len(raw['mista']) - 2)
