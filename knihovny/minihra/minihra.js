@@ -9,14 +9,40 @@
   const lepsi = (s, score, nizsi) => (score == null || !Number.isFinite(+score) ? s : s == null ? +score : nizsi ? Math.min(s, +score) : Math.max(s, +score));
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   let current = null;                                    // najednou běží jen jedna hra
+  // jedno tlačítko 🎮 ve svislé liště otevře nabídku všech her (dialog jako nápověda): ikona, název, popis, kdy jde hrát
+  const hry = []; let menu = null, menuBtn = null;
+  function seznam() {
+    const ul = menu.querySelector('ul'); ul.replaceChildren();
+    for (const { hra, o } of hry) {
+      const ok = !o.dostupna || o.dostupna(), li = el('li', 'minihra-polozka'), b = el('button', 'px-btn', hra.active ? 'Konec' : 'Hrát');
+      const t = el('div'), popis = typeof o.popis === 'function' ? o.popis() : o.popis;
+      t.append(el('b', '', `${o.ikona} ${o.nazev}`));
+      if (popis) t.append(el('span', '', popis));
+      if (!ok) t.append(el('span', 'minihra-kdy', o.kdy || 'Teď se hrát nedá.'));
+      b.type = 'button'; b.disabled = !ok && !hra.active; b.setAttribute('aria-label', `${hra.active ? 'Konec' : 'Hrát'}: ${o.nazev}`);
+      b.addEventListener('click', () => { menu.close(); hra.active ? hra.stop() : hra.start(); });
+      li.append(t, b); ul.append(li);
+    }
+  }
+  function zaregistruj(api, hra, o) {
+    if (!menu) {
+      menuBtn = el('button', 'px-btn minihra-btn', '🎮'); menuBtn.type = 'button'; menuBtn.title = 'Minihry'; menuBtn.setAttribute('aria-label', 'Minihry');
+      api.getUiSlot('sidebar-tabs')?.appendChild(menuBtn);
+      menu = el('dialog', 'help minihra-menu'); menu.setAttribute('aria-labelledby', 'minihraTitle');
+      const zavri = el('button', 'px-btn close', '×'), h = el('h2', '', 'Minihry');
+      zavri.type = 'button'; zavri.setAttribute('aria-label', 'Zavřít'); zavri.addEventListener('click', () => menu.close()); h.id = 'minihraTitle';
+      menu.append(zavri, h, el('ul'), el('p', 'muted', 'Ilustrační hry na mapě: ovládání šipkami a mezerníkem, na telefonu tlačítky. Esc hru ukončí.'));
+      menu.addEventListener('click', (e) => { if (e.target === menu) menu.close(); });   // klik na pozadí zavře
+      document.body.append(menu);
+      menuBtn.addEventListener('click', () => { seznam(); menu.showModal(); });
+    }
+    hry.push({ hra, o });
+  }
 
-  // o = { id, ikona, nazev, napoveda (řádek pod tlačítky), klavesy: { up: 'plyn', action: 'nahodit', … } (popisky; tlačítka
+  // o = { id, ikona, nazev, popis (text nebo funkce, řádek v nabídce her), kdy (kdy jde hrát, když teď ne), napoveda (řádek pod tlačítky), klavesy: { up: 'plyn', action: 'nahodit', … } (popisky; tlačítka
   //       bez popisku se skryjí, bez klavesy jsou vidět všechna), dostupna(): bool (např. jen ve dne), onStart(), onStop() }
   function create(api, o) {
     const keys = { up: false, down: false, left: false, right: false, action: false }, tap = new Set();   // tap: stisky od posledního pressed()
-    const btn = el('button', 'px-btn minihra-btn', o.ikona);
-    btn.type = 'button'; btn.title = o.nazev; btn.setAttribute('aria-label', o.nazev);
-    api.getUiSlot('sidebar-tabs')?.appendChild(btn);
 
     const panel = el('div', 'minihra-panel'), top = el('div', 'minihra-top'), jm = el('span', 'minihra-jm');
     panel.setAttribute('role', 'group'); panel.setAttribute('aria-label', o.nazev); panel.hidden = true;
@@ -62,14 +88,14 @@
       start() {
         if (hra.active || (o.dostupna && !o.dostupna())) return;
         current?.stop(); current = hra; hra.active = true;
-        btn.setAttribute('aria-pressed', 'true'); panel.hidden = false; document.body.classList.add('minihra-hraje'); hra.hud(''); hra.hint(o.napoveda || '');
+        menuBtn?.setAttribute('aria-pressed', 'true'); panel.hidden = false; document.body.classList.add('minihra-hraje'); hra.hud(''); hra.hint(o.napoveda || '');
         o.onStart?.();
       },
       stop() {
         if (!hra.active) return;
         hra.active = false; if (current === hra) current = null;
         for (const k in keys) drz(k, false); tap.clear();
-        btn.setAttribute('aria-pressed', 'false'); panel.hidden = true; document.body.classList.remove('minihra-hraje');
+        menuBtn?.setAttribute('aria-pressed', 'false'); panel.hidden = true; document.body.classList.remove('minihra-hraje');
         o.onStop?.();
       },
       ovladani(node) { btns.hidden = true; if (popis) node.append(popis); node.classList.add('minihra-vlastni'); panel.insertBefore(node, hint); },   // vlastní ovládání místo šipek (kormidlo, páka…)
@@ -87,9 +113,9 @@
         return b;
       },
     };
-    btn.addEventListener('click', () => (hra.active ? hra.stop() : hra.start()));
+    zaregistruj(api, hra, o);
     end.addEventListener('click', () => hra.stop());
-    if (o.dostupna) setInterval(() => { const ok = o.dostupna(); btn.hidden = !ok; if (!ok) hra.stop(); }, 1000);
+    if (o.dostupna) setInterval(() => { if (hra.active && !o.dostupna()) hra.stop(); }, 1000);
     if (new URLSearchParams(location.search).get('hra') === o.id) {   // ?hra=<id>: hra se spustí sama (zkoušení), až bude dostupná (nejvýš ~10 s)
       const zkus = (n) => { hra.start(); if (!hra.active && n < 10) setTimeout(zkus, 1000, n + 1); };
       setTimeout(zkus, 1500, 1);
