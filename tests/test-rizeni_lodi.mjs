@@ -1,7 +1,8 @@
-// Minihra „Řídit parník“: fyzika lodi (setrvačnost, zatáčení jen za jízdy), břeh na čtvercovém jezeře a srážky s lodičkami
+// Minihra „Řídit parník“: fyzika lodi (setrvačnost, zatáčení jen za jízdy), břeh na čtvercovém jezeře, srážky s lodičkami,
+// úkol s cestujícími (stání u mola, limit, body, chůze při nástupu a výstupu)
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/rizeni_lodi/rizeni_lodi.js', 'utf8');
-const { paka, krok, plavba, srazky, naBrehu } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { paka, krok, plavba, srazky, naBrehu };')();
+const { paka, krok, plavba, srazky, naBrehu, uMola, novyUkol, zaDojezd, chuze } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { paka, krok, plavba, srazky, naBrehu, uMola, novyUkol, zaDojezd, chuze };')();
 const voda = { inside: (x, y) => Math.abs(x) < 200 && Math.abs(y) < 200, dist: (x, y) => 200 - Math.max(Math.abs(x), Math.abs(y)) };   // jezero 400 × 400 m
 const lod = (o) => ({ x: 0, y: 0, h: 0, v: 0, kor: 0, g: 1, len: 16, sir: 3, ...o });
 const jed = (s, k, t, fn = krok) => { for (let i = 0; i < t * 20; i++) fn(s, k, 0.05, voda); return s; };
@@ -36,4 +37,26 @@ for (let i = 0; i < 2000; i++) { plavba(s, { left: i % 400 < 200, right: i % 400
 // srážky: lodička na ose trupu ano, vedle ne, skrytá ne
 const L = [{ x: 7, y: 0.5, len: 3 }, { x: 0, y: 6, len: 3 }, { x: -5, y: 0, len: 5, skryt_do: 2e9 }];
 assert.deepStrictEqual(srazky(lod(), L, 1e9), [L[0]], 'srážky');
+
+// stání u mola: až po 2 s do 10 m od zastávky a skoro na místě; jízda nebo odjezd počítání vynuluje
+const c0 = { x: 5, y: 0 }; s = lod();
+for (let i = 0; i < 30; i++) assert(!uMola(s, c0, 0.05), 'u mola dřív než za 2 s');
+for (let i = 0; i < 12; i++) uMola(s, c0, 0.05); assert(uMola(s, c0, 0.05), 'u mola nezastavila');
+s = lod({ v: 1 }); for (let i = 0; i < 60; i++) assert(!uMola(s, c0, 0.05), 'stání za jízdy');
+s = lod({ x: 20 }); for (let i = 0; i < 60; i++) assert(!uMola(s, c0, 0.05), 'stání daleko od mola');
+
+// úkol: cíl je jiná zastávka, 3–6 lidí, limit roste se vzdáleností; včas víc bodů než pozdě
+const cile = [{ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 300, y: 300 }, { x: 2000, y: 0 }];
+for (const r of [0, 0.3, 0.6, 0.99]) { const u = novyUkol(cile, 0, 0, 0, r, r, 0); assert((u.b === 1 || u.b === 2) && u.n >= 3 && u.n <= 6 && u.faze === 'k_molu', `úkol ${JSON.stringify(u)}`); }
+const u1 = novyUkol(cile, 0, 0, 0, 0, 0, 0), u2 = novyUkol(cile, 0, 0, 0, 0.9, 0, 0);
+assert(u1.b === 1 && u2.b === 2 && u2.do > u1.do && u1.do >= 300 / 2.5 * 1000, `limity ${u1.do} ${u2.do}`);
+assert(zaDojezd(u1, u1.do) > zaDojezd(u1, u1.do + 1) && zaDojezd(u1, u1.do + 1) > 0, 'body včas a pozdě');
+
+// chůze: po lomené čáře 1,3 m/s, úsek i, na konci stojí; čekající (jeden bod) stojí čelem podle dx, dy
+const p = { cesta: [[0, 0], [2.6, 0], [2.6, 2.6]], t0: 1000 };
+let w = chuze(p, 1000); assert(w.x === 0 && w.i === 1 && !w.hotovo, 'start chůze');
+w = chuze(p, 2000); assert(Math.abs(w.x - 1.3) < 1e-9 && w.dx > 0 && w.i === 1, 'po 1 s');
+w = chuze(p, 4000); assert(w.i === 2 && Math.abs(w.y - 1.3) < 1e-9 && w.dy > 0, 'druhý úsek');
+w = chuze(p, 9000); assert(w.hotovo && w.x === 2.6 && w.y === 2.6, 'konec chůze');
+w = chuze({ cesta: [[1, 1]], t0: 0, dx: -1, dy: 0 }, 5000); assert(w.hotovo && w.x === 1 && w.dx === -1, 'čekající');
 console.log('rizeni_lodi OK');
