@@ -53,6 +53,9 @@
         return { p, T, fish: rnd(o.i * 3.7 + n * 0.91) < (FORCE ? 0.6 : 0.3) };
       };
       const drawn = [];                                      // [x, y, š, v, druh] na obrazovce pro kliknutí
+      // pro minihry: loďky s rybáři na vodě v tomto snímku {x, y, h}; o.houpe_do > Date.now() = loďka se houpe na vlně
+      const liveL = [];
+      api.registerLib('rybari', { lodky: liveL });
       const cv = document.createElement('canvas'), g = cv.getContext('2d');
 
       // postava sedící bokem k vodě (dir 1 = doprava), body po 10 cm: obrys pod všemi díly, pak díly
@@ -156,7 +159,7 @@
       }
 
       unsub = api.onFrame((ctx, view) => {
-        drawn.length = 0;
+        drawn.length = 0; liveL.length = 0;
         const { sx, ox, oy } = view, winter = view.season === 'winter';
         if (!layerOn('l-people') || (!FORCE && (view.night > 0.45 || (winter && view.weather === 'rain')))) return;
         const hpx = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]), u = hpx * 0.1 * sx;   // bod 10 cm jako chodci
@@ -170,6 +173,7 @@
           if (!here(o, now, share)) continue;
           const z = gz(o.x, o.y), ip = toImg(o.x, o.y, z);
           if (view.vis(ip[0], ip[1], 80)) list.push([o, ip, z]);
+          if (o.k === 'lodky') liveL.push(o);
         }
         list.sort((a, b) => a[1][1] - b[1][1]);
         const O = toImg(0, 0, 0), mpx = Math.max(...[[1, 0], [0, 1]].map(([x, y]) => { const p = toImg(x, y, 0); return Math.hypot(p[0] - O[0], p[1] - O[1]); })) * sx;
@@ -179,7 +183,8 @@
           g.clearRect(0, 0, cv.width, cv.height);
           const e = o.k === 'lodky' ? boat(o, span, span, u, view, now, z) : fisher(o, span, span, u, view, now, z);
           if (view.night > 0.05) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(14,20,44,${Math.min(0.6, view.night * 0.9)})`; g.fillRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'source-over'; }   // za soumraku ztmavit
-          api.drawOccluded(cv, ip[0] - span / sx, ip[1] - span / sx, 2 * span / sx, 2 * span / sx, o.x, o.y, z + 0.5, view);   // stromy a domy před rybářem ho zakryjí
+          const kv = o.houpe_do > now ? Math.sin(now / 90) * 3 * u / sx : 0;   // minihra do loďky vlnou houpla
+          api.drawOccluded(cv, ip[0] - span / sx, ip[1] - span / sx + kv, 2 * span / sx, 2 * span / sx, o.x, o.y, z + 0.5, view);   // stromy a domy před rybářem ho zakryjí
           const X = ox + ip[0] * sx, Y = oy + ip[1] * sx;
           if (!api.occluded(o.x, o.y, z + 1.2)) drawn.push([X + Math.min(e[0], -6 * u) - 8, Y + e[1] - 8, Math.max(e[2], 6 * u) - Math.min(e[0], -6 * u) + 16, -e[1] + 12, o.k]);
         }

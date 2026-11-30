@@ -322,11 +322,12 @@
       }).filter((S) => S.F || S.kot);
       const drawnS = [];                                   // parníky na obrazovce v posledním snímku [x, y, š, v, loď] pro kliknutí
       const live = [];                                     // jedoucí parníky v tomto snímku {i, x, y, h, len} pro jiné doplňky (racci za lodí v doplňku ptaci)
-      const liveB = [], liveI = [];                        // lodičky (šlapadla, plachetnice) a zimní provoz (bruslaři, jachty, kiteři) nakreslené v tomto snímku
+      const liveB = [], liveI = [], liveK = [];            // lodičky (šlapadla, plachetnice), zimní provoz (bruslaři, jachty, kiteři) a kajaky nakreslené v tomto snímku
       // pro jiné doplňky (racci za lodí, minihry): jedoucí parníky, voda, kreslení lodě a příšery; lodička nebo zimní objekt
-      // s b.skryt_do > Date.now() se do té doby nehýbe ani nekreslí (minihra ho převrhla a kreslí si ho sama)
+      // s b.skryt_do > Date.now() se do té doby nehýbe ani nekreslí (minihra ho převrhla a kreslí si ho sama); u kajaku platí
+      // totéž pro jeho předlohu k.ref (poloha kajaku je z hodin)
       api.registerLib('lode', {
-        parniky: live, lodicky: liveB, led: liveI, area, voda, ships,
+        parniky: live, lodicky: liveB, led: liveI, kajaky: liveK, area, voda, ships,
         drawShip: (ctx, view, b) => drawShip(ctx, view, b),
         drawNessie: (ctx, view, s, nt) => { const o = nes; nes = { ...o, ...s }; drawNessie(ctx, view, nt); nes = o; },   // s = {x, y oběť, mx, my hlava}
       });
@@ -639,7 +640,7 @@
       unsub = api.onFrame((ctx, view, t) => {
         const dt = Math.min(0.1, view.dt || 0), { sx, ox, oy } = view;
         const vw = windOf(view.wind);
-        drawnS.length = 0; live.length = 0; liveB.length = 0; liveI.length = 0; setWind(vw);
+        drawnS.length = 0; live.length = 0; liveB.length = 0; liveI.length = 0; liveK.length = 0; setWind(vw);
         if (view.season === 'winter') {                    // v zimě je jezero zamrzlé: žádné lodě ani koupání, jen ozdobené parníky u mola
           drawIce(ctx, view, dt);
           if (layerOn('l-traffic') && view.sx > 0.12) for (const S of ships) if (S.kot && xmasOn(S, view)) drawShip(ctx, view, shipItem(S, shipPose(S, Date.now(), 'winter', view.weather), view));
@@ -669,7 +670,10 @@
             if (p.moving) live.push({ i: S.i, x: p.x, y: p.y, h: p.h, len: S.len });
             list.push(shipItem(S, p, view));
           }
-          for (const K of kayaks) if (K.q < smallShare * windF && !gone(K)) list.push(held(K) ? { ...nes.p, moving: false, paddle: undefined } : kayakPose(K, nowMs));
+          for (const K of kayaks) if (K.q < smallShare * windF && !gone(K) && !(K.skryt_do > nowMs)) {
+            const p = held(K) ? { ...nes.p, moving: false, paddle: undefined } : kayakPose(K, nowMs);
+            list.push(p); if (!held(K)) liveK.push({ ...p, ref: K });
+          }
           if (sx > 0.12) {
             const q = Math.max(1, Math.round(sx));
             const drawn = list.map((b) => { const [ix, iy] = toImg(b.x, b.y, gz(b.x, b.y)); return [b, ix, iy]; }).filter((e) => view.vis(e[1], e[2], 200)).sort((p, r) => p[2] - r[2]);
