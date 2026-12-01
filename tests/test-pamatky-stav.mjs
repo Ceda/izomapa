@@ -5,6 +5,9 @@ import { stavStavby, prehled } from '../nastroje/pamatky_stav.mjs';
 
 const z = { slug: 's', json: {}, maJs: true, jsMtime: 10, snimkyMtime: 20, rozhodnuti: null, vMape: false, fronta: null };
 const s = (o) => stavStavby({ ...z, ...o }).sekce;
+// Předělat platí jen do nových snímků: předělaný model jde zpátky ke schválení
+assert.equal(s({ rozhodnuti: { stav: 'predelat', kdy: new Date(5).toISOString() } }), 'schvalit');
+assert.equal(s({ rozhodnuti: { stav: 'predelat', kdy: new Date(30).toISOString() } }), 'predelat');
 assert.equal(s({ json: { preskocit: 'zakryté' }, fronta: { stav: 'bezi' } }), 'preskoceno');
 assert.equal(s({ fronta: { stav: 'ceka' }, rozhodnuti: { stav: 'ok' } }), 'fronta');
 assert.equal(s({ fronta: { stav: 'bezi' } }), 'fronta');

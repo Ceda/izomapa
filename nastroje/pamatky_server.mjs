@@ -53,7 +53,7 @@ function rozhodnuti(o, r) {
 const POST = {
   '/rozhodnuti': rozhodnuti,
   '/pridat': async (o, r) => { const x = await fronta.pridej(o); posli(r, x.chyba ? 422 : 200, x); },
-  '/fronta': (o, r) => { if (o.akce === 'spust') fronta.spust(); else if (o.akce === 'pozastav') fronta.pozastav(); else { r.writeHead(400); r.end(); return; } posli(r, 200, { bezi: fronta.aktivni }); },
+  '/fronta': (o, r) => { if (o.akce === 'spust') fronta.spust(); else if (o.akce === 'pozastav') fronta.pozastav(); else if (o.akce !== 'model' || !fronta.nastavModel(o.model)) { r.writeHead(400); r.end(); return; } posli(r, 200, { bezi: fronta.aktivni }); },
   '/zarad': (o, r) => (fronta.zarad(o.slug, o.komentar) ? posli(r, 200, { ok: true }) : (r.writeHead(400), r.end())),
   '/zastav': (o, r) => (SLUG.test(String(o.slug)) && fronta.zastav(o.slug) ? posli(r, 200, { ok: true }) : (r.writeHead(400), r.end())),
 };
@@ -100,7 +100,7 @@ http.createServer(async (q, r) => {
     posli(r, 200, t.split('\n').slice(-200).join('\n'), 'text/plain; charset=utf-8'); return;
   }
   const fp = u === '/' ? PAGE : path.join(D, u);
-  if (fp !== PAGE && (!fp.startsWith(D + path.sep) || !(path.extname(fp) in TYPES) || u.split('/').some((s) => s.startsWith('.')))) { r.writeHead(403); r.end(); return; }
+  if (fp !== PAGE && (!fp.startsWith(D + path.sep) || !(path.extname(fp) in TYPES) || path.extname(fp) === '.html' || u.split('/').some((s) => s.startsWith('.')))) { r.writeHead(403); r.end(); return; }
   fs.readFile(fp, (e, d) => {
     if (e) { r.writeHead(404); r.end(); return; }
     r.writeHead(200, { 'content-type': TYPES[path.extname(fp)] || 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); r.end(d);
