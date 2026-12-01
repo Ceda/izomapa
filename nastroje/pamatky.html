@@ -80,6 +80,14 @@
   .cinnost { font-size: 13px; margin-top: 6px; color: var(--muted); overflow-wrap: anywhere; }
   .err { color: #ff9b85; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .empty { color: var(--muted); font-size: 13px; border: 2px dashed var(--edge); padding: 10px; }
+  #napoveda { background: var(--panel); color: var(--ink); border: 2px solid var(--edge); box-shadow: var(--shadow); padding: 0; width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+  #napoveda::backdrop { background: rgba(10,14,22,.8); }
+  #napoveda .in { padding: 16px 20px; } #napoveda h2 { margin: 14px 0 4px; } #napoveda h2:first-child { margin-top: 0; }
+  #napoveda ol, #napoveda ul { margin: 4px 0; padding-left: 22px; } #napoveda li { margin: 2px 0; }
+  #napoveda code { font: 13px ui-monospace, Menlo, monospace; background: var(--night); padding: 0 4px; overflow-wrap: anywhere; }
+  #napoveda .zav { position: sticky; top: 0; display: flex; justify-content: flex-end; padding: 8px; background: var(--panel); border-bottom: 2px solid var(--edge); }
+  .ok { color: var(--grass); } .ko { color: #ff9b85; }
+  #claude-varovani { margin-top: 6px; } #claude-varovani:empty { display: none; }
   #lb { position: fixed; inset: 0; background: rgba(10,14,22,.92); display: none; z-index: 10; padding: 16px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
   #lb.on { display: flex; } #lb .cmp, #lb .toc { width: min(96vw, calc(80vh * 4 / 3)); max-height: 80vh; }
   @media (max-width: 560px) { header { position: static; } section.sk, details.sk { scroll-margin-top: 8px; } .step small { display: none; } h1 { font-size: 17px; } }
@@ -90,7 +98,9 @@
   <div class="row"><h1>Památky <small id="mesto"></small></h1>
     <span style="flex:1"></span>
     <span class="msg px" id="prubeh"></span>
+    <button class="btn" id="napoveda-btn" type="button">? Jak to funguje</button>
     <button class="btn" id="fronta-btn" title="Fronta spouští modeláře (claude -p) a spotřebuje limit předplatného">▶ Spustit frontu</button></div>
+  <div class="msg err" id="claude-varovani"></div>
   <div class="row tiles" id="tiles"></div>
   <form class="row" id="pridat" autocomplete="off">
     <input name="adresa" list="adresy" placeholder="Adresa budovy (např. Náměstí 1)" aria-label="Adresa budovy">
@@ -106,6 +116,40 @@
   <input id="hledat" type="search" placeholder="Hledat stavbu podle názvu nebo adresy…" aria-label="Hledat">
   <div id="list"></div>
 </main>
+<dialog id="napoveda" aria-labelledby="napoveda-h"><div class="zav"><button class="btn" type="button" id="napoveda-x">Zavřít (Esc)</button></div><div class="in">
+  <h2 id="napoveda-h">Jak to funguje</h2>
+  <p>Dashboard drží přehled o vlastních 3D modelech památek a umí je nechat vymodelovat AI agentem. Stav každé stavby čte ze souborů, takže sedí i s prací udělanou mimo dashboard.</p>
+  <ol>
+    <li><b>Přidat:</b> nahoře zadej adresu budovy z mapy (napovídá) nebo vyber kandidáta, případně poznámku pro modeláře. Stavba se hned založí (<code>pamatky/&lt;slug&gt;.json</code>) a zařadí do fronty.</li>
+    <li><b>Spustit frontu:</b> fronta je po startu serveru vždy pozastavená. Po spuštění jde každá stavba kroky <i>Založení → Podklady → Model → Náhled → Snímky</i>. Krok, který už má výsledek, přeskočí.</li>
+    <li><b>Sledovat:</b> karta ve frontě ukazuje krok, čas, kolik akcí modelář udělal a co dělá teď. <i>Výpis</i> ukáže celý log běhu, <i>Zastavit</i> běh ukončí.</li>
+    <li><b>Schválit:</b> v sekci Ke schválení porovnej před a po (táhni, šipky, mezerník přepne) a otoč si model ze všech stran (◀ ▶ nebo tažení). <i>Předělat</i> s komentářem pošle stavbu modeláři znovu, komentář dostane do zadání.</li>
+    <li><b>Do mapy:</b> schválené dostane do dlaždic <code>pamatky/render_mapa.sh</code> (dashboard nerenderuje ani nenasazuje).</li>
+  </ol>
+  <h2>Nastavení claude -p</h2>
+  <p>Krok Model spouští Claude Code bez okna (<code>claude -p</code>) s rolí <code>modelar</code> z <code>.claude/agents/</code>. Stav na tomto počítači: <b id="claude-stav">zjišťuji…</b></p>
+  <ol>
+    <li>Nainstaluj Claude Code: <code>curl -fsSL https://claude.ai/install.sh | bash</code> (Windows: <code>irm https://claude.ai/install.ps1 | iex</code> v PowerShellu), nebo <code>npm install -g @anthropic-ai/claude-code</code>. Návod: <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener">code.claude.com/docs/en/setup</a>, kontrola <code>claude doctor</code>.</li>
+    <li>Přihlas se jednou v terminálu: <code>claude auth login</code> (předplatné Pro/Max, nebo API klíč). Ověření: <code>claude auth status</code>.</li>
+    <li>Když <code>claude</code> není v PATH serveru, spusť dashboard s cestou: <code>IZO_CLAUDE=/cesta/ke/claude npm run pamatky</code>.</li>
+    <li>Víc modelářů naráz: <code>IZO_MODELARU=2 npm run pamatky</code> (nejvýš 3; víc spotřebuje limit rychleji).</li>
+  </ol>
+  <h2>Co modelář smí</h2>
+  <ul>
+    <li>Číst repo a měnit jen <code>pamatky/&lt;slug&gt;.js</code> a své podklady v <code>podklady-soukrome/pamatky/&lt;slug&gt;/</code>; z příkazů jen náhled modelu a dohledání fotek. Ostatní se zamítne bez ptaní.</li>
+    <li>Necommituje, nepushuje, nenasazuje, nemaže a nikdy neschvaluje: rozhodnutí zapisuje jen tvůj klik.</li>
+    <li>Velká stavba spotřebuje znatelnou část limitu předplatného, proto se fronta sama nerozjede.</li>
+  </ul>
+  <h2>Sekce</h2>
+  <ul>
+    <li><b>Ve frontě / Chyba:</b> právě se zpracovává, nebo běh selhal (Výpis, Zkusit znovu).</li>
+    <li><b>Ke schválení / Předělat:</b> čeká na tvé rozhodnutí, nebo na předělání.</li>
+    <li><b>Model změněn – chybí snímky:</b> model je novější než snímky; tlačítko udělá jen snímky (bez modeláře, bez limitu).</li>
+    <li><b>Schváleno – čeká na render / V mapě:</b> schválené před a po <code>render_mapa.sh</code>.</li>
+    <li><b>Nové / Přeskočené:</b> bez modelu (pošli do fronty), nebo vyřazené přes <code>"preskocit"</code> v JSON stavby.</li>
+  </ul>
+  <p class="meta">Podrobně: <code>pamatky/README.md</code> a <code>pamatky/ZADANI_MODELARE.md</code>. Server poslouchá jen na 127.0.0.1.</p>
+</div></dialog>
 <div id="lb" role="dialog" aria-modal="true" aria-label="Velký náhled"><div id="lbin"></div><div class="row"><span class="msg" id="lbc"></span><button class="btn" id="lbx">Zavřít (Esc)</button></div></div>
 <script>
 const SEKCE = [
@@ -136,7 +180,7 @@ const cas = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Ma
 // posuvník před/po: dva obrázky přes sebe, --p z neviditelného range (tažení, šipky), mezerník přepne 0/100 %
 function srovnani(e, velky) {
   const d = document.createElement('div'); d.className = 'cmp';
-  d.innerHTML = `<img class="po" src="${img(e, 'po')}" alt="Po: vlastní model"><img class="pred" src="${img(e, 'pred')}" alt="Před: dnes na mapě">
+  d.innerHTML = `<img class="po" loading="lazy" src="${img(e, 'po')}" alt="Po: vlastní model"><img class="pred" loading="lazy" src="${img(e, 'pred')}" alt="Před: dnes na mapě">
     <span class="cara"></span><span class="lbl l">PŘED</span><span class="lbl r">PO</span>
     <input type="range" min="0" max="100" value="50" aria-label="Před a po: posuň">${velky ? '' : '<button class="btn big" type="button">⤢ větší</button>'}`;
   const r = $('input', d), posun = () => d.style.setProperty('--p', `${r.value}%`);
@@ -151,11 +195,12 @@ const STRANY = [['jz', 'od jihozápadu (jako mapa)'], ['sz', 'od severozápadu']
 function tocit(e, velky, start = 0) {
   const d = document.createElement('div'); d.className = 'toc'; d.tabIndex = 0;
   d.setAttribute('aria-label', 'Model ze stran: otáčej tlačítky, tažením nebo šipkami');
-  d.innerHTML = `<img alt=""><div class="bar"><button class="btn" type="button" data-o="-1" aria-label="Otočit doleva">◀</button><span class="smer"></span><button class="btn" type="button" data-o="1" aria-label="Otočit doprava">▶</button>${velky ? '' : '<button class="btn" type="button" data-o="big">⤢</button>'}</div>`;
+  d.innerHTML = `<img alt="" loading="lazy"><div class="bar"><button class="btn" type="button" data-o="-1" aria-label="Otočit doleva">◀</button><span class="smer"></span><button class="btn" type="button" data-o="1" aria-label="Otočit doprava">▶</button>${velky ? '' : '<button class="btn" type="button" data-o="big">⤢</button>'}</div>`;
   let i = start;
   const ukaz = () => { const [k, l] = STRANY[i]; $('img', d).src = img(e, k); $('img', d).alt = `Model ${l}`; $('.smer', d).textContent = `${k.toUpperCase()} · ${l}`; };
   const toc = (o) => { i = (i + o + 4) % 4; ukaz(); };
-  STRANY.forEach(([k]) => { new Image().src = img(e, k); });   // přednačíst, ať otáčení nebliká
+  const prednacti = () => STRANY.forEach(([k]) => { new Image().src = img(e, k); });   // ať otáčení nebliká; až při zájmu, ne pro všechny karty
+  d.addEventListener('pointerenter', prednacti, { once: true }); d.addEventListener('focus', prednacti, { once: true });
   d.querySelectorAll('[data-o]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); b.dataset.o === 'big' ? otevri(e, i) : toc(+b.dataset.o); }; });
   d.onkeydown = (ev) => { if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); toc(ev.key === 'ArrowLeft' ? -1 : 1); } };
   // tažení: každých 60 px jeden krok; klik bez tažení otevře velký náhled
@@ -193,7 +238,7 @@ function kartaFronty(e) {
 function karta(e) {
   if (e.sekce === 'fronta' || e.sekce === 'chyba') return kartaFronty(e);
   const r = e.rozhodnuti || {}, st = e.stats || {}, c = document.createElement('article');
-  const plna = e.stats && e.snimky && ['schvalit', 'predelat', 'render', 'snimky'].includes(e.sekce);
+  const plna = e.stats && e.snimky && ['schvalit', 'predelat', 'render', 'snimky', 'mapa'].includes(e.sekce);
   c.className = plna ? 'card' : 'card small'; c.dataset.slug = e.slug;
   c.innerHTML = `<div class="head"><b>${esc(e.nazev)}</b><span class="tag">${esc(e.stitek)}</span>${e.skupina ? `<span class="tag">${esc(e.skupina)}</span>` : ''}
       <span class="meta">${st.trojuhelniku ? `${st.trojuhelniku.toLocaleString('cs')} △` : ''}</span></div>
@@ -278,6 +323,20 @@ async function obnov(vynutit) {
   }
 }
 
+// nápověda a kontrola claude (nainstalovaný, přihlášený)
+let CL = null;
+async function zkontrolujClaude() {
+  CL = await json('claude.json');
+  const t = !CL ? ['ko', 'nepodařilo se zjistit'] : !CL.nainstalovany ? ['ko', `příkaz „${CL.prikaz}“ nenalezen – nainstaluj Claude Code`]
+    : !CL.prihlaseny ? ['ko', 'nainstalovaný, ale nepřihlášený – spusť claude auth login'] : ['ok', `připraveno (${[CL.zpusob, CL.predplatne].filter(Boolean).join(', ') || 'přihlášeno'})`];
+  const el = $('#claude-stav'); el.className = t[0]; el.textContent = t[1];
+  $('#claude-varovani').innerHTML = t[0] === 'ko' ? `Fronta nevymodeluje nic: claude ${esc(t[1])}. <a href="#" id="claude-jak">Jak nastavit</a>` : '';
+  $('#claude-jak')?.addEventListener('click', (ev) => { ev.preventDefault(); $('#napoveda').showModal(); });
+}
+$('#napoveda-btn').onclick = () => { $('#napoveda').showModal(); zkontrolujClaude(); };
+$('#napoveda-x').onclick = () => $('#napoveda').close();
+$('#napoveda').onclick = (ev) => { if (ev.target.id === 'napoveda') ev.target.close(); };
+
 $('#fronta-btn').onclick = async () => { await post('fronta', { akce: S.fronta.bezi ? 'pozastav' : 'spust' }); obnov(); };
 $('#hledat').oninput = (ev) => { hledat = ev.target.value; vykresli(); };
 $('#pridat').onsubmit = async (ev) => {
@@ -299,7 +358,7 @@ async function nactiVolby() {
   const n = await json('nastaveni.json');
   if (n?.mesto) { $('#mesto').textContent = `· ${n.mesto}`; document.title = `Památky · ${n.mesto}`; }
   if (n?.url) MAPA = n.url;
-  await obnov(true); nactiVolby();
+  await obnov(true); nactiVolby(); zkontrolujClaude();
   setInterval(() => { if (!document.hidden) obnov(); }, 3000);
 })();
 </script>

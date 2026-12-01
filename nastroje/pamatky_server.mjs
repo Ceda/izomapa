@@ -7,6 +7,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
 import { prehled } from './pamatky_stav.mjs';
 import { Fronta } from './pamatky_fronta.mjs';
 const ROOT = process.env.IZO_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -19,6 +20,7 @@ const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const SLUG = /^[a-z0-9-]{1,40}$/;
 const cti = (p, def) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return def; } };
 fs.mkdirSync(D, { recursive: true });
+const CLAUDE = process.env.IZO_CLAUDE || 'claude';
 const fronta = new Fronta({ root: ROOT, modelaru: Number(process.env.IZO_MODELARU || 1) });
 
 const posli = (r, kod, data, typ = 'application/json') => {
@@ -71,6 +73,13 @@ const GET = {
   },
 };
 
+// je claude nainstalovaný a přihlášený? (nápověda dashboardu); e-mail ani účet nevracíme
+const claudeStav = () => new Promise((hotovo) => execFile(CLAUDE, ['auth', 'status', '--json'], { timeout: 15000 }, (e, out) => {
+  const zaklad = { nainstalovany: e?.code !== 'ENOENT', prihlaseny: false, zpusob: '', predplatne: '', prikaz: CLAUDE };
+  let j = {}; try { j = JSON.parse(out); } catch { /* starší claude nebo chyba: jen nepřihlášený */ }
+  hotovo(e || !j.loggedIn ? zaklad : { ...zaklad, prihlaseny: true, zpusob: String(j.authMethod || ''), predplatne: String(j.subscriptionType || '') });
+}));
+
 http.createServer(async (q, r) => {
   // jen z tohoto počítače a jen z vlastní stránky dashboardu (ochrana před cizí stránkou otevřenou v prohlížeči)
   const org = q.headers.origin;
@@ -84,6 +93,7 @@ http.createServer(async (q, r) => {
   }
   if (q.method !== 'GET') { r.writeHead(405); r.end(); return; }
   if (GET[u]) { posli(r, 200, GET[u]()); return; }
+  if (u === '/claude.json') { posli(r, 200, await claudeStav()); return; }
   if (u.startsWith('/log/')) {
     const s = u.slice(5); if (!SLUG.test(s)) { r.writeHead(400); r.end(); return; }
     let t; try { t = fs.readFileSync(path.join(D, s, 'beh.log'), 'utf8'); } catch { r.writeHead(404); r.end(); return; }
