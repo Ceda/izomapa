@@ -671,7 +671,7 @@
         const smallShare = share * (view.eco ? 0.5 : 1), nowMs = Date.now();
         const windF = view.wind && view.wind.strength > 1.5 ? 0.4 : 1;   // od ~4,5 m/s na kajaku jezdí málokdo
         const swimOn = view.season === 'summer' && view.weather === 'clear' && view.night <= 0.3 && layerOn('l-people'), swimQ = (view.eco ? 0.5 : 1) * (1 - 0.8 * view.night);
-        const W0 = (PR || NTEST) && nesWindow(nowMs);
+        const W0 = (PR || NTEST) && !api.getLib('lode')?.bezPrisery && nesWindow(nowMs);   // bezPrisery: minihra lov_lochnesky má vlastní
         if (!W0 || nowMs < W0.t0 || (nes && nes.w !== W0.w)) nes = null;
         else if (!nes && (day || NTEST)) {                  // začátek epizody: kandidáti, kteří jsou právě na vodě
           const cand = [], tr = layerOn('l-traffic');

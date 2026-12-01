@@ -36,7 +36,8 @@
   // Skóre počítá prohlížeč, takže je to žebříček pro zábavu.
   let zbOk = null, zbDlg = null;
   const zbApi = (q, init) => fetch('api/zebricek' + q, init).then((r) => (r.status === 404 ? Promise.reject(404) : r.json()));
-  function zebricek(o, { skore = null, nizsi = false, tabulka = o.id, text = '', nadpis = '', fmt = (v) => String(v) } = {}) {
+  // tez: další tabulky, kam se po úspěšném zápisu zapíše totéž (např. týdenní kolo i celkový žebříček)
+  function zebricek(o, { skore = null, nizsi = false, tabulka = o.id, text = '', nadpis = '', fmt = (v) => String(v), tez = [] } = {}) {
     if (zbOk === false) return;
     if (!zbDlg) {
       zbDlg = el('dialog', 'help minihra-zebricek'); const zavri = el('button', 'px-btn close', '×');
@@ -64,6 +65,7 @@
         zbApi('', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hra: tabulka, skore, jmeno, poradi }) }).then((d) => {
           if (!d.ok) { msg.textContent = d.msg || 'Zápis se nepovedl.'; ok.disabled = false; return; }
           try { localStorage.setItem('izomapa-jmeno', jmeno); } catch {}
+          for (const t of tez) zbApi('', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hra: t, skore, jmeno, poradi }) }).catch(() => {});
           form.replaceChildren(el('p', '', `Zapsáno, jsi ${d.misto}. v pořadí.`)); vypis(d.top, jmeno);
         }).catch(() => { msg.textContent = 'Zápis se nepovedl.'; ok.disabled = false; });
       };

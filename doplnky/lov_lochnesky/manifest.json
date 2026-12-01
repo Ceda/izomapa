@@ -1,0 +1,10 @@
+{
+  "id": "lov_lochnesky",
+  "name": "Lov na Lochnesku",
+  "version": "1.0.0",
+  "description": "Minihra: Lochneska se na pár sekund vynoří na jezeře z doplňku lode a hráč ji musí vyfotit kliknutím, rychlá reakce = víc bodů; občas se místo ní vynoří kachna nebo pneumatika (minus body). Kolo je 10 vynoření, stejné pro všechny po celý týden (pražské datum, ISO týden), týdenní a celkový žebříček. Ve dne mimo zimu, ilustrační hra se smyšlenou postavou.",
+  "libs": ["minihra", "profanity"],
+  "scripts": [
+    "lov_lochnesky.js"
+  ]
+}
