@@ -95,7 +95,7 @@
       if (X < -200 || Y < -200 || X > view.cw + 200 || Y > view.ch + 1000) continue;   // dole víc: kluzák a parašutista jsou vysoko nad svým bodem na zemi
       let vys = 2;                                         // kresliCizi vrátí výšku v m, nad kterou se píše jméno
       const fn = kresleni[h.hra];
-      if (fn) { ctx.save(); try { vys = fn(ctx, view, { ...h, x, y }) ?? vys; } catch {} ctx.restore(); }
+      if (fn) { ctx.save(); try { vys = fn(ctx, view, { ...h, x, y }) ?? vys; } catch {} ctx.restore(); if (vys === false) continue; }   // false = hra ho tu nekreslí (ani jméno)
       else {                                               // obecně: kolečko s ikonou hry
         ctx.fillStyle = 'rgba(27,28,34,0.75)'; ctx.beginPath(); ctx.arc(X, Y - 10, 11, 0, 7); ctx.fill();
         ctx.font = '14px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(Izomapa.getLib('minihra')?.ikona?.(h.hra) || '🎮', X, Y - 6);
@@ -152,7 +152,7 @@
     },
     // konec hry nebo nový start (přeskok na start): ostatním zmizí
     konec() { if (posl && ws?.readyState === 1) ws.send('{"t":"konec"}'); posl = null; },
-    // fn(ctx, view, stav) nakreslí cizího hráče hry hraId (stav: x, y, smer, v, extra, nick); vrátí výšku v m pro jméno
+    // fn(ctx, view, stav) nakreslí cizího hráče hry hraId (stav: x, y, smer, v, extra, nick); vrátí výšku v m pro jméno, false = nekreslit
     registrujKresleni(hraId, fn) { kresleni[hraId] = fn; },
   });
 })();

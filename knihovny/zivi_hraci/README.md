@@ -12,6 +12,7 @@ hry ji na manifest nepotřebují, berou ji volitelně: `api.getLib('zivi_hraci')
   rovně po kurzu (nejvýš 12 s), skok při nové zprávě dozní za ~0,5 s.
 - `konec()` při konci hry a novém startu (ostatním zmizí, skok na start server nebere za podvod).
 - `registrujKresleni(hraId, fn)`: `fn(ctx, view, h)` nakreslí cizího hráče (`h.x`, `h.y` dopočtené, `smer`, `v`,
-  `extra`, `nick`) a vrátí výšku v m, nad kterou se napíše jméno. Bez ní se kreslí kolečko s ikonou hry.
+  `extra`, `nick`) a vrátí výšku v m, nad kterou se napíše jméno, nebo `false` = tady ho nekreslit (ani jméno). Bez ní se kreslí kolečko s ikonou hry.
+- Cizí hráč je vidět jen ve hře, kterou jde hrát i v pohledu diváka (`dostupna` hry z knihovny `minihra`: období, denní doba, počasí).
 - Kreslí jen když někdo cizí hraje (jinak vrstva `onFrame` vůbec není), jen na obrazovce a ne v moc oddálené mapě.
 - V nabídce 🎮 u hry „🟢 Hrají N: [jméno] …“, klik na jméno zavře nabídku a posune mapu k hráči.
