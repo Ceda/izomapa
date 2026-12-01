@@ -123,6 +123,7 @@
       const D = api.getPluginData(ID), lib = api.getLib('minihra');
       if (!D?.breh?.length || !lib) return;
       const toImg = api.toImg, gz = api.gz;
+      const zivi = api.getLib('zivi_hraci');                  // živí hráči: ostatní návštěvníci vidí rybáře (bez serveru nic)
       api.addTrees?.(D.stromy);
       const own = area(D.voda || []);
       const V = () => api.getLib('lode')?.voda || own;        // voda doplňku lode, když je zapnutý, jinak z hooku
@@ -151,7 +152,7 @@
         kdy: 'Jen ve dne a bez deště.',
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.6 && e.weather !== 'rain'; },   // sníh ano: zimní pohled ho zapne sám
         onStart() { G = { start: true, n: 0, sum: 0, best: hra.best(), msg: '' }; },
-        onStop() { if (G?.max) hra.vysledek(G.max); G = null; },
+        onStop() { if (G?.max) hra.vysledek(G.max); G = null; zivi?.konec(); },
       });
 
       // ovládání jako u prutu: šipky směru a délky nahození (jen při míření), naviják (držet = navíjet, sloupek ukazuje napětí
@@ -248,9 +249,58 @@
         return null;
       }
       function jdi(i, winter) {                                // postaví hráče na místo i
+        zivi?.konec();                                         // přeskok: ostatním zmizí a objeví se na novém místě
         const L = winter ? ledova() : breh, o = L[(i + L.length) % L.length];
         Object.assign(G, { i: (i + L.length) % L.length, P: o, z: gz(o.x, o.y), a: Math.atan2(o.w[1], o.w[0]), a0: Math.atan2(o.w[1], o.w[0]), L: winter ? 1.3 : 12, st: 'mir', t: 0, hidT: -9, fx: [], kr: [], lodka: false });
       }
+
+      // kreslení sdílené s cizími hráči (živí hráči): obrazovkové souřadnice, loďka a prut
+      const scrF = (view) => (x, y, zz) => { const p = toImg(x, y, zz); return [view.ox + p[0] * view.sx, view.oy + p[1] * view.sx]; };
+      const u10 = (view) => Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * view.sx;   // 10 cm v px obrazovky
+      // loďka jako u doplňku rybari: trup z promítnutých bodů, lavička, vesla (zab = máchnutí -1–1, vesla = vesluje se)
+      function lodka(ctx, view, B, z, zab, vesla, trup = ['#466b48', '#3b5c3d', '#4f7a52']) {
+        const S = scrF(view), u = u10(view), fx = Math.cos(B.h), fy = Math.sin(B.h), Q = (s, tt, zz) => S(B.x + fx * s - fy * tt, B.y + fy * s + fx * tt, z + zz);
+        const poly = (pts, c) => { ctx.fillStyle = c; ctx.beginPath(); for (let k = 0; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]); ctx.closePath(); ctx.fill(); };
+        const HULL = [[-1.9, -0.65], [1.2, -0.65], [2.0, 0], [1.2, 0.65], [-1.9, 0.65]];
+        poly(HULL.map(([s, tt]) => Q(s, tt, 0)), trup[0]);
+        for (let k = 0; k < 5; k++) {                         // boky natočené ke kameře (od jihozápadu)
+          const [s0, t0] = HULL[k], [s1, t1] = HULL[(k + 1) % 5];
+          if ((t1 - t0) * fx + (s1 - s0) * fy + (t1 - t0) * fy - (s1 - s0) * fx < 0) poly([Q(s0, t0, 0), Q(s1, t1, 0), Q(s1, t1, 0.4), Q(s0, t0, 0.4)], trup[1]);
+        }
+        const top = HULL.map(([s, tt]) => Q(s, tt, 0.4));
+        poly(top, trup[2]); ctx.strokeStyle = OUT; ctx.lineWidth = 1; ctx.beginPath(); for (const [x, y] of top) ctx.lineTo(x, y); ctx.closePath(); ctx.stroke();
+        poly(HULL.map(([s, tt]) => Q(s * 0.85, tt * 0.75, 0.15)), '#5a4a3a');   // dno
+        poly([Q(-0.1, -0.6, 0.35), Q(0.2, -0.6, 0.35), Q(0.2, 0.6, 0.35), Q(-0.1, 0.6, 0.35)], '#8a6a46');   // lavička
+        ctx.strokeStyle = '#7a5530'; ctx.lineWidth = Math.max(1, u * 0.6);
+        for (const sd of [-1, 1]) { const a = Q(0, sd * 0.6, 0.45), b = Q(zab * 0.6 - 0.2, sd * 1.9, vesla && zab < 0 ? 0.25 : 0); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+      }
+      // prut z ruky H ve směru d (délka Lr, zdvih el, ohyb ben); vrátí špičku na obrazovce, kreslí jen s kresli
+      function kresliPrut(ctx, view, H, d, Lr, el, ben, kresli = true) {
+        const S = scrF(view), u = u10(view);
+        const tip = [H[0] + d[0] * Lr * Math.cos(el), H[1] + d[1] * Lr * Math.cos(el), H[2] + Lr * Math.sin(el) - ben * Lr * 0.6];
+        const mid = [H[0] + d[0] * Lr * 0.5 * Math.cos(el), H[1] + d[1] * Lr * 0.5 * Math.cos(el), H[2] + Lr * 0.5 * Math.sin(el)];
+        const [hx, hy] = S(...H), [mx, my] = S(...mid), [tx, ty] = S(...tip);
+        ctx.strokeStyle = '#3a2f26'; ctx.lineWidth = Math.max(1, u * 0.8);
+        if (kresli) { ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo(mx, my, tx, ty); ctx.stroke(); }
+        return [tx, ty];
+      }
+      // cizí rybář: fialová vesta (a loďka), prut, nahozený splávek ve vzdálenosti d
+      const CIZI_LOD = ['#6c3a9a', '#56307c', '#8a4cc4'];
+      zivi?.registrujKresleni(ID, (ctx, view, h) => {
+        const e = h.extra || {}, led = e.m === 'led', lod = e.m === 'lodka', z = gz(h.x, h.y), zp = lod ? z + 0.15 : z;
+        const ves = lod && h.v > 0.2, a = lod && Number.isFinite(e.h) ? e.h : h.smer, d = [Math.cos(h.smer), Math.sin(h.smer)];
+        if (lod) lodka(ctx, view, { x: h.x, y: h.y, h: a }, z, ves ? Math.sin(view.now / 1000 * 5) : 0, ves, CIZI_LOD);
+        api.drawPerson(h.x, h.y, zp, 7, ves ? { dx: -Math.cos(a), dy: -Math.sin(a), vesta: ['#8a4cc4', '#3d4a3a'] } : { dx: d[0], dy: d[1], vesta: ['#8a4cc4', '#3d4a3a'] }, view);
+        if (ves) return 2;
+        const Lr = led ? 0.9 : 3, [tx, ty] = kresliPrut(ctx, view, [h.x + d[0] * 0.3, h.y + d[1] * 0.3, zp + 1.15], d, Lr, led ? -0.25 : e.n ? 0.45 : 0.95, 0);
+        if (e.n && !led) {                                     // vlasec a splávek
+          const L = Number.isFinite(e.d) ? e.d : 12, x = h.x + d[0] * L, y = h.y + d[1] * L, [X, Y] = scrF(view)(x, y, gz(x, y)), q = Math.max(u10(view), 2);
+          ctx.strokeStyle = 'rgba(236,240,244,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo((tx + X) / 2, Math.max(ty, Y) + 2, X, Y); ctx.stroke();
+          ctx.fillStyle = OUT; ctx.fillRect(Math.round(X - 0.75 * q - 1), Math.round(Y - 1.5 * q - 1), Math.round(1.5 * q + 2), Math.round(2.2 * q + 2));
+          ctx.fillStyle = '#e8402a'; ctx.fillRect(Math.round(X - 0.75 * q), Math.round(Y - 1.5 * q), Math.round(1.5 * q), Math.round(1.5 * q));
+        }
+        return 2.2;
+      });
 
       api.onFrame((ctx, view) => {
         if (!hra.active || !G) return;
@@ -332,6 +382,11 @@
           else if (eL || eR) { jdi(G.i + (eR ? 1 : -1), winter); G.msg = ''; }   // sousední místo na břehu (po ~30 m)
         }
         if (G.st === 'konec' && G.t > 3) G.ulovek = null;
+        {                                                      // živí hráči: místo, směr nahození, režim, nahozeno a jak daleko (po 5 m)
+          const ven = ['ceka', 'kluje', 'zaber', 'boj'].includes(G.st), vz = G.st === 'boj' ? G.s.d : G.cil?.L, vs = G.st === 'vesla';
+          zivi?.posli({ hra: ID, x: G.P.x, y: G.P.y, smer: vs ? G.B.h + (G.B.v < 0 ? Math.PI : 0) : G.a, v: vs ? Math.abs(G.B.v) : 0,
+            extra: { m: winter ? 'led' : G.lodka ? 'lodka' : 'breh', n: ven ? 1 : 0, ...(ven && !winter ? { d: Math.round(vz / 5) * 5 } : {}), ...(G.lodka ? { h: Math.round(G.B.h * 5) / 5 } : {}) } });
+        }
 
         // ---- kreslení
         const S = (x, y, zz) => { const p = toImg(x, y, zz); return [view.ox + p[0] * view.sx, view.oy + p[1] * view.sx]; };
@@ -363,23 +418,10 @@
           for (const q of [1, 0.55]) { ctx.beginPath(); ctx.ellipse(X, Y, (0.3 + f * 1.6) * q * mpx, (0.15 + f * 0.8) * q * mpx, 0, 0, 7); ctx.stroke(); }
         }
         const zp = G.lodka ? z + 0.15 : z;                     // na loďce stojí na dně
-        if (G.lodka) {                                         // loďka jako u doplňku rybari: trup z promítnutých bodů, lavička, vesla
-          const B = G.B, fx = Math.cos(B.h), fy = Math.sin(B.h), Q = (s, tt, zz) => S(B.x + fx * s - fy * tt, B.y + fy * s + fx * tt, z + zz);
-          const poly = (pts, c) => { ctx.fillStyle = c; ctx.beginPath(); for (let k = 0; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]); ctx.closePath(); ctx.fill(); };
-          const HULL = [[-1.9, -0.65], [1.2, -0.65], [2.0, 0], [1.2, 0.65], [-1.9, 0.65]];
-          poly(HULL.map(([s, tt]) => Q(s, tt, 0)), '#466b48');
-          for (let k = 0; k < 5; k++) {                         // boky natočené ke kameře (od jihozápadu)
-            const [s0, t0] = HULL[k], [s1, t1] = HULL[(k + 1) % 5];
-            if ((t1 - t0) * fx + (s1 - s0) * fy + (t1 - t0) * fy - (s1 - s0) * fx < 0) poly([Q(s0, t0, 0), Q(s1, t1, 0), Q(s1, t1, 0.4), Q(s0, t0, 0.4)], '#3b5c3d');
-          }
-          const top = HULL.map(([s, tt]) => Q(s, tt, 0.4));
-          poly(top, '#4f7a52'); ctx.strokeStyle = OUT; ctx.lineWidth = 1; ctx.beginPath(); for (const [x, y] of top) ctx.lineTo(x, y); ctx.closePath(); ctx.stroke();
-          poly(HULL.map(([s, tt]) => Q(s * 0.85, tt * 0.75, 0.15)), '#5a4a3a');   // dno
-          poly([Q(-0.1, -0.6, 0.35), Q(0.2, -0.6, 0.35), Q(0.2, 0.6, 0.35), Q(-0.1, 0.6, 0.35)], '#8a6a46');   // lavička
-          const zab = G.st === 'vesla' && (K.up || K.down) ? Math.sin(now * 5) : 0;   // vesla: při veslování se máchají
-          ctx.strokeStyle = '#7a5530'; ctx.lineWidth = Math.max(1, u * 0.6);
-          for (const sd of [-1, 1]) { const a = Q(0, sd * 0.6, 0.45), b = Q(zab * 0.6 - 0.2, sd * 1.9, G.st === 'vesla' && zab < 0 ? 0.25 : 0); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-          if (Math.abs(B.v) > 0.4 && Math.random() < dt * 3) G.kr.push([B.x - fx * 2, B.y - fy * 2, now]);   // brázda za zádí
+        if (G.lodka) {
+          const B = G.B;
+          lodka(ctx, view, B, z, G.st === 'vesla' && (K.up || K.down) ? Math.sin(now * 5) : 0, G.st === 'vesla');   // vesla: při veslování se máchají
+          if (Math.abs(B.v) > 0.4 && Math.random() < dt * 3) G.kr.push([B.x - Math.cos(B.h) * 2, B.y - Math.sin(B.h) * 2, now]);   // brázda za zádí
         }
         if (G.hid) {                                           // hráč za stromem: šipka nad ním
           const [X, Y] = S(P.x, P.y, z + 2.2);
@@ -395,11 +437,7 @@
         else if (G.st === 'kluje' || G.st === 'zaber') el = (winter ? -0.25 : 0.45) + (Math.sin(now * (G.st === 'zaber' ? 30 : 14)) > 0.4 ? 0.06 : 0);
         else if (G.st === 'boj') el = winter ? 0.6 : 1.0;
         const ben = G.st === 'boj' ? G.s.nap * 0.5 : 0;           // ohyb prutu podle napětí
-        const tip = [H[0] + d[0] * Lr * Math.cos(el), H[1] + d[1] * Lr * Math.cos(el), H[2] + Lr * Math.sin(el) - ben * Lr * 0.6];
-        const mid = [H[0] + d[0] * Lr * 0.5 * Math.cos(el), H[1] + d[1] * Lr * 0.5 * Math.cos(el), H[2] + Lr * 0.5 * Math.sin(el)];
-        const [hx, hy] = S(...H), [mx, my] = S(...mid), [tx, ty] = S(...tip);
-        ctx.strokeStyle = '#3a2f26'; ctx.lineWidth = Math.max(1, u * 0.8);
-        if (G.st !== 'vesla') { ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo(mx, my, tx, ty); ctx.stroke(); }   // při veslování prut leží v loďce
+        const [tx, ty] = kresliPrut(ctx, view, H, d, Lr, el, ben, G.st !== 'vesla');   // při veslování prut leží v loďce
         // splávek: v letu obloukem, na vodě houpe, při záběru se noří, při zdolávání ho ryba táhne
         let fl = null, vlasec = true;
         if (G.st === 'mir') vlasec = winter;

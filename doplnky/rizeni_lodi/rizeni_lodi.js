@@ -97,11 +97,21 @@
       const ARR = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
       const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
       let s = null, pk = {}, hudTxt = '';
+      const zivi = api.getLib('zivi_hraci');                 // živí hráči: ostatní návštěvníci vidí parník (bez serveru nic)
+      // cizí parník: stejný model s fialovým trupem (vlastní druh 'c', ať se nemíchá v mezipaměti spritů lode)
+      let cSpec = null, cSpec0 = null;
+      zivi?.registrujKresleni(ID, (ctx, view, h) => {
+        const lib = L(), S = lib?.ships?.[0]; if (!S) return;
+        if (cSpec0 !== S.spec) { cSpec0 = S.spec; cSpec = { ...S.spec, barvy: { ...S.spec.barvy, trup: [138, 76, 196] } }; }
+        lib.drawShip(ctx, view, { x: h.x, y: h.y, h: Number.isFinite(h.extra?.h) ? h.extra.h : h.smer, kind: 'P' + S.i + (h.extra?.p ? 'p' : '') + 'c', c: cSpec, len: S.len, moving: h.v > 0.3 });
+        return 5;
+      });
       if (QS.get('hra') === ID) window.izoParnik = () => s;     // zkoušení (Playwright): stav hry, jde i přesunout loď
 
       // start u mola: kotviště prvního parníku, jinak první zastávka jeho trasy, jinak voda u středu jezera; posunutý bokem,
       // aby nestál v lodi, která tam kotví (doplněk lode ji kreslí dál)
       function zacni(view) {
+        zivi?.konec();                                         // nové kolo u mola
         const lib = L(), S = lib.ships[0], P = D.parniky[S.i], voda = lib.voda, tr = (P.trasa || []).map(W), sir = S.spec.sirka ?? S.len * 0.2;
         const blizko = (w) => tr.reduce((m, p, k) => Math.hypot(p[0] - w[0], p[1] - w[1]) < Math.hypot(tr[m][0] - w[0], tr[m][1] - w[1]) ? k : m, 0);
         // zastávka: místo lodi (bod trasy) a molo, kde čekají lidé: zastávka ve vodě (konec mola) o kus blíž ke břehu, aby stáli vedle lodi
@@ -261,7 +271,7 @@
         if (!N.vypad && nt > 1 && nt < GULP && odOsy(s, N.mx, N.my) < 3) { N.t0 = now - GULP * 1000; nt = GULP; }   // najel do ní: chňapne hned
         if (nt >= GULP && !N.vypad) {
           N.vypad = true;
-          if (spolkne(s, N.mx, N.my)) { s.potop = now; s.v = 0; s.g = 1; hlaska(`Lochneska spolkla parník${naPalube() ? ' i s cestujícími' : ''}!`, 4500); return; }
+          if (spolkne(s, N.mx, N.my)) { s.potop = now; zivi?.konec(); s.v = 0; s.g = 1; hlaska(`Lochneska spolkla parník${naPalube() ? ' i s cestujícími' : ''}!`, 4500); return; }
           udalost(5, 'Uf, chňapla vedle!'); bublina(N.mx, N.my, gz(N.mx, N.my) + 5, 'Mňam… vedle.');
         }
         const d = Math.hypot(N.mx - s.x, N.my - s.y);
@@ -278,7 +288,7 @@
         kdy: 'Jen ve dne a mimo zimu (jezero zamrzá).',
         dostupna: () => { const e = api.getEnvironment(); return !!L()?.ships?.length && e.season !== 'winter' && e.night < 0.5; },
         souhrn: () => (s && !s.potop ? `Body ${s.body}, rekord ${hra.best(s.body)}. Úspěchy: ${uspechyTxt(mam)}.` : ''),   // po potopení už souhrn ukázal konec hry
-        onStart() { s = null; hudTxt = ''; }, onStop() { if (s && !s.potop && s.body > 0) hra.vysledek(s.body); s = null; },
+        onStart() { s = null; hudTxt = ''; }, onStop() { if (s && !s.potop && s.body > 0) hra.vysledek(s.body); s = null; zivi?.konec(); },
       });
 
       // ovládání jako na lodi: lodní telegraf (klik na stupeň nastaví plyn) a kormidelní kolo (držení levé/pravé půlky
@@ -446,6 +456,7 @@
         };
         const nesVzadu = !!s.nes && toImg(s.nes.mx, s.nes.my, 0)[1] < toImg(s.x, s.y, 0)[1];
         if (nesVzadu) kresliNes();
+        if (!s.potop && !s.konec) zivi?.posli({ hra: ID, x: s.x, y: s.y, smer: s.v < 0 ? s.h + Math.PI : s.h, v: Math.abs(s.v), extra: { h: Math.round(s.h * 5) / 5, p: naPalube() ? 1 : 0 } });   // couvání = pohyb proti přídi
         // parník hráče (s cestujícími na palubě): brázda za zádí podle rychlosti, při nárazu se otřese
         const pf = s.potop ? Math.min(1, (now - s.potop) / 3500) : 0;   // potápění 0–1
         if (pf < 1) {

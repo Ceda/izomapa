@@ -57,6 +57,7 @@
     onInit(api) {
       const lode = () => api.getLib('lode');               // lode registruje knihovnu až ve svém onInit
       const { toImg, gz } = api;
+      const zivi = api.getLib('zivi_hraci');                // živí hráči: ostatní návštěvníci vidí bruslaře (bez serveru nic)
       let s = null;
       const hra = api.getLib('minihra').create(api, {
         id: ID, ikona: '⛸️', nazev: 'Bruslař', napoveda: NAPOVEDA,
@@ -67,10 +68,11 @@
         dostupna: () => { const e = api.getEnvironment(); return e.season === 'winter' && e.night < 0.3 && e.weather !== 'rain' && !!lode()?.voda; },
         souhrn: () => (s ? `ujeto ${Math.round(s.drah || 0)} m, ${body()} b, rekord ${hra.best(body())} b` : ''),
         onStart() { s = null; novy(); },
-        onStop() { s = null; },
+        onStop() { s = null; zivi?.konec(); },
       });
       const body = () => Math.round(s.drah || 0) + s.bonus;
       const novy = (od) => {                               // start u středu pohledu (po propadnutí kousek od díry), ne v hloučku
+        zivi?.konec();                                     // přeskok na start: ostatním zmizí a objeví se jinde
         const V = lode().voda, v = api.getView(), L = lode().led;
         const c = od || (Number.isFinite(v?.x) ? api.imgToWorld(v.x, v.y) : [(V.box[0] + V.box[2]) / 2, (V.box[1] + V.box[3]) / 2]);
         const p = startBod(V, c[0], c[1], 20, (x, y) => lidi(L, x, y) < DAV_N - 1 && (!od || Math.hypot(x - od[0], y - od[1]) > 25));
@@ -78,6 +80,11 @@
         s = { x: p[0], y: p[1], h: 0, v: 0, oto: 0, rovne: 0, drah: 0, bonus: 0, tl: 0, n: 1, skok: 0, stopa: [], konec: null, msg: '', msgT: 0, text: '', zoom: !!s, posl: null, rek: hra.best() };
         hra.hint(NAPOVEDA);
       };
+      // cizí bruslař: stejná postava ve fialové vestě
+      zivi?.registrujKresleni(ID, (ctx, view, h) => {
+        api.drawPerson(h.x, h.y, gz(h.x, h.y), 7, { season: 'winter', dx: Math.cos(h.smer), dy: Math.sin(h.smer), frame: h.v > 0.5 ? Math.floor(view.now / 250) % 4 : 0, vesta: ['#8a4cc4', '#2b3445'] }, view);
+        return 2;
+      });
       if (new URLSearchParams(location.search).get('hra') === ID) window.izoBruslar = () => s;   // zkoušení: stav jízdy (jde i měnit)
       const zprava = (m, t = 2) => { s.msg = m; s.msgT = t; };
 
@@ -135,7 +142,7 @@
         s.tl = praska(s.tl, s.n, dt);
         if (s.n >= DAV_N) zprava('Led praská, moc lidí u sebe!', 0.3);
         if (propad(s.tl)) {
-          s.konec = { t: now, x: s.x, y: s.y }; s.v = 0; s.rek = hra.best(body()); if (body() > 0) hra.vysledek(body());
+          s.konec = { t: now, x: s.x, y: s.y }; s.v = 0; zivi?.konec(); s.rek = hra.best(body()); if (body() > 0) hra.vysledek(body());
           zprava('Propadl ses – na ledu se nedrž v hloučku.', 1e9); hra.hint('Mezerník nebo Znovu = bruslit dál, Esc konec.');
         }
         s.msgT -= dt;
@@ -145,6 +152,7 @@
         if (!hra.active || !s) return;
         const dt = Math.min(0.1, view.dt || 0), now = view.now, { sx, ox, oy } = view;
         if (s.konec) { if (hra.pressed('action') && now - s.konec.t > 1500) novy([s.konec.x, s.konec.y]); } else jizda(dt, now);
+        if (s && !s.konec) zivi?.posli({ hra: ID, x: s.x, y: s.y, smer: s.h, v: s.v });
         if (!s.zoom) { s.zoom = true; const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y)); api.panTo(ix, iy, api.getView().zoom * 1.5 / sx, false); }   // na startu přiblížit na 1,5 px obrazovky na pixel mapy
         const fx = s.x + Math.cos(s.h) * s.v * 0.8, fy = s.y + Math.sin(s.h) * s.v * 0.8;
         if (!(Math.hypot(fx - s.fx, fy - s.fy) < 0.05)) { s.fx = fx; s.fy = fy; hra.follow(fx, fy); }   // stojící kamera nevolá panTo (okamžité panTo občas dá prázdný snímek)
