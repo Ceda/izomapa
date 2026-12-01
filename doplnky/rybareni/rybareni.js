@@ -6,7 +6,7 @@
 // stojí na ledu kus od břehu a spouští nástrahu do díry. Úlovek, součet a rekord nejtěžší ryby v panelu (knihovna minihra).
 // Mimo zimu berou ryby hlavně u hejn (3–5 na jezeře, nová každých 30 min podle hodin, zblízka je prozradí šplouchnutí a kruhy);
 // jinde je záběr asi desetkrát vzácnější. Přepínač Břeh / Loďka: na loďce hráč vesluje (←→ zatáčí, ↑↓ vpřed a zpět), mezerník
-// zakotví a z kotvy se nahazuje jako z břehu; tlačítko Zvednout kotvu (nebo ←→ po konci kola) vesluje dál.
+// zakotví a z kotvy se nahazuje jako z břehu; tlačítko Vyplout (nebo ←→ po konci kola) vesluje dál.
 (() => {
   const ID = 'rybareni';
   const Izomapa = window.Izomapa;
@@ -163,8 +163,10 @@
 .ryb-sk{display:flex;align-items:center;gap:5px}
 .ryb-pult .ryb-tl{width:44px;height:40px;min-width:0;min-height:0;padding:0;font-size:1.1rem;touch-action:none}
 .ryb-pult .ryb-tl.on{background:var(--tile,#c9583b);color:#fff}
-.ryb-radek{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.ryb-pult .ryb-rez{height:40px;min-width:0;padding:0 10px;font-size:.85rem}
+.ryb-radek{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
+.ryb-oddel{width:2px;align-self:stretch;margin:4px 4px;background:var(--edge,#3a4762)}
+.ryb-pult .ryb-rez{height:34px;min-width:0;padding:0 8px;font-size:.8rem;white-space:nowrap}
+.ryb-pult .ryb-rez small{opacity:.6;margin-left:4px;font-size:.7rem}
 .ryb-delka{min-width:42px;text-align:center;font:500 .85rem var(--display);font-variant-numeric:tabular-nums}
 .ryb-nav{display:flex;align-items:center;gap:6px;cursor:pointer;touch-action:none;line-height:0}
 .ryb-nap{width:10px;height:56px;background:#3a3d44;border:2px solid #181a20;display:flex;align-items:flex-end}
@@ -192,7 +194,7 @@
       const vesla = prvek('div', 'ryb-sk');
       vesla.append(tl('▲', 'up', 'Veslovat vpřed'), tl('▼', 'down', 'Veslovat zpět'));
       const klik = (txt, f) => { const b = prvek('button', 'px-btn ryb-rez', txt); b.type = 'button'; b.addEventListener('click', () => { if (G) G.chci = f(); }); return b; };
-      const rezim = klik('Loďka', () => (G.lodka ? 'breh' : 'lodka')), kotva = klik('Zvednout kotvu', () => 'vesla');
+      const rezim = klik('Loďka', () => (G.lodka ? 'breh' : 'lodka')), kotva = klik('⚓ Vyplout', () => 'vesla');
       const nav = prvek('div', 'ryb-nav'), nap = prvek('div', 'ryb-nap'), napI = prvek('i');
       nav.setAttribute('role', 'button'); nav.setAttribute('aria-label', 'Naviják: drž a navíjej'); nav.title = 'Naviják: drž a navíjej (↑)';
       nav.innerHTML = `<svg viewBox="0 0 40 40" width="56" height="56" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="#4a5262" stroke="#181a20" stroke-width="2"/><circle cx="20" cy="20" r="10" fill="none" stroke="#d8dce2" stroke-width="3" stroke-dasharray="2 2"/><g><rect x="18" y="4" width="4" height="17" fill="#d4a64a" stroke="#181a20"/><circle cx="20" cy="5" r="4" fill="#8a5a2b" stroke="#181a20"/></g><circle cx="20" cy="20" r="3" fill="#d4a64a" stroke="#181a20"/></svg>`;
@@ -201,11 +203,11 @@
       const akce = prvek('button', 'px-btn ryb-akce', 'Nahodit'); akce.type = 'button'; drzet(akce, 'action');
       // návnada a prut: ťuknutí přepne na další (jen bez nahozeno), volba se pamatuje v prohlížeči
       const bN = prvek('button', 'px-btn ryb-rez'), bP = prvek('button', 'px-btn ryb-rez');
-      const popisVybavy = () => { bN.textContent = `${navnada().ikona} ${navnada().nazev}`; bP.textContent = `🎣 ${prut().nazev} ${prut().L} m`; };
+      const popisVybavy = () => { bN.textContent = `${navnada().ikona} ${navnada().nazev}`; bP.textContent = prut().nazev; bP.append(Object.assign(document.createElement('small'), { textContent: `${prut().L} m` })); };
       bN.type = bP.type = 'button'; bN.title = 'Návnada (další)'; bP.title = 'Prut (další)'; popisVybavy();
       bN.addEventListener('click', () => { iN = (iN + 1) % NAVNADY.length; try { localStorage.setItem('rybareni-navnada', navnada().id); } catch {} popisVybavy(); });
       bP.addEventListener('click', () => { iP = (iP + 1) % PRUTY.length; try { localStorage.setItem('rybareni-prut', prut().id); } catch {} if (G) G.L = Math.min(G.L, prut().L); popisVybavy(); });
-      const radek = prvek('div', 'ryb-radek'); radek.append(bN, bP, rezim, kotva);   // přepínač a kotva na vlastním řádku, ať se pult vejde na telefon
+      const radek = prvek('div', 'ryb-radek'); const oddel = prvek('span', 'ryb-oddel'); radek.append(bN, bP, oddel, rezim, kotva);   // přepínač a kotva na vlastním řádku, ať se pult vejde na telefon
       nastroje.append(smer, vesla, delka, nav); pult.append(radek, nastroje, akce); hra.ovladani(pult);
       let pS = '', pD = '', pN = '', rot = 0, panOff = 0;
       const AKCE = { vesla: 'Zakotvit', mir: 'Nahodit', hod: 'Nahodit', ceka: 'Zaseknout', kluje: 'Zaseknout', zaber: 'Zaseknout!', boj: 'Navíjet', konec: 'Znovu' };
@@ -215,7 +217,7 @@
         if (k !== pS) {
           const volno = st === 'mir' || st === 'konec';
           pS = k; panOff = Math.max(0, innerHeight - pult.parentElement.getBoundingClientRect().top) / 2; smer.hidden = !(mir || st === 'konec' || st === 'vesla'); delka.hidden = !mir; nav.hidden = volno || st === 'vesla';
-          vesla.hidden = st !== 'vesla'; rezim.hidden = winter || !(volno || st === 'vesla'); rezim.textContent = G.lodka ? 'Na břeh' : 'Loďka'; kotva.hidden = !(G.lodka && volno); bN.hidden = bP.hidden = !volno; radek.hidden = rezim.hidden && kotva.hidden && bN.hidden;
+          vesla.hidden = st !== 'vesla'; rezim.hidden = winter || !(volno || st === 'vesla'); rezim.textContent = G.lodka ? 'Na břeh' : '🚣 Loďka'; kotva.hidden = !(G.lodka && volno); bN.hidden = bP.hidden = !volno; oddel.hidden = bN.hidden || (rezim.hidden && kotva.hidden); radek.hidden = rezim.hidden && kotva.hidden && bN.hidden;
           akce.textContent = AKCE[st]; akce.classList.toggle('ted', st === 'zaber');
           akce.classList.toggle('mdle', st === 'hod' || (st === 'mir' && !G.cil?.ok) || (st === 'konec' && G.t <= PAUZA));
           nav.style.opacity = st === 'boj' ? '1' : '.7';
@@ -268,7 +270,7 @@
         // stisky od minulého snímku (krátké ťuknutí se neztratí); čte se každý snímek, ať starý stisk nezůstane na další fázi
         const press = hra.pressed('action'), eL = hra.pressed('left'), eR = hra.pressed('right'), eN = hra.pressed('down') | hra.pressed('up');
         G.t += dt;
-        const chci = G.chci; G.chci = null;                    // tlačítka Loďka / Na břeh / Zvednout kotvu
+        const chci = G.chci; G.chci = null;                    // tlačítka Loďka / Na břeh / Vyplout
         const volno = G.st === 'mir' || G.st === 'konec' || G.st === 'vesla';
         if (chci === 'lodka' && volno && !winter) { const B = naVodu(); if (B) Object.assign(G, { lodka: true, B, st: 'vesla', t: 0, msg: '', ulovek: null }); else G.msg = 'Tady se loďka na vodu nespustí.'; }
         else if (chci === 'breh' && volno && G.lodka) { const B = G.B; jdi(breh.reduce((m, o, i) => (Math.hypot(o.x - B.x, o.y - B.y) < Math.hypot(breh[m].x - B.x, breh[m].y - B.y) ? i : m), 0), false); }
