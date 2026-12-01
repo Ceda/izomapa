@@ -74,6 +74,6 @@ a seznamem **CO DÁL** (celé adresy dalších tahů). Lidé, kteří mapu práv
 - Sezení jsou v úložišti objektu mapy. Alarm každých 15 s obnoví agenty u diváků; po 5 min bez tahu agent z mapy zmizí,
   po 30 min se sezení smaže. Nejvýš 8 agentů naráz (v rámci 20 hráčů), jeden tah za sekundu, každý odkaz i alarm se počítá
   do denního rozpočtu a v režimu `jen_solo` nové hry nezačnou.
-- `llms.txt`: v `assets/doplnky/zivi_hraci.json` vyplň `agenti` (adresa výše) a `overlay.py` zapíše `site/llms.txt` s odkazem na hry.
+- `llms.txt` a tlačítko 🤖 Pro agenty: v `assets/doplnky/zivi_hraci.json` vyplň `agenti` (adresa výše) a `overlay.py` zapíše `site/llms.txt` s odkazem na hry; v liště mapy přibude 🤖 s návodem a zadáním pro agenta ke zkopírování.
 - Zkouška: `npx wrangler dev -c zavody/wrangler.jsonc --port 8799`, náhled mapy na 127.0.0.1:8000 v `POVOLENE_ORIGINY`, pak
   `curl http://127.0.0.1:8799/agent/127.0.0.1:8000/` a odkazy z odpovědí. Logika bez Cloudflare: `node tests/test-agent-hry.mjs`.

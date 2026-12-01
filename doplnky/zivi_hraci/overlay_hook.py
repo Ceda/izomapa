@@ -21,12 +21,16 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     raw = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else {}
     if raw.get('enabled', True) is False:
         return False
+    out: dict[str, Any] = {}
     agenti = raw.get('agenti')
     if isinstance(agenti, str) and agenti.startswith('https://'):
         nazev = (ctx.get('mesto') or {}).get('titulek') or 'Izomapa'
         Path(ctx['site_dir'], 'llms.txt').write_text(llms(nazev, agenti), encoding='utf-8')
+        out['agenti'] = agenti.rstrip('/') + '/'   # tlačítko 🤖 Pro agenty v prohlížeči
     url = raw.get('url')
-    return {'url': url} if isinstance(url, str) and url.strip() else {}
+    if isinstance(url, str) and url.strip():
+        out['url'] = url
+    return out
 
 
 if __name__ == '__main__':

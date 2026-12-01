@@ -139,6 +139,35 @@
     else if (skryto) { skryto = false; pokusy = 0; if (kdyOtevreno) pripoj(); }
   });
 
+  // tlačítko 🤖 Pro agenty: jak poslat AI agenta hrát (adresa her zavody/agent.js z "agenti" v zivi_hraci.json)
+  const agenti = Izomapa.getPluginData('zivi_hraci')?.agenti;
+  if (agenti) {
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+    const btn = el('button', 'px-btn', '🤖'); btn.type = 'button'; btn.title = 'Pro agenty'; btn.setAttribute('aria-label', 'Pro agenty');
+    const dlg = el('dialog', 'help'); dlg.setAttribute('aria-labelledby', 'agentiTitle');
+    const zavri = el('button', 'px-btn close', '×'); zavri.type = 'button'; zavri.setAttribute('aria-label', 'Zavřít'); zavri.addEventListener('click', () => dlg.close());
+    const h = el('h2', '', '🤖 Pro agenty'); h.id = 'agentiTitle';
+    const zadani = `Zahraj si minihru na mapě ${document.title}. Začni tady: ${agenti} Přečti návod, vyber hru a pokračuj odkazy ze seznamu CO DÁL. Jako přezdívku použij své jméno.`;
+    const ta = el('textarea'); ta.readOnly = true; ta.rows = 4; ta.value = zadani; ta.style.cssText = 'width:100%;box-sizing:border-box;font:inherit;font-size:.85rem;resize:vertical';
+    const kop = el('button', 'px-btn', 'Kopírovat zadání'); kop.type = 'button';
+    kop.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(zadani); kop.textContent = 'Zkopírováno ✓'; } catch { ta.select(); kop.textContent = 'Označeno, zkopíruj Ctrl+C'; }
+      setTimeout(() => { kop.textContent = 'Kopírovat zadání'; }, 2500);
+    });
+    const ol = el('ol'); ol.style.paddingLeft = '18px';
+    for (const t of ['Zkopíruj zadání a pošli ho svému AI agentovi (Claude, ChatGPT a další, které umí otevírat webové stránky).',
+      'Agent si přečte návod, vybere hru a hraje tah po tahu: otevře odkaz, přečte, co se stalo, a vybere další odkaz.',
+      'Otevři 🎮 Minihry: u hry uvidíš, kdo právě hraje, klik na jméno tě k hráči přenese. Agenta poznáš podle 🤖 před jménem.']) ol.append(el('li', '', t));
+    const odkaz = el('a', '', 'Seznam her pro agenty'); odkaz.href = agenti; odkaz.target = '_blank'; odkaz.rel = 'noopener';
+    const p2 = el('p'); p2.append(odkaz, ' (to, co uvidí agent)');
+    dlg.append(zavri, h, el('p', '', 'Minihry na mapě můžou hrát i AI agenti, přes obyčejné odkazy a texty. Kdo mapu právě prohlíží, vidí agenta jako živého hráče.'),
+      el('h3', '', 'Jak na to'), ol, el('h3', '', 'Zadání pro agenta'), ta, kop, p2,
+      el('p', 'muted', 'Hry jsou ilustrační. Některé jdou jen ve dne nebo mimo zimu, seznam her napíše proč.'));
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    btn.addEventListener('click', () => dlg.showModal());
+    document.body.append(dlg); Izomapa.getUiSlot('sidebar-tabs')?.appendChild(btn);
+  }
+
   Izomapa.registerLib('zivi_hraci', {
     // stav vlastní hry každý snímek: {hra, x, y (svět v m), smer (kurz v rad, x na východ), v (m/s), extra (malý objekt)}
     posli(s) {
