@@ -90,7 +90,7 @@
     if (m1 < 1) return;                                    // moc oddálená mapa: hráč by byl tečka
     for (const h of hraci.values()) {
       const [x, y] = poloha(h, now), z = gz(x, y), p = toImg(x, y, z), X = view.ox + p[0] * view.sx, Y = view.oy + p[1] * view.sx;
-      if (X < -200 || Y < -200 || X > view.cw + 200 || Y > view.ch + 200) continue;
+      if (X < -200 || Y < -200 || X > view.cw + 200 || Y > view.ch + 1000) continue;   // dole víc: kluzák a parašutista jsou vysoko nad svým bodem na zemi
       let vys = 2;                                         // kresliCizi vrátí výšku v m, nad kterou se píše jméno
       const fn = kresleni[h.hra];
       if (fn) { ctx.save(); try { vys = fn(ctx, view, { ...h, x, y }) ?? vys; } catch {} ctx.restore(); }
