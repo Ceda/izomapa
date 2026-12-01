@@ -17,22 +17,23 @@
       const tecka = el('span'); tecka.style.cssText = 'position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--lamp,#f4c542)';
       tecka.hidden = videno >= nej; btn.append(tecka);
 
-      const dlg = el('dialog', 'help'); dlg.setAttribute('aria-labelledby', 'novinkyTitle');
+      const dlg = el('dialog', 'help novinky-dlg'); dlg.setAttribute('aria-labelledby', 'novinkyTitle');
       const zavri = el('button', 'px-btn close', '×'); zavri.type = 'button'; zavri.setAttribute('aria-label', 'Zavřít'); zavri.addEventListener('click', () => dlg.close());
       const h = el('h2', '', 'Novinky'); h.id = 'novinkyTitle';
       dlg.append(zavri, h);
       let den = '', ul = null;
       for (const p of P) {
-        if (p.datum !== den) { den = p.datum; dlg.append(el('h3', '', DNY.format(new Date(den + 'T12:00:00')))); ul = el('ul'); ul.style.cssText = 'list-style:none;padding:0'; dlg.append(ul); }
-        const li = el('li'), b = el('strong', '', `${p.ikona || '✨'} `);
+        if (p.datum !== den) { den = p.datum; dlg.append(el('h3', '', DNY.format(new Date(den + 'T12:00:00')))); ul = el('ul', 'novinky'); dlg.append(ul); }
+        const li = el('li');
+        li.append(el('span', 'nov-ikona', p.ikona || '✨'), el('span', 'nov-nazev', p.nazev));
+        if (p.text) li.append(el('span', 'nov-text', p.text[0].toUpperCase() + p.text.slice(1)));
         if (p.odkaz) {
-          const a = el('a', '', p.nazev);
-          a.href = p.odkaz.startsWith('#') ? location.pathname + location.search + p.odkaz : p.odkaz.startsWith('?') ? location.pathname + p.odkaz : p.odkaz;
-          if (p.odkaz.startsWith('https://')) { a.target = '_blank'; a.rel = 'noopener'; }
-          else if (p.odkaz.startsWith('#')) a.addEventListener('click', () => dlg.close());   // posun pohledu bez načtení stránky
-          b.append(a);
-        } else b.append(p.nazev);
-        li.append(b); if (p.text) li.append(' – ' + p.text);
+          const o = p.odkaz, hra = /^\?hra=/.test(o), ven = o.startsWith('https://');
+          const a = el('a', 'nov-akce', hra ? '▶ Hrát' : ven ? 'Otevřít ↗' : '📍 Ukázat na mapě');
+          a.href = o.startsWith('#') ? location.pathname + location.search + o : o.startsWith('?') ? location.pathname + o : o;
+          if (ven) { a.target = '_blank'; a.rel = 'noopener'; } else if (o.startsWith('#')) a.addEventListener('click', () => dlg.close());   // posun pohledu bez načtení
+          li.append(a);
+        }
         ul.append(li);
       }
       dlg.append(el('p', 'muted', 'Odkaz u hry ji rovnou spustí. Některé hry jdou jen ve dne nebo v určitém ročním období, hra pak počká nebo napíše proč.'));

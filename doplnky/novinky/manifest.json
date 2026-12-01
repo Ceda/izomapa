@@ -5,5 +5,5 @@
   "description": "Seznam novinek na mapě (nové funkce a hry) podle dnů, s proklikem rovnou do hry nebo na místo v mapě. Tečka na tlačítku, dokud návštěvník novinky neviděl.",
   "hook": "overlay_hook.py",
   "scripts": ["novinky.js"],
-  "styles": []
+  "styles": ["novinky.css"]
 }
