@@ -34,6 +34,17 @@ Doplněk využívá sdílené knihovny z `knihovny/` (`profanity` a `server_clie
 - Při prvním požadavku si `najdi_to.php` automaticky vygeneruje tajný HMAC klíč do `site_server/server_data/najdi_to.secret` a SQLite databázi `site_server/server_data/najdi_to.sqlite` (příp. JSON fallback), takže funguje ihned po nahrání `site/` a `site_server/` na PHP hosting. Volitelně lze vytvořit vlastní `site/api/config.php` podle `config.sample.php` (pro vlastní `secret_key`, `admin_key` pro `?audit=1` nebo jiné cesty).
 - **Za Cloudflare nebo reverse proxy** nastavte v `site/api/config.php` `'trust_proxy' => true` (proxy musí hlavičku `X-Forwarded-For` přepisovat, ne jen připojovat; bere se první adresa), jinak server uvidí všechny hráče pod adresou proxy a kontrola 1 soutěžního pokusu je po prvním hráči zablokuje všechny. Bez proxy nechte `false` (výchozí): hlavičky `CF-Connecting-IP` a `X-Forwarded-For` si hráč může podvrhnout a hrát znovu. Audit `?audit=1` pouští bez `admin_key` žádosti z 127.0.0.1; za reverse proxy na stejném stroji tak přichází z 127.0.0.1 každý a audit je veřejný, proto tam `?audit` v proxy zakažte.
 
+## Kešky (hádanka, oblast, nápověda, multi‑keš)
+
+Úroveň s keškami je obyčejná úroveň (`levels`), otázka má navíc nepovinné klíče (ukázka v `priklady/najdi_to.json`, úrovně 3 a 4):
+
+- `hadanka`: úkol, ukáže se v panelu u aktivní otázky; `text` zůstává jako krátký název v seznamu,
+- `oblast` [lat, lon, poloměr m]: přerušovaný kruh na mapě. Keš má ležet uvnitř, ne uprostřed; kruh zadávejte ručně, hook ho schválně nepočítá z polohy keše (v režimu `server` by ji prozradil). Neplatná oblast se přeskočí,
+- `napoveda`: tlačítko 💡 Nápověda se odemkne 60 s poté, co se otázka stala aktivní (v obou režimech stejně, odpočet začíná znovu u každé otázky),
+- úroveň s `"multi": true` jde v pevném pořadí (client, Python i PHP server), další keše jsou zamčené a `answer` nese indicii k dalšímu místu (dialog po nálezu má nadpis „Indicie k dalšímu místu“).
+
+Ukazatel ❄ Zima (> 300 m) / 🌤 Vlažno / 🔥 Přihořívá (< 100 m) / 🔥🔥 Hoří (< 30 m) podle vzdálenosti středu pohledu od keše je jen v režimu `client` a u otázky s `oblast`; v režimu `server` prohlížeč polohu keše nezná. Při oddálení na přehled se schová. Polohy kešek ověřte na ortofotu ČÚZK.
+
 ## Najdi postavu (týdenní kolo)
 
 Volitelný klíč `postava` v `assets/doplnky/najdi_to.json` (jde i bez `levels`, ukázka `priklady/najdi_macha.json`): pixelová postava se každý týden (od pondělí podle pražského data, všichni vidí totéž) schová na dalším místě ze seznamu, dokola. Kreslí se jen zblízka jako chodci (bod 10 cm), a když je přiblížený pohled u ní, ukáže se zelená lišta s nápovědou místa. Klik na postavu = nález (pamatuje si prohlížeč, žebříček ani server se nepoužívají). Tlačítko v liště ukáže úvod a nápovědu týdne.
