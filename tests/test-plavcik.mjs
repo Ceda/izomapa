@@ -1,7 +1,7 @@
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/plavcik/plavcik.js', 'utf8');
-const L = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { rng, HRANICE, KRUH, stanoviste, bojky, novaHra, interval, limit, krok, zachran, nalehavy };')();
-const { HRANICE, KRUH, stanoviste, bojky, novaHra, interval, limit, krok, zachran, nalehavy } = L;
+const L = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { rng, HRANICE, KRUH, stanoviste, bojky, novaHra, interval, limit, krok, zachran };')();
+const { HRANICE, KRUH, stanoviste, bojky, novaHra, interval, limit, krok, zachran } = L;
 // pláž: pás x −100…100, y −10…0; jezero y 0…200 (x −200…200)
 const cl = (v, a, b) => Math.max(a, Math.min(b, v));
 const A = { inside: (x, y) => x > -100 && x < 100 && y > -10 && y < 0, near: (x, y) => [cl(x, -100, 100), y > -5 ? 0 : -10], dist: (x, y) => Math.hypot(x - cl(x, -100, 100), y - cl(y, -10, 0)) };
@@ -44,13 +44,11 @@ assert(!G.konec && G.zachr === 2, 'zachráněný už neukončí kolo');
 G = novaHra(3, A, V, ...st); G.dalsi = 1e9; const w = G.plavci[1]; w.st = 'ven';
 for (let k = 0; k < 2000 && !w.za; k++) krok(G, 0.05, den, A, V);
 assert(w.za && A.dist(w.x, w.y) > HRANICE, 'doplaval za bójky');
-assert.strictEqual(nalehavy(G), 1);
 r = zachran(G, 1, ...st); assert(r.typ === 'pistalka' && r.body === 30 && r.body < 100 && w.st === 'zpet');
 for (let k = 0; k < 2000 && w.st !== 'plave'; k++) krok(G, 0.05, den, A, V);
 assert(w.st === 'plave' && Math.hypot(w.x - w.hx, w.y - w.hy) < 0.6, 'vrátil se na své místo');
 G.dalsi = 1e9; w.st = 'ven'; w.t = 0;
 for (let k = 0; k < 2000 && w.st === 'ven'; k++) krok(G, 0.05, den, A, V);
 assert.strictEqual(w.st, 'topi', 'za bójkami ho přejdou síly');
-G.plavci[2].st = 'ven'; assert.strictEqual(nalehavy(G), 1, 'topící má přednost');
 assert.strictEqual(zachran(G, 3, ...st), null, 'klik na plavajícího nic');
 console.log('zachran OK');

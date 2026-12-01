@@ -91,12 +91,6 @@
     if (s.st === 'ven') { const body = s.za ? 30 : 10; s.st = 'zpet'; s.t = 0; G.body += body; G.vrac++; return { typ: 'pistalka', body }; }
     return null;
   };
-  // mezerník: nejdřív topící, kterému zbývá nejmíň času, pak plavec za bójkami, pak ten, kdo k nim plave; -1 = nikdo
-  const nalehavy = (G) => {
-    let b = -1, bv = -1;
-    G.plavci.forEach((s, i) => { const v = s.st === 'topi' ? 2 + s.t / s.lim : s.st === 'ven' ? (s.za ? 1 : 0) : -1; if (v > bv) { bv = v; b = i; } });
-    return bv >= 0 ? b : -1;
-  };
   // ---- hra
 
   const OUT = 'rgba(24,26,32,0.85)', SKIN = ['#f0c8a0', '#d8a878', '#b07a50', '#e8b890'], CAP = ['#e8402a', '#2a62c8', '#f2c230', '#3a3a3a', '#7a4a2a', '#e8e4da'];
@@ -112,7 +106,7 @@
       let G = null, P = null, unsubClick = null;          // stav kola, pláž a místo hry (jednou za start)
       const hra = lib.create(api, {
         id: ID, ikona: '🛟', nazev: 'Plavčík', napoveda: NAP,
-        klavesy: { action: 'zachránit nejnaléhavějšího' },
+        klavesy: { action: 'nové kolo' },   // zachraňuje se jen klikem nebo ťuknutím na plavce
         zebricek: { fmt: (v) => `${v} b.` },
         popis: () => { const b = hra.best(); return `Hlídej pláž, zachraňuj topící se a vracej plavce zpoza bójek. Ilustrační hra.${b ? ` Rekord ${b} b.` : ''}`; },
         kdy: 'Jen v létě ve dne nebo za soumraku, na jezeře s plážemi z doplňku lode.',
@@ -132,7 +126,9 @@
         },
         onStop() { if (G && !G.konec && G.body) hra.vysledek(G.body); G = null; unsubClick?.(); unsubClick = null; },
       });
-      const kolo = () => { G = novaHra(Date.now() % 2147483647, P.A, P.V, P.x, P.y); G.fx = []; G.drawn = []; hra.hint(NAP); };
+      let hint = '';
+      const napis = (t) => { if (t !== hint) hra.hint(hint = t); };   // nápověda je aria-live: měnit jen při změně, ne každý snímek
+      const kolo = () => { G = novaHra(Date.now() % 2147483647, P.A, P.V, P.x, P.y); G.fx = []; G.drawn = []; napis(NAP); };
       const akce = (i) => {
         const r = zachran(G, i, P.x, P.y); if (!r) return;
         const s = G.plavci[i];
@@ -158,13 +154,13 @@
           api.panTo(ip[0], ip[1], api.getView().zoom * Math.min(view.cw, view.ch) / 130 / mpx, false);
         }
         const env = { night: view.night, weather: view.weather, vitr: view.wind?.strength || 0 };
-        if (hra.pressed('action')) { if (G.konec) { if (G.t - G.konecT > 1) kolo(); } else { const i = nalehavy(G); if (i >= 0) akce(i); } }
+        if (hra.pressed('action') && G.konec && G.t - G.konecT > 1) kolo();
         const byl = G.konec;
         if (!G.konec) krok(G, Math.min(view.dt, 0.1), env, P.A, P.V); else G.t += view.dt;
         if (G.konec && !byl) {
           G.konecT = G.t; hra.best(G.body); if (G.body) hra.vysledek(G.body);
-          hra.hint(`${G.konec} Body ${G.body}. Klikni nebo mezerník = nové kolo, Esc konec.`);
-        } else if (!G.konec) hra.hint(G.plavci.some((s) => s.st === 'topi') ? 'Někdo se topí! Klikni na něj.' : NAP);
+          napis(`${G.konec} Body ${G.body}. Klikni nebo mezerník = nové kolo, Esc konec.`);
+        } else if (!G.konec) napis(G.plavci.some((s) => s.st === 'topi') ? 'Někdo se topí! Klikni na něj.' : NAP);
         hra.hud(`Body ${G.body} · zachráněno ${G.zachr} · ${cas(G.konec ? G.konecT : G.t)}`);
 
         // ---- kreslení (body po 10 cm jako plavci v doplňku lode, zvětšené, ať jsou na kliknutí)
