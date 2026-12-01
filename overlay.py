@@ -85,9 +85,11 @@ def _walk_src():
     lines, areas = [], []
     if MESTO.get('chodci', True) is not False:
         for f in sorted(glob.glob('data_all/segment.parquet') or glob.glob('data*/segment.parquet')):
-            t = pq.read_table(f, columns=['class', 'geometry', 'road_flags']).to_pydict()
-            for c, g, fl in zip(t['class'], t['geometry'], t['road_flags']):
+            t = pq.read_table(f, columns=['class', 'geometry', 'road_flags', 'access_restrictions']).to_pydict()
+            for c, g, fl, ar in zip(t['class'], t['geometry'], t['road_flags'], t['access_restrictions']):
                 k = WALK_K.get(c)
+                if k in ('t', 'f') and any(q.get('access_type') == 'designated' and 'bicycle' in ((q.get('when') or {}).get('mode') or []) for q in ar or []):
+                    k = 'k'                                    # stezka pro chodce a cyklisty (OSM bicycle=designated) = cyklostezka
                 if not k or any('is_tunnel' in (q.get('values') or []) and not q.get('between') for q in fl or []): continue
                 lines.append((k, tr(shapely.from_wkb(g))))
         if os.path.exists('assets/cyklotrasy.json'):         # značené cyklotrasy (nastroje/cyklotrasy_osm.py): c po silnici, d po cestě, jen pro cyklisty
