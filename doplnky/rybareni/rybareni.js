@@ -139,6 +139,7 @@
 .ryb-sk{display:flex;align-items:center;gap:5px}
 .ryb-pult .ryb-tl{width:44px;height:40px;min-width:0;min-height:0;padding:0;font-size:1.1rem;touch-action:none}
 .ryb-pult .ryb-tl.on{background:var(--tile,#c9583b);color:#fff}
+.ryb-radek{grid-column:1/-1;display:flex;justify-content:center;gap:8px}
 .ryb-pult .ryb-rez{height:40px;min-width:0;padding:0 10px;font-size:.85rem}
 .ryb-delka{min-width:42px;text-align:center;font:500 .85rem var(--display);font-variant-numeric:tabular-nums}
 .ryb-nav{display:flex;align-items:center;gap:6px;cursor:pointer;touch-action:none;line-height:0}
@@ -174,7 +175,8 @@
       nap.append(napI); nap.title = 'Napětí vlasce'; nav.append(nap); drzet(nav, 'up');
       const klika = nav.querySelector('g');
       const akce = prvek('button', 'px-btn ryb-akce', 'Nahodit'); akce.type = 'button'; drzet(akce, 'action');
-      nastroje.append(rezim, kotva, smer, vesla, delka, nav); pult.append(nastroje, akce); hra.ovladani(pult);
+      const radek = prvek('div', 'ryb-radek'); radek.append(rezim, kotva);   // přepínač a kotva na vlastním řádku, ať se pult vejde na telefon
+      nastroje.append(smer, vesla, delka, nav); pult.append(radek, nastroje, akce); hra.ovladani(pult);
       let pS = '', pD = '', pN = '', rot = 0, panOff = 0;
       const AKCE = { vesla: 'Zakotvit', mir: 'Nahodit', hod: 'Nahodit', ceka: 'Zaseknout', kluje: 'Zaseknout', zaber: 'Zaseknout!', boj: 'Navíjet', konec: 'Znovu' };
       function ukazPult(G, winter) {                               // DOM jen při změně (volá se každý snímek)
@@ -183,7 +185,7 @@
         if (k !== pS) {
           const volno = st === 'mir' || st === 'konec';
           pS = k; panOff = Math.max(0, innerHeight - pult.parentElement.getBoundingClientRect().top) / 2; smer.hidden = !(mir || st === 'konec' || st === 'vesla'); delka.hidden = !mir; nav.hidden = volno || st === 'vesla';
-          vesla.hidden = st !== 'vesla'; rezim.hidden = winter || !(volno || st === 'vesla'); rezim.textContent = G.lodka ? 'Na břeh' : 'Loďka'; kotva.hidden = !(G.lodka && volno);
+          vesla.hidden = st !== 'vesla'; rezim.hidden = winter || !(volno || st === 'vesla'); rezim.textContent = G.lodka ? 'Na břeh' : 'Loďka'; kotva.hidden = !(G.lodka && volno); radek.hidden = rezim.hidden && kotva.hidden;
           akce.textContent = AKCE[st]; akce.classList.toggle('ted', st === 'zaber');
           akce.classList.toggle('mdle', st === 'hod' || (st === 'mir' && !G.cil?.ok) || (st === 'konec' && G.t <= PAUZA));
           nav.style.opacity = st === 'boj' ? '1' : '.7';
@@ -245,7 +247,7 @@
         const d = [Math.cos(G.a), Math.sin(G.a)];
         if (G.st === 'vesla') {
           vesluj(G.B, K, dt, V());
-          if (press) { G.st = 'mir'; G.t = 0; G.a = G.a0 = G.B.h + Math.PI / 2; G.B.v = 0; }   // zakotví, nahazuje se bokem
+          if (press) { G.st = 'mir'; G.t = 0; G.a = G.a0 = G.B.h + Math.PI / 2; G.B.v = 0; G.cil = dopad(G.B.x, G.B.y, G.a, G.L, V()); }   // zakotví, nahazuje se bokem
         } else if (G.st === 'mir') {
           if (!winter) {
             const sx = Math.sign(toImg(-d[1], d[0], 0)[0] - toImg(0, 0, 0)[0]);   // šipka vlevo posune dopad doleva na obrazovce
@@ -305,7 +307,7 @@
           ctx.fillStyle = '#1d3a52'; ctx.beginPath(); ctx.ellipse(hx, hy, 0.4 * mpx, 0.2 * mpx, 0, 0, 7); ctx.fill();
         }
         // hejna zblízka prozradí jen občasné šplouchnutí a kruhy (každé hejno po 4–7 s jinde ve svém kruhu), žádná značka
-        if (!winter && u >= 1) for (const h of hejnaTed()) {
+        if (!winter && u >= 0.5) for (const h of hejnaTed()) {
           const n = Math.floor(now / (4 + h.k * 3) + h.k * 9);
           if (n === h.n) continue;
           const first = h.n === undefined, r = rng(n * 31 + Math.round(h.k * 1e6))(), r2 = rng(n * 17 + 5)();
