@@ -145,7 +145,7 @@
   const agenti = Izomapa.getPluginData('zivi_hraci')?.agenti;
   if (agenti) {
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-    const btn = el('button', 'px-btn', '🤖'); btn.type = 'button'; btn.title = 'Pro agenty'; btn.setAttribute('aria-label', 'Pro agenty');
+    const btn = el('button', 'px-btn', '🤖'); btn.type = 'button'; btn.title = 'Pro agenty: jak si AI agent zahraje minihry přes odkazy'; btn.setAttribute('aria-label', 'Pro agenty');
     const dlg = el('dialog', 'help'); dlg.setAttribute('aria-labelledby', 'agentiTitle');
     const zavri = el('button', 'px-btn close', '×'); zavri.type = 'button'; zavri.setAttribute('aria-label', 'Zavřít'); zavri.addEventListener('click', () => dlg.close());
     const h = el('h2', '', '🤖 Pro agenty'); h.id = 'agentiTitle';
@@ -167,7 +167,7 @@
       el('p', 'muted', 'Hry jsou ilustrační. Některé jdou jen ve dne nebo mimo zimu, seznam her napíše proč.'));
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     btn.addEventListener('click', () => dlg.showModal());
-    document.body.append(dlg); Izomapa.getUiSlot('sidebar-tabs')?.appendChild(btn);
+    document.body.append(dlg); btn.dataset.poradi = 90; Izomapa.getUiSlot('sidebar-tabs')?.appendChild(btn);
   }
 
   Izomapa.registerLib('zivi_hraci', {

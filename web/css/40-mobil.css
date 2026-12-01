@@ -9,6 +9,8 @@
   .minimap, .fold { display: none; }
   .izomapa-slot-tabs { left: auto; right: 0; top: calc(env(safe-area-inset-top, 0px) + 84px); align-items: flex-end; }
   .folded .izomapa-slot-tabs { left: auto; }
+  .izomapa-slot-tabs > button { border-left: 2px solid var(--edge); border-right: 0; }
+  .izomapa-slot-tabs > [data-popis]::after { left: auto; right: calc(100% + 8px); }
   .controls { right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); flex-direction: column; gap: 6px; }
   .controls #zin, .controls #share { display: none; }
   .controls .px-btn { width: 44px; height: 44px; opacity: .92; }

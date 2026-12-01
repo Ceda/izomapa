@@ -1,6 +1,6 @@
 (() => {
   // „Najdi postavu“: jedna pixelová postava se každý týden schová na jiném místě (podle pražského data, všichni vidí totéž).
-  // Kreslí se jen zblízka jako chodci (bod 10 cm), zelená lišta s nápovědou se ukáže, až je přiblížený pohled u ní; klik na ni = nález.
+  // Kreslí se jen zblízka jako chodci (bod 10 cm), se zapnutým hledáním (tlačítko v liště) se zelená lišta s nápovědou ukáže, až je přiblížený pohled u ní; klik na ni = nález.
   const Izomapa = window.Izomapa;
   if (!Izomapa) return;
   const MIN_U = 0.3;                                         // nejmenší velikost bodu postavy na obrazovce (jako chodci)
@@ -48,14 +48,21 @@
 
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'game-fold'; btn.textContent = P.ikona || '🎩';
-      btn.title = `Najdi ${nazev}`; btn.setAttribute('aria-label', btn.title);
-      api.getUiSlot('sidebar-tabs')?.appendChild(btn);
+      btn.title = `Najdi ${nazev}: zapne hledání s nápovědou, kde se tento týden schoval(a)`; btn.setAttribute('aria-label', `Najdi ${nazev}`);
+      btn.dataset.poradi = 71; api.getUiSlot('sidebar-tabs')?.appendChild(btn);
       const hpx = Math.abs(api.toImg(0, 0, 1)[1] - api.toImg(0, 0, 0)[1]);
       let lastSx = 0, wk = 0, wkT = -1e9;
       const week = () => { const n = Date.now(); if (n - wkT > 60000) { wkT = n; wk = tyden(new Date()); } return wk; };   // Intl jen jednou za minutu, ne každý snímek
       const misto = () => vyberMisto(P.mista, week());
+      // lišta „je blízko“ jen při zapnutém hledání (tlačítko přepíná, pamatuje si prohlížeč); postava se kreslí vždy
+      let hledam = false;
+      try { hledam = localStorage.getItem(KEY + '-hledam') === '1'; } catch {}
+      const nastav = (v) => { hledam = v; btn.setAttribute('aria-pressed', String(v)); try { localStorage.setItem(KEY + '-hledam', v ? '1' : '0'); } catch {} };
+      nastav(hledam);
       btn.addEventListener('click', () => {
         const m = misto(), t = week();
+        nastav(!hledam);
+        if (!hledam) { barUntil = 0; showBar(''); return; }
         showBar(found[t] ? `✓ ${nazev} jsi tento týden už našel(a). Další kolo od pondělí.`
           : `${P.uvod || `Najdi ${nazev}! Každý týden se schová jinde.`} Nápověda: ${m.napoveda || '…'}`, 9000);
       });
@@ -63,7 +70,7 @@
       const unsubFrame = api.onFrame((ctx, view) => {
         lastSx = view.sx;
         const m = misto(), u = hpx * 0.1 * view.sx, near = m && u >= MIN_U && view.vis(m.xy[0], m.xy[1], Math.max(view.cw, view.ch) / 2);
-        if (Date.now() > barUntil) showBar(near ? (found[week()] ? `✓ ${nazev} už máš, další kolo od pondělí.` : `Hledáš ${nazev}? Je někde blízko! ${m.napoveda || ''}`.trim()) : '');
+        if (Date.now() > barUntil) showBar(near && hledam ? (found[week()] ? `✓ ${nazev} už máš, další kolo od pondělí.` : `Hledáš ${nazev}? Je někde blízko! ${m.napoveda || ''}`.trim()) : '');
         if (!near || !view.vis(m.xy[0], m.xy[1], 30)) return;
         const [X, Y] = view.toScreen(m.xy[0], m.xy[1]);
         ctx.imageSmoothingEnabled = false;

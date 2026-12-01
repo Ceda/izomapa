@@ -59,6 +59,13 @@
 .izomapa-slot-tabs { position: fixed; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 88px); left: calc(max(16px, env(safe-area-inset-left, 0px)) + var(--pw, 356px)); transition: left .2s ease; display: flex; flex-direction: column; gap: 6px; }
 .folded .izomapa-slot-tabs { left: 0; }
 .izomapa-slot-tabs:empty { display: none; }
+.izomapa-slot-tabs > * { position: relative; }
+/* všechna tlačítka lišty stejně velká a stejně vysunutá, ať doplněk přinese jakýkoli styl */
+.izomapa-slot-tabs > button { width: 44px; height: 48px; min-height: 0; padding: 0; margin: 0; display: grid; place-items: center; align-content: center; font-size: 1.1rem; line-height: 1.1; border: 2px solid var(--edge); border-left: 0; }
+@media (hover: hover) {
+  .izomapa-slot-tabs > [data-popis]::after { content: attr(data-popis); position: absolute; left: calc(100% + 8px); top: 50%; width: max-content; max-width: 240px; padding: 6px 9px; background: var(--panel); color: var(--ink); border: 2px solid var(--edge); box-shadow: 3px 3px 0 rgba(0,0,0,.35); font: 13px/1.35 var(--body); text-align: left; white-space: normal; pointer-events: none; opacity: 0; transform: translate(-6px, -50%); transition: opacity .12s, transform .12s; z-index: 4; }
+  .izomapa-slot-tabs > [data-popis]:hover::after, .izomapa-slot-tabs > [data-popis]:focus-visible::after { opacity: 1; transform: translate(0, -50%); }
+}
 .loading { position: fixed; inset: 0; display: grid; place-items: center; font-family: var(--display); color: var(--muted); z-index: 1; pointer-events: none; }
 .mbar { display: none; }
 

@@ -94,6 +94,14 @@
     },
     getUiSlot(slotName = 'sidebar-tabs') { return slotName === 'sidebar-tabs' ? $('pluginTabsSlot') : null; },
   };
+  // lišta doplňků: po najetí se vysune popis tlačítka (data-popis, jinak title; title pryč, ať se neukáže dvakrát),
+  // pořadí podle data-poradi (menší výš, bez něj 50), ne podle toho, který doplněk se načetl dřív
+  if (globalThis.MutationObserver && $('pluginTabsSlot')) new MutationObserver(() => {
+    for (const b of $('pluginTabsSlot').children) {
+      if (!b.dataset.popis && b.title) { b.dataset.popis = b.title; b.removeAttribute('title'); }
+      b.style.order = b.dataset.poradi || 50;
+    }
+  }).observe($('pluginTabsSlot'), { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
   if (OV.doplnky && Object.keys(OV.doplnky).length) {
     const loadedStyles = new Set(), loadedScripts = new Map();
     const loadStyle = (href) => {

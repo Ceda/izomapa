@@ -22,7 +22,7 @@
 
       const btn = el('button', 'px-btn tehdy-fold', '🕰');
       btn.type = 'button'; btn.title = 'Tehdy a teď: letecký snímek z 50. let a dnes'; btn.setAttribute('aria-label', 'Tehdy a teď');
-      api.getUiSlot('sidebar-tabs')?.appendChild(btn);
+      btn.dataset.poradi = 50; api.getUiSlot('sidebar-tabs')?.appendChild(btn);
 
       const dlg = el('dialog', 'help tehdy-dlg', `
         <button class="px-btn close" type="button" aria-label="Zavřít">×</button>

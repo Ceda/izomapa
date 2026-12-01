@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 // doplněk najdi_to, režim postavy: týdenní výběr místa (pražské datum, mění se v pondělí), zásah kliknutím a lišta s nápovědou
 const libs = {}, plugins = {}, store = {};
-const el = () => ({ style: {}, hidden: false, textContent: '', setAttribute() {}, addEventListener() {}, appendChild() {}, remove() {},
+const el = () => ({ style: {}, dataset: {}, hidden: false, textContent: '', setAttribute() {}, addEventListener() {}, appendChild() {}, remove() {},
   getContext: () => ({ fillRect() {}, drawImage() {} }) });
 const ctx = vm.createContext({ Intl, Date, Math, JSON, document: { createElement: el, body: { appendChild() {} } },
   localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
@@ -42,6 +42,14 @@ const view = (sx) => ({ sx, cw: 800, ch: 600, vis: () => true, toScreen: (x, y) 
 const c2d = { fillRect() {}, drawImage() {} };
 frame(c2d, view(0.5));
 assert.ok(bar.hidden, 'oddáleno: lišta skrytá');
+frame(c2d, view(2));
+assert.ok(bar.hidden, 'zblízka, ale hledání vypnuté: lišta skrytá');
+store['izo-najdito-postava-hledam'] = '1'; plugins.najdi_to_postava.onDestroy();
+plugins.najdi_to_postava.onInit({
+  getPluginData: () => ({ postava: { nazev: 'Máchu', sprite: ['K'], barvy: { K: '#000' }, mista: [{ xy, napoveda: 'U jezera.' }, { xy, napoveda: 'U jezera.' }] } }),
+  getUiSlot: () => null, toImg: (x, y, h) => [x, y - 4 * h],
+  onFrame: (fn) => { frame = fn; return () => {}; }, onMapClick: (fn) => { click = fn; return () => {}; },
+});
 frame(c2d, view(2));
 assert.ok(!bar.hidden && /blízko! U jezera\./.test(bar.textContent), 'zblízka u postavy: nápověda');
 assert.equal(click({ x: 1000, y: 980 }), false, 'klik vedle propadne mapě');

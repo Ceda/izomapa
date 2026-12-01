@@ -446,7 +446,7 @@
       gameFold.title = title;
       gameFold.setAttribute('aria-label', title);
       gameFold.setAttribute('aria-controls', 'gamePanel');
-      slot?.appendChild(gameFold);
+      gameFold.dataset.poradi = 70; slot?.appendChild(gameFold);
 
       const gamePanel = $('gamePanel');
       const hitLayer = api.getPluginLayer(PLUGIN_ID);

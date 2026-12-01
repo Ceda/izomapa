@@ -1,6 +1,6 @@
 .pred-btn { display: flex; flex-direction: column; align-items: center; line-height: 1.1; font-size: .7rem; min-width: 44px; }
 .pred-btn .pred-ik { font-size: 1rem; }
-.pred-btn .pred-t { font-weight: 700; white-space: nowrap; }
+.pred-btn .pred-t { font-size: .65rem; font-weight: 700; white-space: nowrap; }
 dialog.pred-dlg .pred-ted { display: flex; align-items: center; gap: 12px; margin: 6px 0 12px; }
 dialog.pred-dlg .pred-velka { font-size: 2.6rem; }
 dialog.pred-dlg .pred-teplota { font-size: 2rem; font-weight: 700; white-space: nowrap; }

@@ -110,8 +110,8 @@
   }
   function zaregistruj(api, hra, o) {
     if (!menu) {
-      menuBtn = el('button', 'px-btn minihra-btn', '🎮'); menuBtn.type = 'button'; menuBtn.title = 'Minihry'; menuBtn.setAttribute('aria-label', 'Minihry');
-      api.getUiSlot('sidebar-tabs')?.appendChild(menuBtn);
+      menuBtn = el('button', 'px-btn minihra-btn', '🎮'); menuBtn.type = 'button'; menuBtn.title = 'Minihry: rybaření, plachtění, penalty a další hry na mapě'; menuBtn.setAttribute('aria-label', 'Minihry');
+      menuBtn.dataset.poradi = 60; api.getUiSlot('sidebar-tabs')?.appendChild(menuBtn);
       menu = el('dialog', 'help minihra-menu'); menu.setAttribute('aria-labelledby', 'minihraTitle');
       const zavri = el('button', 'px-btn close', '×'), h = el('h2', '', 'Minihry');
       zavri.type = 'button'; zavri.setAttribute('aria-label', 'Zavřít'); zavri.addEventListener('click', () => menu.close()); h.id = 'minihraTitle';

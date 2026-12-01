@@ -17,7 +17,7 @@
       const D = api.getPluginData(ID);
       if (!D) return;
       const nazev = D.nazev || `u ${document.querySelector('h1')?.textContent.replace(/^Izometrick\S+\s*/, '') || 'mapy'}`;
-      btn = el('button', 'px-btn pred-btn'); btn.type = 'button'; btn.title = 'Předpověď počasí'; btn.setAttribute('aria-label', 'Předpověď počasí');
+      btn = el('button', 'px-btn pred-btn'); btn.type = 'button'; btn.title = 'Předpověď počasí: teď, po 3 hodinách a na 16 dní'; btn.setAttribute('aria-label', 'Předpověď počasí');
       btn.hidden = true;
       dlg = el('dialog', 'help pred-dlg'); dlg.setAttribute('aria-labelledby', 'predTitle');
       const zavri = el('button', 'px-btn close', '×'); zavri.type = 'button'; zavri.setAttribute('aria-label', 'Zavřít'); zavri.addEventListener('click', () => dlg.close());
@@ -28,7 +28,7 @@
       zdroj.append(a, ' (CC BY 4.0).'); dlg.append(zdroj);
       dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
       btn.addEventListener('click', () => dlg.showModal());
-      document.body.append(dlg); api.getUiSlot('sidebar-tabs')?.appendChild(btn);
+      document.body.append(dlg); btn.dataset.poradi = 10; api.getUiSlot('sidebar-tabs')?.appendChild(btn);
 
       const url = `https://api.open-meteo.com/v1/forecast?latitude=${D.lat}&longitude=${D.lon}&timezone=Europe%2FPrague&forecast_days=16&wind_speed_unit=ms`
         + '&current=temperature_2m,weather_code,wind_speed_10m,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day'

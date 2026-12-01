@@ -14,7 +14,7 @@
 
       const spust = btn('🧭', 'pruvodce-btn');
       spust.title = data.nazev; spust.setAttribute('aria-label', data.nazev);
-      api.getUiSlot('sidebar-tabs')?.appendChild(spust);
+      spust.dataset.poradi = 30; api.getUiSlot('sidebar-tabs')?.appendChild(spust);
 
       const panel = el('section', 'pruvodce-panel'); panel.hidden = true; panel.setAttribute('aria-live', 'polite');
       const hlava = el('div', 'pruvodce-hlava'), krok = el('span', 'pruvodce-krok'), nadpis = el('h2'), text = el('p');

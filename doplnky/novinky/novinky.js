@@ -12,7 +12,7 @@
       const nej = P[0].datum;
       let videno = ''; try { videno = localStorage.getItem(KLIC) || ''; } catch {}
 
-      const btn = el('button', 'px-btn', '📰'); btn.type = 'button'; btn.title = 'Novinky na mapě'; btn.setAttribute('aria-label', 'Novinky');
+      const btn = el('button', 'px-btn', '📰'); btn.type = 'button'; btn.title = 'Novinky: co na mapě přibylo, podle dnů'; btn.setAttribute('aria-label', 'Novinky');
       btn.style.position = 'relative';
       const tecka = el('span'); tecka.style.cssText = 'position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--lamp,#f4c542)';
       tecka.hidden = videno >= nej; btn.append(tecka);
@@ -39,7 +39,7 @@
       dlg.append(el('p', 'muted', 'Odkaz u hry ji rovnou spustí. Některé hry jdou jen ve dne nebo v určitém ročním období, hra pak počká nebo napíše proč.'));
       dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
       btn.addEventListener('click', () => { dlg.showModal(); tecka.hidden = true; try { localStorage.setItem(KLIC, nej); } catch {} });
-      document.body.append(dlg); api.getUiSlot('sidebar-tabs')?.appendChild(btn);
+      document.body.append(dlg); btn.dataset.poradi = 20; api.getUiSlot('sidebar-tabs')?.appendChild(btn);
     },
   });
 })();
