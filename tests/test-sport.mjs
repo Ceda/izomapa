@@ -26,3 +26,12 @@ for (let loc = 1.78e9; loc < 1.78e9 + 86400; loc += 1800) {
   if (!gk.zapas) assert.deepStrictEqual(gk.dres[1], KL[1], 'trénink v druhé sadě klubu');
 }
 console.log('sport dresy klubu OK');
+// sance: o víkendu odpoledne hraje fotbal zhruba na pětině hřišť, sance 0 = nikdy, vlastní sance se použije
+{
+  const sob = 1.78e9 - (1.78e9 % 86400) + ((5 - ((Math.floor(1.78e9 / 86400) + 3) % 7) + 7) % 7) * 86400 + 14 * 3600;   // sobota 14 h
+  const podil = (s) => Array.from({ length: 400 }, (_, i) => hra(H[0], i, sob, 'summer', false, s)).filter(Boolean).length / 400;
+  const v = podil(undefined); assert(v > 0.12 && v < 0.28, `fotbal v sobotu ${v}`);
+  assert.strictEqual(podil({ fotbal: 0 }), 0, 'sance 0');
+  assert(podil({ fotbal: 0.6 }) > 0.45, 'vlastní sance');
+  console.log('sport sance OK');
+}
