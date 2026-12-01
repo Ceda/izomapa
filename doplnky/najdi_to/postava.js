@@ -12,7 +12,7 @@
   };
   // pořadové číslo týdne od pondělí 5. 1. 1970; mění se v pondělí jako ISO týden, ale bez skoku na přelomu roku
   const tyden = (d) => { const [y, m, dd] = prahaDatum(d); return Math.floor((Date.UTC(y, m - 1, dd) / 864e5 + 3) / 7); };
-  const vyberMisto = (mista, d) => (mista?.length ? mista[tyden(d) % mista.length] : null);
+  const vyberMisto = (mista, w) => (mista?.length ? mista[w % mista.length] : null);   // w = tyden(datum)
   // klik [x, y] v pixelech mapy; xy = nohy postavy, hpx = pixely mapy na 1 m výšky, sx = měřítko obrazovky
   const zasah = (x, y, xy, hpx, sx) => hpx * 0.1 * sx >= MIN_U && Math.hypot(x - xy[0], y - (xy[1] - hpx * 0.8)) <= Math.max(hpx * 1.2, 14 / sx);
 
@@ -51,10 +51,11 @@
       btn.title = `Najdi ${nazev}`; btn.setAttribute('aria-label', btn.title);
       api.getUiSlot('sidebar-tabs')?.appendChild(btn);
       const hpx = Math.abs(api.toImg(0, 0, 1)[1] - api.toImg(0, 0, 0)[1]);
-      let lastSx = 0;
-      const misto = () => vyberMisto(P.mista, new Date());
+      let lastSx = 0, wk = 0, wkT = -1e9;
+      const week = () => { const n = Date.now(); if (n - wkT > 60000) { wkT = n; wk = tyden(new Date()); } return wk; };   // Intl jen jednou za minutu, ne každý snímek
+      const misto = () => vyberMisto(P.mista, week());
       btn.addEventListener('click', () => {
-        const m = misto(), t = tyden(new Date());
+        const m = misto(), t = week();
         showBar(found[t] ? `✓ ${nazev} jsi tento týden už našel(a). Další kolo od pondělí.`
           : `${P.uvod || `Najdi ${nazev}! Každý týden se schová jinde.`} Nápověda: ${m.napoveda || '…'}`, 9000);
       });
@@ -62,7 +63,7 @@
       const unsubFrame = api.onFrame((ctx, view) => {
         lastSx = view.sx;
         const m = misto(), u = hpx * 0.1 * view.sx, near = m && u >= MIN_U && view.vis(m.xy[0], m.xy[1], Math.max(view.cw, view.ch) / 2);
-        if (Date.now() > barUntil) showBar(near ? (found[tyden(new Date())] ? `✓ ${nazev} nalezen(a)` : `${nazev} je někde blízko! ${m.napoveda || ''}`.trim()) : '');
+        if (Date.now() > barUntil) showBar(near ? (found[week()] ? `✓ ${nazev} už máš, další kolo od pondělí.` : `Hledáš ${nazev}? Je někde blízko! ${m.napoveda || ''}`.trim()) : '');
         if (!near || !view.vis(m.xy[0], m.xy[1], 30)) return;
         const [X, Y] = view.toScreen(m.xy[0], m.xy[1]);
         ctx.imageSmoothingEnabled = false;
@@ -71,7 +72,7 @@
       }, { layer: 'world' });
 
       const unsubClick = api.onMapClick((e) => {
-        const m = misto(), t = tyden(new Date());
+        const m = misto(), t = week();
         if (!m || !zasah(e.x, e.y, m.xy, hpx, lastSx)) return false;
         if (!found[t]) { found[t] = 1; try { localStorage.setItem(KEY, JSON.stringify(found)); } catch {} }
         showBar(`🎉 Našel(a) jsi ${nazev}! ${m.text || ''} Nalezeno už ${Object.keys(found).length}×, další kolo od pondělí.`.replace(/\s+/g, ' '), 8000);
