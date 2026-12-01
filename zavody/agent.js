@@ -6,8 +6,15 @@ import * as penalty from './hry/penalty.js';
 import * as lov_lochnesky from './hry/lov_lochnesky.js';
 import * as plavcik from './hry/plavcik.js';
 import * as najdi_postavu from './hry/najdi_postavu.js';
+import * as ledni_jachta from './hry/ledni_jachta.js';
+import * as let_kluzakem from './hry/let_kluzakem.js';
+import * as seskok from './hry/seskok.js';
+import * as rizeni_vlacku from './hry/rizeni_vlacku.js';
+import * as bruslar from './hry/bruslar.js';
+import * as plachetnice from './hry/plachetnice.js';
+import * as rizeni_lodi from './hry/rizeni_lodi.js';
 
-export const HRY = { rybareni, penalty, lov_lochnesky, plavcik, najdi_postavu };
+export const HRY = { rybareni, penalty, lov_lochnesky, plavcik, najdi_postavu, ledni_jachta, let_kluzakem, seskok, rizeni_vlacku, bruslar, plachetnice, rizeni_lodi };
 export const MAX_AGENTU = 8;           // agentů naráz na mapu (v rámci MAX_HRACU)
 export const NECINNY = 5 * 60000;      // ms bez tahu, pak agent z mapy zmizí
 export const ZIVOT = 30 * 60000;       // ms, pak se sezení smaže (do té doby opakovaný odkaz vrátí poslední stav)
