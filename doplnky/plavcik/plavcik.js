@@ -103,6 +103,7 @@
       const plaze = () => api.getPluginData('lode')?.plaze?.filter((P) => P.q?.length >= 3) || [];
       if (!lib) return;
       const { toImg, gz } = api;
+      const zivi = api.getLib('zivi_hraci');               // živí hráči (doplněk zivi_hraci), bez něj sólo
       let G = null, P = null, unsubClick = null;          // stav kola, pláž a místo hry (jednou za start)
       const hra = lib.create(api, {
         id: ID, ikona: '🛟', nazev: 'Plavčík', napoveda: NAP,
@@ -113,6 +114,7 @@
         dostupna: () => { const e = api.getEnvironment(); return e.season === 'summer' && e.night < 0.75 && !!lode()?.voda && plaze().length > 0; },
         souhrn: () => (G ? `Body ${G.body}, zachráněno ${G.zachr}, vráceno ${G.vrac}. Rekord ${hra.best(G.body)} b.` : ''),
         onStart() {
+          zivi?.konec();                                   // jiná pláž: ostatním zmizí ze staré
           const L = lode(), v = api.getView(), [cx, cy] = api.imgToWorld(v.x, v.y);
           const A = plaze().map((Q) => L.area([Q.q])).reduce((a, b) => (b.dist(cx, cy) < a.dist(cx, cy) ? b : a));
           const st = stanoviste(A, L.voda, cx, cy);
@@ -124,7 +126,7 @@
           P.dx = G.plavci.reduce((a, s) => a + s.x - P.x, 0) || 1; P.dy = G.plavci.reduce((a, s) => a + s.y - P.y, 0);
           unsubClick = api.onMapClick(klik, { priority: 50 });
         },
-        onStop() { if (G && !G.konec && G.body) hra.vysledek(G.body); G = null; unsubClick?.(); unsubClick = null; },
+        onStop() { if (G && !G.konec && G.body) hra.vysledek(G.body); G = null; unsubClick?.(); unsubClick = null; zivi?.konec(); },
       });
       // pult: místo mřížky šipek jen pokyn (hraje se klikem do mapy) a po konci kola tlačítko Nové kolo
       const css = document.createElement('style');
@@ -169,10 +171,11 @@
         const byl = G.konec;
         if (!G.konec) krok(G, Math.min(view.dt, 0.1), env, P.A, P.V); else G.t += view.dt;
         if (G.konec && !byl) {
-          G.konecT = G.t; hra.best(G.body); if (G.body) hra.vysledek(G.body);
+          G.konecT = G.t; hra.best(G.body); if (G.body) hra.vysledek(G.body); zivi?.konec();
           napis(`${G.konec} Body ${G.body}. Klikni nebo mezerník = nové kolo, Esc konec.`);
         } else if (!G.konec) napis(G.plavci.some((s) => s.st === 'topi') ? 'Někdo se topí! Klikni na něj.' : NAP);
         ukazPult(!!G.konec);
+        if (!G.konec) zivi?.posli({ hra: ID, x: P.x, y: P.y, smer: Math.atan2(P.dy, P.dx), v: 0 });   // ostatním: plavčík na stanovišti
         hra.hud(`Body ${G.body} · zachráněno ${G.zachr} · ${cas(G.konec ? G.konecT : G.t)}`);
 
         // ---- kreslení (body po 10 cm jako plavci v doplňku lode, zvětšené, ať jsou na kliknutí)

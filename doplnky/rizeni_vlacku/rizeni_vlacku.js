@@ -79,6 +79,16 @@
       const V = () => api.getLib('vlacek'), toImg = api.toImg, gz = api.gz, ZOOM = 2.2;
       const vmax = D.vmax || 25 / 3.6, stani = D.stani ?? 30, kap = 12 * Math.max(1, D.vagony ?? 3);
       const nazev = (z) => D.zastavky?.[z.i]?.nazev || 'zastávka';
+      const zivi = api.getLib('zivi_hraci');               // živí hráči (doplněk zivi_hraci), bez něj sólo
+      // cizí vláček (živí hráči): poloha čela po okruhu = bod trasy nejblíž dopočtené poloze, hledaný ±40 m kolem poslané (po 50 m)
+      zivi?.registrujKresleni(ID, (ctx, view, h) => {
+        const lib = V(), s0 = h.extra?.s;
+        if (!lib || !Number.isFinite(s0)) return;
+        let b = s0, bd = Infinity;
+        for (let s = s0 - 40; s <= s0 + 40; s++) { const [px, py] = lib.at(s), d = (px - h.x) ** 2 + (py - h.y) ** 2; if (d < bd) { bd = d; b = s; } }
+        lib.kresli(ctx, view, b);
+        return 4;
+      });
       let st = null, rad = null;
       if (new URLSearchParams(location.search).get('hra') === ID) window.izoVlacek = () => st;   // zkoušení: stav hry
 
@@ -107,8 +117,8 @@
         kdy: 'Jen když vláček jezdí: ve zvoleném období, ve dne, ne v dešti ani ve sněhu.',
         dostupna: () => { const e = api.getEnvironment(); return !!V() && (D.obdobi || ['summer']).includes(e.season) && e.night <= 0.45 && e.weather !== 'rain' && e.weather !== 'snow'; },
         souhrn: () => (st ? `Body ${st.body}, rekord ${hra.best(st.body)}.` : ''),
-        onStart() { st = null; const l = V(); if (l) l.skryt = true; },
-        onStop() { st = null; const l = V(); if (l) l.skryt = false; },
+        onStart() { st = null; zivi?.konec(); const l = V(); if (l) l.skryt = true; },
+        onStop() { st = null; zivi?.konec(); const l = V(); if (l) l.skryt = false; },
       });
 
       // pult: dva velké pedály vedle sebe (držet = plyn / brzda), místo obecné mřížky šipek
@@ -142,6 +152,7 @@
         if (e) udalost(e);
         const [x, y] = lib.at(st.s);
         hra.follow(x, y);
+        if (zivi) { const [x2, y2] = lib.at(st.s + 1); zivi.posli({ hra: ID, x, y, smer: Math.atan2(y2 - y, x2 - x), v: Math.min(59, st.v), extra: { s: Math.round(st.s / 50) * 50 } }); }   // ostatním: čelo, směr trasy, vzdálenost po okruhu hrubě
         const z = rad[st.i], [zx, zy] = lib.at(z.s), ip = toImg(zx, zy, gz(zx, zy) + 3), kk = Math.max(2, Math.round(view.sx * 1.2));
         if (st.faze === 'jede' && view.vis(ip[0], ip[1], 40)) sipka(ctx, Math.round(view.ox + ip[0] * view.sx), Math.round(view.oy + ip[1] * view.sx) - kk * (8 + Math.round(Math.sin(view.now / 250) + 1)), kk);
         lib.kresli(ctx, view, st.s);

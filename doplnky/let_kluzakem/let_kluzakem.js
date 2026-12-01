@@ -58,6 +58,7 @@
 
   // ---- kreslení
   const NDIR = 48, VH = 0.25;                         // kluzák se kreslí ve čtvrtině skutečné výšky, ať je s ním na obrazovce i stín
+  const BILA = [246, 246, 242], CIZI = [138, 76, 196];   // kluzák hráče bílý, jiných živých hráčů fialový
   const SUNV = (() => { const v = [0.38, -0.68, 0.62], n = Math.hypot(...v); return v.map((q) => q / n); })();
   const lit = (rgb, d) => { const f = (0.62 + 0.42 * Math.max(0, d)) / 0.88; return `rgb(${rgb.map((q) => Math.min(255, Math.round(q * f))).join(',')})`; };
   const SIPKY = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
@@ -69,6 +70,7 @@
       const D = api.getPluginData(ID), lib = api.getLib('minihra');
       if (!D || !lib) return;
       const toImg = api.toImg, gz = api.gz, cam = api.getCam();
+      const zivi = api.getLib('zivi_hraci');               // živí hráči (doplněk zivi_hraci), bez něj sólo
       const CTV = cam.grounds.map((q) => [q.cx, q.cy]), HALF = cam.half;
       const uvnitr = (x, y) => CTV.some(([cx, cy]) => Math.abs(x - cx) <= HALF && Math.abs(y - cy) <= HALF);
       const STRED = CTV.reduce((a, c) => [a[0] + c[0] / CTV.length, a[1] + c[1] / CTV.length], [0, 0]);
@@ -86,8 +88,9 @@
       };
 
       const SPR = new Map();
-      function sprite(k) {                            // kluzák jako v doplňku letiste (přelety): kvádry stínované sluncem, obrys 1 px
-        if (SPR.has(k)) return SPR.get(k);
+      function sprite(k, C = BILA) {                  // kluzák jako v doplňku letiste (přelety): kvádry stínované sluncem, obrys 1 px; C = barva trupu a křídel
+        const key = k + '|' + C;
+        if (SPR.has(key)) return SPR.get(key);
         const a = k / NDIR * Math.PI * 2, fx = Math.cos(a), fy = Math.sin(a), sxv = -fy, syv = fx;
         const O = toImg(0, 0, 0), R = (p, q, h) => { const r = toImg(fx * p + sxv * q, fy * p + syv * q, h); return [r[0] - O[0], r[1] - O[1]]; };
         const faces = [], vis = (nx, ny) => nx + ny < 0, sun = (nx, ny, nz) => nx * SUNV[0] + ny * SUNV[1] + nz * SUNV[2];
@@ -96,7 +99,7 @@
             if (vis(nx, ny)) faces.push([[R(P0[0], P0[1], z0), R(P1[0], P1[1], z0), R(P1[0], P1[1], z1), R(P0[0], P0[1], z1)], lit(rgb, sun(nx, ny, 0)), (z0 + z1) / 2]);
           faces.push([[R(s0, t0, z1), R(s1, t0, z1), R(s1, t1, z1), R(s0, t1, z1)], lit(rgb, sun(0, 0, 1)), z1]);
         };
-        const l = 3.4, w = 7.5, C = [246, 246, 242], S = [206, 46, 40], GL = [64, 84, 108], DK = [44, 46, 50];
+        const l = 3.4, w = 7.5, S = [206, 46, 40], GL = [64, 84, 108], DK = [44, 46, 50];
         box(-0.3, 0.3, -0.08, 0.08, 0, 0.35, DK);
         box(-l, 0.2, -0.17, 0.17, 0.55, 0.85, C);                                              // ocasní nosník
         box(0.2, l - 0.6, -0.34, 0.34, 0.3, 1.0, C);                                           // trup
@@ -120,10 +123,24 @@
           if ((x > 0 && solid[i - 1]) || (x < cw - 1 && solid[i + 1]) || (y > 0 && solid[i - cw]) || (y < chh - 1 && solid[i + cw])) d.set([27, 28, 34, 255], i * 4);
         }
         g.putImageData(im, 0, 0);
-        const spr = { c: cv, x0, y0 }; SPR.set(k, spr); return spr;
+        const spr = { c: cv, x0, y0 }; SPR.set(key, spr); return spr;
       }
+      // svislá čára ke stínu (Xg, Yg) a kluzák v (X, Y) na obrazovce (hráče i cizí)
+      const kluzak = (ctx, sx, X, Y, Xg, Yg, hdg, C) => {
+        ctx.strokeStyle = 'rgba(40,44,52,0.45)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(Math.round(X) + 0.5, Y); ctx.lineTo(Math.round(Xg) + 0.5, Yg); ctx.stroke(); ctx.setLineDash([]);
+        const k = ((Math.round(hdg / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, spr = sprite(k, C), sc = Math.max(sx, 40 / spr.c.width);
+        ctx.drawImage(spr.c, Math.round(X + spr.x0 * sc), Math.round(Y + spr.y0 * sc), Math.round(spr.c.width * sc), Math.round(spr.c.height * sc));
+      };
+      // cizí kluzák (živí hráči): fialový, výška nad terénem z extra, kreslená ve čtvrtině jako vlastní; stín se nekreslí
+      zivi?.registrujKresleni(ID, (ctx, view, h) => {
+        const { sx, ox, oy } = view, g = gz(h.x, h.y), hv = Math.max(0, +h.extra?.z || 0) * VH, a = toImg(h.x, h.y, g), b = toImg(h.x, h.y, g + hv);
+        kluzak(ctx, sx, ox + b[0] * sx, oy + b[1] * sx, ox + a[0] * sx, oy + a[1] * sx, h.smer, CIZI);
+        return hv + 3;
+      });
 
       function novyLet() {
+        zivi?.konec();                                     // nový let: ostatním zmizí, skok na start server nebere za podvod
         const v = api.getView(), [x, y] = api.imgToWorld(v.x, v.y), [sx0, sy0] = uvnitr(x, y) ? [x, y] : STRED;
         s = { x: sx0, y: sy0, z: gz(sx0, sy0) + 400, hdg: Math.PI / 4, v: VNOR, bank: 0, vz: 0 };
         T = termiky(Math.floor(Date.now() / 3600e3), D.teplo || [], CTV, HALF, VODA);
@@ -141,7 +158,7 @@
         popis: () => { const b = hra.best(); return `Stoupej v termice a proleť cíle nad jezerem.${b ? ` Rekord ${b} b.` : ''}`; },
         kdy: 'Jen ve dne, bez deště, sněhu a mlhy.',
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
-        onStart: novyLet, onStop() { s = null; pustKnipl(); },
+        onStart: novyLet, onStop() { s = null; pustKnipl(); zivi?.konec(); },
       });
 
       // vlastní ovládání jako v kokpitu: knipl (táhnutím ◀ ▶ zatáčí, nahoru přitáhne, dolů potlačí, po puštění se vrátí
@@ -211,7 +228,9 @@
           const c = CILE[ci];
           if (c && Math.hypot(c.x - s.x, c.y - s.y) < 80) { body += 100; ci++; s.cil = performance.now() + 2500; if (ci >= CILE.length) { body += Math.round(agl / 2); konec = 'Všechny cíle obletěny!'; s.v = 0; } }
           if (agl <= 0 || (agl < 3 && naVode(VODA, s.x, s.y))) { s.z = gz(s.x, s.y); konec = naVode(VODA, s.x, s.y) ? 'Přistání do vody' : 'Přistání v poli'; }
-          if (konec) { panel(`${konec} · ${ci}/${CILE.length} cílů · ${body} b. (rekord ${hra.best(body)})`); if (body > 0) hra.vysledek(body); }
+          if (konec) { panel(`${konec} · ${ci}/${CILE.length} cílů · ${body} b. (rekord ${hra.best(body)})`); if (body > 0) hra.vysledek(body); zivi?.konec(); }
+          // ostatním: poloha, kurz, rychlost a výška nad terénem po 5 m (častěji se kvůli ní neposílá)
+          else zivi?.posli({ hra: ID, x: s.x, y: s.y, smer: s.hdg, v: Math.min(59, s.v), extra: { z: Math.round(Math.max(0, agl) / 5) * 5 } });
           const vzduch = stoupani(T, s.x, s.y, agl);
           s.dolu = vzduch > 0 ? 0 : (s.dolu || 0) + dt;   // jak dlouho letí mimo termiku
           s.vTermice = vzduch > 0;
@@ -267,10 +286,7 @@
           ctx.fillStyle = 'rgba(170,180,196,0.9)'; ctx.fillRect(Math.round(Xc - 6 * q), Math.round(Yc + q), 12 * q, q);   // stínovaná spodní hrana
         }
         const g = gz(s.x, s.y), [Xg, Yg] = P(s.x, s.y, g), [X, Y] = P(s.x, s.y, g + hv);
-        ctx.strokeStyle = 'rgba(40,44,52,0.45)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-        ctx.beginPath(); ctx.moveTo(Math.round(X) + 0.5, Y); ctx.lineTo(Math.round(Xg) + 0.5, Yg); ctx.stroke(); ctx.setLineDash([]);
-        const k = ((Math.round(s.hdg / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, spr = sprite(k), sc = Math.max(sx, 40 / spr.c.width);
-        ctx.drawImage(spr.c, Math.round(X + spr.x0 * sc), Math.round(Y + spr.y0 * sc), Math.round(spr.c.width * sc), Math.round(spr.c.height * sc));
+        kluzak(ctx, sx, X, Y, Xg, Yg, s.hdg, BILA);
         const c = CILE[ci];
         if (konec) return;
         if (!s.vTermice && T.length) {                 // mimo termiku bílá šipka s mráčkem k nejbližší
