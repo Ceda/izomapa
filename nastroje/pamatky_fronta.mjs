@@ -52,15 +52,16 @@ export class Fronta {
   // pod zámkem: dvojklik nesmí založit stavbu dvakrát ani přepsat seznam.json souběžně
   pridej(o) { return this.zamkni(() => this.pridejHned(o)); }
 
-  async pridejHned({ slug, adresa, nazev, poznamka }) {
+  async pridejHned({ slug, adresa, oid, nazev, poznamka }) {
     if (slug !== undefined && !SLUG.test(String(slug))) return { chyba: 'neplatný slug' };
     if (slug && this.polozky.some((x) => x.slug === slug)) return { slug };
     if (slug && !fs.existsSync(path.join(this.root, `pamatky/${slug}.json`))) {
       const r = await this.proved([this.py, ['pamatky/sestav.py', '--novy', slug]]);
       if (r.kod !== 0 || !fs.existsSync(path.join(this.root, `pamatky/${slug}.json`))) return { chyba: r.vystup.trim().split('\n').slice(-3).join('\n') || 'založení selhalo' };
     } else if (!slug) {
-      if (!adresa) return { chyba: 'chybí adresa nebo stavba' };
-      const r = await this.proved([this.py, ['pamatky/sestav.py', '--adresa', String(adresa).slice(0, 200), ...(nazev ? ['--nazev', String(nazev).slice(0, 120)] : [])]]);
+      if (!adresa && !oid) return { chyba: 'chybí adresa nebo stavba' };
+      if (oid && !/^[\p{L}\p{N} _.-]{1,80}$/u.test(String(oid))) return { chyba: 'neplatné id budovy' };
+      const r = await this.proved([this.py, ['pamatky/sestav.py', ...(oid ? ['--oid', String(oid)] : ['--adresa', String(adresa).slice(0, 200)]), ...(nazev ? ['--nazev', String(nazev).slice(0, 120)] : [])]]);
       slug = /slug: ([a-z0-9-]+)/.exec(r.vystup)?.[1];
       if (r.kod !== 0 || !slug) return { chyba: r.vystup.trim().split('\n').slice(-3).join('\n') || 'založení selhalo' };
     }
