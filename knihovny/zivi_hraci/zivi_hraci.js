@@ -111,7 +111,7 @@
     if (!menu?.open) return;
     for (const li of menu.querySelectorAll('li[data-hra]')) {
       let sp = li.querySelector('.minihra-zivi');
-      const kdo = [...hraci.values()].filter((h) => h.hra === li.dataset.hra);
+      const kdo = Izomapa.getLib('minihra')?.dostupna?.(li.dataset.hra) === false ? [] : [...hraci.values()].filter((h) => h.hra === li.dataset.hra);   // hru, která tu teď nejde, nikdo nehraje (na mapě nejsou vidět)
       if (!sp) { if (!kdo.length) continue; sp = document.createElement('span'); sp.className = 'minihra-zivi'; li.insertBefore(sp, li.querySelector('.minihra-tl')); }
       sp.replaceChildren(); sp.hidden = !kdo.length;
       if (!kdo.length) continue;

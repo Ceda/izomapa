@@ -86,6 +86,7 @@
         if (!lib || !Number.isFinite(s0)) return;
         let b = s0, bd = Infinity;
         for (let s = s0 - 40; s <= s0 + 40; s++) { const [px, py] = lib.at(s), d = (px - h.x) ** 2 + (py - h.y) ** 2; if (d < bd) { bd = d; b = s; } }
+        ctx.filter = 'sepia(1) saturate(3) hue-rotate(225deg)';   // cizí hráč fialově (filtr vrátí ctx.restore v zivi_hraci)
         lib.kresli(ctx, view, b);
         return 4;
       });

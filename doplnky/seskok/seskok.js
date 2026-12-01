@@ -150,7 +150,7 @@
       // cizí skokan (živí hráči): An-2, nebo fialový parašutista; výšku mezi zprávami dopočítá z klesání, kreslí ve čtvrtině jako vlastní
       zivi?.registrujKresleni(ID, (ctx, view, h) => {
         const e = h.extra || {}, dt = Math.min(12, Math.max(0, Date.now() - h.t) / 1000), z = Math.max(0, (+e.z || 0) - (+e.vz || 0) * dt) * VH, zv = gz(h.x, h.y) + z;
-        if (e.f === 'letadlo') { const p = toImg(h.x, h.y, zv); an2(ctx, view.sx, view.ox + p[0] * view.sx, view.oy + p[1] * view.sx, h.smer); return z + 5; }
+        if (e.f === 'letadlo') { const p = toImg(h.x, h.y, zv); ctx.filter = 'sepia(1) saturate(3) hue-rotate(225deg)'; an2(ctx, view.sx, view.ox + p[0] * view.sx, view.oy + p[1] * view.sx, h.smer); return z + 5; }
         const padak = e.f === 'padak';
         skokan(ctx, view, h.x, h.y, zv, Number.isFinite(e.h) ? e.h : h.smer, padak ? 'padak' : 'pad', 0, CIZI_PADAK, CIZI);
         return z + (padak ? 8 : 3);

@@ -107,7 +107,7 @@
       const layerOn = (id) => { const e = document.getElementById(id); return !e || e.checked; };   // vrstva Doprava v panelu
       let drawn = [];
       // pro minihru rizeni_vlacku: okruh, kreslení soupravy s čelem ve vzdálenosti s; skryt = true ilustrační vláček nejezdí
-      const lib = { at, L, k, skryt: false, kresli: (ctx, view, s) => { if (view.sx > 0.12) draw(ctx, view, s); } };
+      const lib = { at, L, k, skryt: false, kresli: (ctx, view, s) => { if (view.sx > 0.12) draw(ctx, view, s, false); } };   // vláček hráče nebo cizího hráče: bez bubliny ilustračního provozu
       api.registerLib(ID, lib);
       unsubFrame = api.onFrame((ctx, view) => {
         drawn = [];
@@ -115,7 +115,7 @@
         if (!(D.obdobi || ['summer']).includes(view.season)) return;
         draw(ctx, view, sNow());
       }, { layer: 'world' });
-      function draw(ctx, view, s) {
+      function draw(ctx, view, s, klik = true) {
         const { sx, ox, oy } = view;
         const [hx, hy] = at(s);
         if (!view.vis(...toImg(hx, hy, gz(hx, hy)), 120)) return;
@@ -129,7 +129,7 @@
           const spr = sprite(it.kind, it.dir);
           if (api.drawOccluded) api.drawOccluded(spr.c, it.ix + spr.x0, it.iy + spr.y0, spr.c.width, spr.c.height, it.x, it.y, gz(it.x, it.y), view);   // každý vůz zvlášť: dům nebo strom před ním ho zakryje
           else ctx.drawImage(spr.c, Math.round(ox + (it.ix + spr.x0) * sx), Math.round(oy + (it.iy + spr.y0) * sx), Math.round(spr.c.width * sx), Math.round(spr.c.height * sx));
-          drawn.push([ox + it.ix * sx, oy + (it.iy - 6) * sx]);
+          if (klik) drawn.push([ox + it.ix * sx, oy + (it.iy - 6) * sx]);
         }
       }
 
