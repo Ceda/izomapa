@@ -25,6 +25,7 @@ try {
   assert.equal((await fetch(U + '/pridat', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' })).status, 415);
   assert.equal((await post('/pridat', { slug: 'a' }, { origin: 'https://zlo.example' })).status, 403);
   assert.equal((await post('/zarad', { slug: '../x' })).status, 400);
+  assert.equal((await post('/odebrat', { slug: '../x' })).status, 400); assert.equal((await post('/odebrat', { slug: 'neni' })).status, 400);
   assert.equal((await fetch(U + '/log/neexistuje')).status, 404);
   // HTML z podkladů (zapisuje je agent) se nepodává, jinak by z originu dashboardu mohlo schvalovat
   w('podklady-soukrome/pamatky/a/x.html', 1);
