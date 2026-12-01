@@ -47,7 +47,9 @@ def _project_postava(raw: Any, project_xy) -> dict[str, Any] | None:
     """Postava, která se každý týden schová na jiném místě: místa [lat, lon] -> pixely mapy (výběr týdne dělá prohlížeč)."""
     if not isinstance(raw, dict) or not isinstance(raw.get('sprite'), list):
         return None
-    mista = [{'xy': list(project_xy(float(m['lat']), float(m['lon']))), 'napoveda': m.get('napoveda', ''), 'text': m.get('text', '')}
+    # ll: hra pro agenty (zavody/hry/najdi_postavu.js) měří vzdálenost v metrech, ne v pixelech mapy
+    mista = [{'xy': list(project_xy(float(m['lat']), float(m['lon']))), 'll': [round(float(m['lat']), 6), round(float(m['lon']), 6)],
+              'napoveda': m.get('napoveda', ''), 'text': m.get('text', '')}
              for m in raw.get('mista') or [] if isinstance(m, dict) and 'lat' in m and 'lon' in m]
     if not mista:
         return None

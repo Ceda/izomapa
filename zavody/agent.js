@@ -4,8 +4,10 @@
 import * as rybareni from './hry/rybareni.js';
 import * as penalty from './hry/penalty.js';
 import * as lov_lochnesky from './hry/lov_lochnesky.js';
+import * as plavcik from './hry/plavcik.js';
+import * as najdi_postavu from './hry/najdi_postavu.js';
 
-export const HRY = { rybareni, penalty, lov_lochnesky };
+export const HRY = { rybareni, penalty, lov_lochnesky, plavcik, najdi_postavu };
 export const MAX_AGENTU = 8;           // agentů naráz na mapu (v rámci MAX_HRACU)
 export const NECINNY = 5 * 60000;      // ms bez tahu, pak agent z mapy zmizí
 export const ZIVOT = 30 * 60000;       // ms, pak se sezení smaže (do té doby opakovaný odkaz vrátí poslední stav)

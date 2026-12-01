@@ -3,7 +3,7 @@
 // Spouští ho wrangler (build.command v wrangler.jsonc) a testy: node zavody/sestav-hry.mjs
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const KOREN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const HRY = ['rybareni', 'penalty', 'lov_lochnesky'];
+export const HRY = ['rybareni', 'penalty', 'lov_lochnesky', 'plavcik'];
 
 export function vyrizni(src) {
   const a = src.indexOf('  // ---- logika'), b = src.indexOf('  // ---- ', a + 10);
