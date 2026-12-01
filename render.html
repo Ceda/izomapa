@@ -1206,6 +1206,10 @@ function pamModely(W, R, X) {
     const SLP = SEASON_ID === 3 ? [0.84, 0.86, 0.90] : [0.60, 0.58, 0.55], RW = [0.27, 0.25, 0.24], RT = SEASON_ID === 3 ? [0.62, 0.63, 0.66] : [0.74, 0.72, 0.68];
     for (const pl of scene.lines.rail || []) {
       let d0 = 0.3;                                    // pražce navazují přes body osy
+      if (pl.length > 1) {                             // fáze z absolutní polohy, ať pražce navazují i přes hranu čtverce
+        const ax = pl[0][0] + OFFX, ay = pl[0][1] + OFFY, bx = pl[1][0] + OFFX, by = pl[1][1] + OFFY, l = Math.hypot(bx - ax, by - ay) || 1;
+        d0 = ((0.3 - (ax * (bx - ax) + ay * (by - ay)) / l) % 0.6 + 0.6) % 0.6;
+      }
       for (let i = 0; i < pl.length - 1; i++) {
         const [x0, y0, z0] = pl[i], [x1, y1, z1] = pl[i + 1], len = Math.hypot(x1 - x0, y1 - y0); if (len < 0.05) continue;
         const ang = Math.atan2(y1 - y0, x1 - x0), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
