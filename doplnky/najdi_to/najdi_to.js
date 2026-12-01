@@ -273,6 +273,14 @@
       <span class="game-progress-badge" id="gameProgress">0 / 0</span>
     </div>
     <ul class="game-q-list" id="gameQList"></ul>
+    <div class="game-kes" id="gameKes" hidden>
+      <p class="game-kes-text" id="gameKesText"></p>
+      <div class="game-kes-row">
+        <button class="px-btn game-nap-btn" id="gameNapBtn" type="button" disabled>💡 Nápověda</button>
+        <span class="game-teplo" id="gameTeplo" hidden></span>
+      </div>
+      <p class="game-nap-text" id="gameNapText" hidden></p>
+    </div>
     <p class="game-hint">💡 Hledejte objekty postupně podle pořadí a klikněte na ně na mapě. Když cíl najdete, označí se fajfkou a můžete pokračovat další otázkou.</p>
     <button class="px-btn game-cancel-btn" id="gameCancelBtn" type="button">Vzdát aktuální pokus</button>
   </div>
@@ -460,6 +468,18 @@
       let orderedQuestions = [], currentQIdx = 0, startTime = 0, timerInterval = null;
       let currentTicket = null, savedEnv = null, unsubClick = null, unsubFrame = null, verifying = false;
       const foundPoints = [];
+      const NAP_PO_MS = 60000;   // nápověda se odemkne minutu po aktivaci otázky (v obou režimech stejně)
+      let napOd = 0;
+      // vzdálenost v metrech mezi dvěma body mapy (px); inverze dimetrie přes toImg, výšku terénu zanedbá
+      const metru = (() => {
+        if (typeof api.toImg !== 'function') return null;
+        const o = api.toImg(0, 0, 0), e = api.toImg(1, 0, 0), n = api.toImg(0, 1, 0);
+        const ex = e[0] - o[0], ey = e[1] - o[1], nx = n[0] - o[0], ny = n[1] - o[1], det = ex * ny - ey * nx;
+        if (!det) return null;
+        return (dx, dy) => Math.hypot((dx * ny - dy * nx) / det, (ex * dy - ey * dx) / det);
+      })();
+      const TEPLO = [[30, '🔥🔥 Hoří'], [100, '🔥 Přihořívá'], [300, '🌤 Vlažno'], [Infinity, '❄ Zima']];
+      const TEPLO_MIN_SX = 0.3;   // při oddálení na přehled (mapa .far) se ukazatel schová
 
       const showToast = (msg) => {
         const t = $('toast');
@@ -488,7 +508,33 @@
 
       if (typeof api.onFrame === 'function') {
         unsubFrame = api.onFrame((ctx, view, t) => {
-          if (!gameActive || !foundPoints.length) return;
+          if (!gameActive) return;
+          const q = gameRunning ? orderedQuestions[currentQIdx] : null;
+          if (q?.oblast?.stred && view.vis(q.oblast.stred[0], q.oblast.stred[1], q.oblast.r_px * view.sx + 10)) {
+            const [cx, cy] = view.toScreen(q.oblast.stred[0], q.oblast.stred[1]);
+            ctx.save();
+            ctx.setLineDash([8, 6]);
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = 'rgba(242, 198, 109, 0.9)';
+            ctx.fillStyle = 'rgba(242, 198, 109, 0.08)';
+            ctx.beginPath();
+            ctx.arc(cx, cy, q.oblast.r_px * view.sx, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+          const teplo = $('gameTeplo');
+          if (teplo) {
+            // jen client: cíl je ve veřejných datech; v režimu server by ukazatel prozradil polohu
+            const ukaz = cfg.mode !== 'server' && metru && q?.oblast && Array.isArray(q.xy) && view.sx >= TEPLO_MIN_SX;
+            if (ukaz) {
+              const m = metru((view.cw / 2 - view.ox) / view.sx - q.xy[0], (view.ch / 2 - view.oy) / view.sx - q.xy[1]);
+              const txt = TEPLO.find(([d]) => m < d)[1];
+              if (teplo.textContent !== txt) teplo.textContent = txt;
+            }
+            if (teplo.hidden === Boolean(ukaz)) teplo.hidden = !ukaz;
+          }
+          if (!foundPoints.length) return;
           const pulse = 1 + 0.18 * Math.sin(t * 4);
           for (const pt of foundPoints) {
             if (!view.vis(pt.x, pt.y, 48)) continue;
@@ -606,13 +652,38 @@
           li.append(ico, txt);
           ul.appendChild(li);
         });
+        // blok kešky aktivní otázky; odpočet nápovědy začíná znovu u každé nové otázky
+        const q = orderedQuestions[currentQIdx];
+        napOd = Date.now();
+        $('gameKes').hidden = !(q && (q.hadanka || q.napoveda || q.oblast));
+        $('gameKesText').textContent = q?.hadanka || '';
+        $('gameKesText').hidden = !q?.hadanka;
+        $('gameNapText').hidden = true;
+        $('gameNapText').textContent = '';
+        $('gameNapBtn').hidden = !q?.napoveda;
+        updateNapBtn();
       }
+
+      function updateNapBtn() {
+        const btn = $('gameNapBtn');
+        if (btn.hidden) return;
+        const zbyva = Math.ceil((napOd + NAP_PO_MS - Date.now()) / 1000);
+        btn.disabled = zbyva > 0;
+        btn.textContent = zbyva > 0 ? `💡 Nápověda za ${formatTime(zbyva)}` : '💡 Nápověda';
+      }
+      $('gameNapBtn').addEventListener('click', () => {
+        const q = orderedQuestions[currentQIdx];
+        if (!q?.napoveda || Date.now() < napOd + NAP_PO_MS) return;
+        $('gameNapText').textContent = q.napoveda;
+        $('gameNapText').hidden = false;
+      });
 
       const stopTimer = () => { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } };
       const startTimerLoop = () => {
         stopTimer();
         timerInterval = setInterval(() => {
           $('gameTimer').textContent = '⏱ ' + formatTime(Math.floor((Date.now() - startTime) / 1000));
+          updateNapBtn();
         }, 1000);
       };
 
@@ -803,6 +874,7 @@
           if (res.completed || currentQIdx >= orderedQuestions.length) {
             await onLevelFinished(res.elapsedMs);
           } else {
+            $('gameFoundTitle').textContent = data.levels[currentLvlIdx]?.multi ? '🧭 Indicie k dalšímu místu' : '🎉 Našel(a) jsi to!';
             $('gameFoundName').textContent = res.answer || curQ.answer || curQ.text;
             $('gameFoundDlg').showModal();
           }
