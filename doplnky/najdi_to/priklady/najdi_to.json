@@ -1,5 +1,5 @@
 {
-  "_pozn": "Ukázka hry Najdeš to? (zkopírovat do assets/doplnky/najdi_to.json a doplnit souřadnice [lat, lon] míst ve vlastním městě). Volitelně lze přidat leaderboard_url se statickým JSON žebříčkem.",
+  "_pozn": "Ukázka hry Najdeš to? (zkopírovat do assets/doplnky/najdi_to.json a doplnit souřadnice [lat, lon] míst ve vlastním městě). Volitelně lze přidat leaderboard_url se statickým JSON žebříčkem. Úroveň s keškami (geocaching): u otázky hadanka (úkol), oblast [lat, lon, poloměr m] = kruh na mapě (keš uvnitř, ne uprostřed; nepočítá se z polohy keše), napoveda (odemkne se po 60 s); úroveň s \"multi\": true jde v pevném pořadí a answer nese indicii k dalšímu místu.",
   "enabled": true,
   "title": "Najdeš to?",
   "difficulties": {
@@ -23,7 +23,11 @@
     {
       "lvl": 1,
       "text": "Najdi v centru města.",
-      "camera": [50.0, 15.0, 1.2],
+      "camera": [
+        50.0,
+        15.0,
+        1.2
+      ],
       "questions": [
         {
           "id": "radnice",
@@ -40,6 +44,89 @@
           "lon": 15.0,
           "radius": 35,
           "answer": "Kostel na náměstí (ukázka)"
+        }
+      ]
+    },
+    {
+      "lvl": 3,
+      "text": "Multi‑keš: trasa po centru (ukázka)",
+      "multi": true,
+      "camera": [
+        50.0,
+        15.0,
+        1.2
+      ],
+      "questions": [
+        {
+          "id": "kes-kasna",
+          "text": "Keš 1: u vody",
+          "hadanka": "Kde voda zpívá uprostřed náměstí, tam začíná cesta.",
+          "oblast": [
+            50.0004,
+            15.0006,
+            120
+          ],
+          "napoveda": "Na severní straně kašny.",
+          "lat": 50.0002,
+          "lon": 15.0004,
+          "radius": 15,
+          "answer": "Keš u kašny! Indicie: jdi tam, kde se v poledne zvoní."
+        },
+        {
+          "id": "kes-vez",
+          "text": "Keš 2: zvony",
+          "hadanka": "Odkud se v poledne zvoní?",
+          "oblast": [
+            49.9998,
+            15.0003,
+            120
+          ],
+          "napoveda": "U paty věže.",
+          "lat": 50.0,
+          "lon": 15.0,
+          "radius": 15,
+          "answer": "Keš u věže! Indicie: poslední keš je u radnice."
+        },
+        {
+          "id": "kes-radnice",
+          "text": "Keš 3: radnice",
+          "hadanka": "Kde sídlí starosta?",
+          "oblast": [
+            50.0008,
+            15.0012,
+            120
+          ],
+          "napoveda": "Vedle vchodu do radnice.",
+          "lat": 50.0005,
+          "lon": 15.001,
+          "radius": 15,
+          "answer": "Poslední keš nalezena, trasa je hotová!"
+        }
+      ]
+    },
+    {
+      "lvl": 4,
+      "text": "Keš: tajemné místo (ukázka)",
+      "camera": [
+        50.0,
+        15.0,
+        1.2
+      ],
+      "questions": [
+        {
+          "id": "kes-lavicka",
+          "text": "Tajemná keš",
+          "hadanka": "Odpočiň si tam, kde je nejlepší výhled na kostel.",
+          "oblast": [
+            50.0003,
+            14.9995,
+            150
+          ],
+          "napoveda": "Pod lavičkou na západní straně náměstí.",
+          "lat": 50.0001,
+          "lon": 14.9992,
+          "radius": 15,
+          "answer": "Keš pod lavičkou!"
         }
       ]
     }

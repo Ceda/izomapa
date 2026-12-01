@@ -33,6 +33,7 @@ class TestNajdiToServerBackends(unittest.TestCase):
             (assets / 'doplnky').mkdir(parents=True)
             # Multi-level data pro test per-level TOP 10 + profanity filtru + 1 pokusu
             sample = json.loads((PLUGIN_DIR / 'priklady/najdi_to.json').read_text(encoding='utf-8'))
+            sample['levels'] = sample['levels'][:1]   # finish chce všechny úrovně; kešky z ukázky testuje test_multi_poradi
             sample['levels'].append({
                 'lvl': 2,
                 'text': 'Druhá úroveň',

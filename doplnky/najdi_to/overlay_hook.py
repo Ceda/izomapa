@@ -56,6 +56,13 @@ def _project_postava(raw: Any, project_xy) -> dict[str, Any] | None:
     return {**{k: raw[k] for k in ('nazev', 'uvod', 'ikona', 'barvy') if k in raw}, 'sprite': [str(r) for r in raw['sprite']], 'mista': mista}
 
 
+def _project_oblast(v: Any, mpp: float, project_xy) -> dict[str, Any] | None:
+    """Kruh oblasti keše [lat, lon, poloměr m] -> {stred, r_px}; autor ho zadává zvlášť, aby neprozradil polohu keše."""
+    if not isinstance(v, (list, tuple)) or len(v) < 3 or not all(isinstance(c, (int, float)) for c in v[:3]):
+        return None
+    return {'stred': list(project_xy(float(v[0]), float(v[1]))), 'r_px': round(float(v[2]) / mpp, 1)}
+
+
 def _resolve_data_file(ctx: dict[str, Any]) -> Path | None:
     """Najde datový soubor doplňku v pořadí: assets/doplnky/najdi_to.json -> assets/najdi_to.json -> najdi_to.json."""
     candidates = [
@@ -105,6 +112,14 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
                 'answer': q.get('answer', ''),
             }
 
+            # keš: veřejné v obou režimech (oblast je jen přibližná)
+            for k in ('hadanka', 'napoveda'):
+                if q.get(k):
+                    q_pub[k] = q_sec[k] = str(q[k])
+            oblast = _project_oblast(q.get('oblast'), mpp, project_xy)
+            if oblast:
+                q_pub['oblast'] = q_sec['oblast'] = oblast
+
             if 'lat' in q and 'lon' in q:
                 q_sec['xy'] = list(project_xy(float(q['lat']), float(q['lon'])))
 
@@ -120,10 +135,13 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
             sec_qs.append(q_sec)
 
         pub_lvl: dict[str, Any] = {'lvl': lvl.get('lvl', 1), 'text': lvl.get('text', ''), 'questions': pub_qs}
+        sec_lvl: dict[str, Any] = {'lvl': lvl.get('lvl', 1), 'text': lvl.get('text', ''), 'questions': sec_qs}
+        if lvl.get('multi') is True:   # multi-keš: pevné pořadí otázek
+            pub_lvl['multi'] = sec_lvl['multi'] = True
         if cam_proj:
             pub_lvl['camera'] = cam_proj
         public_levels.append(pub_lvl)
-        secret_levels.append({'lvl': lvl.get('lvl', 1), 'text': lvl.get('text', ''), 'questions': sec_qs})
+        secret_levels.append(sec_lvl)
 
     profanity_filter = bool(cfg.get('profanity_filter', raw.get('profanity_filter', True)))
     one_attempt_only = bool(cfg.get('one_attempt_only', raw.get('one_attempt_only', True)))

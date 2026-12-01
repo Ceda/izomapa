@@ -101,6 +101,48 @@ class TestNajdiToBuildAndClient(unittest.TestCase):
             self.assertTrue(all(ch == '.' or ch in postava['barvy'] for row in postava['sprite'] for ch in row))
             self.assertTrue((tmp / 'site/doplnky/najdi_to/postava.js').is_file())
 
+    def test_kese_v_datech(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            assets = tmp / 'assets'
+            (assets / 'doplnky').mkdir(parents=True)
+            sample = json.loads((PLUGIN_DIR / 'priklady/najdi_to.json').read_text(encoding='utf-8'))
+            sample['levels'][-1]['questions'].append(
+                {'id': 'spatna', 'text': 'Špatná oblast', 'oblast': [50.0, 15.0], 'lat': 50.0, 'lon': 15.0})
+            (assets / 'doplnky/najdi_to.json').write_text(json.dumps(sample, ensure_ascii=False), encoding='utf-8')
+
+            def build():
+                return plugins.load_and_run_plugins(
+                    {'nazev': 'TestMěsto'}, {'mpp': 0.2, 'w': 4000, 'h': 2000}, _dummy_project_xy,
+                    assets_dir=assets, site_dir=tmp / 'site', build_dir=tmp / 'build',
+                    plugins_dir=ROOT / 'doplnky', libs_dir=ROOT / 'knihovny')['najdi_to']['data']
+
+            src3 = next(lvl for lvl in sample['levels'] if lvl['lvl'] == 3)
+            for mode in ('client', 'server'):
+                if mode == 'server':
+                    (assets / 'doplnky.json').write_text(json.dumps({'najdi_to': {
+                        'enabled': True, 'mode': 'server', 'server_url': 'api/najdi_to.php',
+                        'private': {'server_data_out': str(tmp / 'srv/najdi_to.targets.json')}}}), encoding='utf-8')
+                data = build()
+                lvl3 = next(lvl for lvl in data['levels'] if lvl['lvl'] == 3)
+                self.assertIs(lvl3.get('multi'), True, mode)
+                q = lvl3['questions'][0]
+                self.assertEqual(q['hadanka'], src3['questions'][0]['hadanka'])
+                self.assertEqual(q['napoveda'], src3['questions'][0]['napoveda'])
+                self.assertEqual(q['oblast']['r_px'], src3['questions'][0]['oblast'][2] / 0.2)
+                self.assertEqual(len(q['oblast']['stred']), 2)
+                q1 = data['levels'][0]['questions'][0]
+                for k in ('hadanka', 'napoveda', 'oblast'):
+                    self.assertNotIn(k, q1, mode)
+                self.assertNotIn('multi', data['levels'][0])
+                self.assertNotIn('oblast', data['levels'][-1]['questions'][-1], 'neplatná oblast se přeskočí')
+                if mode == 'server':
+                    pub = json.dumps(data, ensure_ascii=False)
+                    for secret_key in ('"xy"', '"lat"', '"lon"', '"targets"', '"radius"', '"radius_px"', '"answer"'):
+                        self.assertNotIn(secret_key, pub)
+                    secret = json.loads((tmp / 'srv/najdi_to.targets.json').read_text(encoding='utf-8'))
+                    self.assertIs(next(lvl for lvl in secret['levels'] if lvl['lvl'] == 3).get('multi'), True)
+
     def test_client_and_server_build_hooks_with_shared_libs(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
