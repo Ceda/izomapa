@@ -3,15 +3,22 @@
 // Spouští ho wrangler (build.command v wrangler.jsonc) a testy: node zavody/sestav-hry.mjs
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const KOREN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const HRY = ['rybareni'];
+export const HRY = ['rybareni', 'penalty', 'lov_lochnesky'];
 
 export function vyrizni(src) {
   const a = src.indexOf('  // ---- logika'), b = src.indexOf('  // ---- ', a + 10);
   if (a < 0 || b < 0) throw new Error('chybí oddíl // ---- logika');
   const kod = src.slice(src.indexOf('\n', a) + 1, b);
-  // jména nejvyšší úrovně oddílu (odsazení 2 mezery): const X = …, function X(
-  const jmena = [...kod.matchAll(/^ {2}(?:const|let|function)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1])
-;   // shortcut: víc jmen v jednom const (a = 1, b = 2) se neexportuje, kdyby bylo potřeba, rozepiš je v doplňku
+  // jména nejvyšší úrovně oddílu (odsazení 2 mezery): function X(, const/let X = …, i víc jmen v jednom (const A = 1, B = 2)
+  const jmena = [...kod.matchAll(/^ {2}function\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  for (const m of kod.matchAll(/^ {2}(?:const|let)\s+(.*)$/gm)) {
+    jmena.push(/^[A-Za-z_$][\w$]*/.exec(m[1])[0]);   // první jméno vždy, další za čárkou mimo závorky (víceřádková hodnota končí v závorce)
+    let hl = 0;
+    [...m[1]].forEach((ch, i) => {
+      if ('([{'.includes(ch)) hl++; else if (')]}'.includes(ch)) hl--;
+      else if (ch === ',' && hl === 0) { const j = /^\s*([A-Za-z_$][\w$]*)\s*=(?!=)/.exec(m[1].slice(i + 1)); if (j) jmena.push(j[1]); }
+    });
+  }
   return `// VYGENEROVÁNO zavody/sestav-hry.mjs z doplňku, neupravovat\n${kod}\nexport { ${[...new Set(jmena)].join(', ')} };\n`;
 }
 

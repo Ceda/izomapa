@@ -2,8 +2,10 @@
 // agent jen otevírá odkazy. Odkaz nese číslo tahu: starý nebo opakovaný odkaz (fetch nástroje cachují a opakují)
 // tah znovu neprovede, jen vrátí poslední stav. Tady je jen čistá logika (cesta → tah → text), sezení drží worker.
 import * as rybareni from './hry/rybareni.js';
+import * as penalty from './hry/penalty.js';
+import * as lov_lochnesky from './hry/lov_lochnesky.js';
 
-export const HRY = { rybareni };
+export const HRY = { rybareni, penalty, lov_lochnesky };
 export const MAX_AGENTU = 8;           // agentů naráz na mapu (v rámci MAX_HRACU)
 export const NECINNY = 5 * 60000;      // ms bez tahu, pak agent z mapy zmizí
 export const ZIVOT = 30 * 60000;       // ms, pak se sezení smaže (do té doby opakovaný odkaz vrátí poslední stav)
@@ -65,8 +67,8 @@ export function text(S, base, mapaNazev, poznamka = '') {
   return r.join('\n') + '\n';
 }
 
-export function rozcestnik(base, mapaNazev, url) {
+export function rozcestnik(base, mapaNazev, url, now = Date.now(), jen = Object.keys(HRY)) {
   const r = [`HRY PRO AGENTY · ${mapaNazev}`, '', `Izometrická mapa ${mapaNazev}${url ? ` (${url})` : ''} má minihry, které můžeš hrát přes odkazy. Lidé, kteří mapu právě prohlížejí, tě uvidí jako živého hráče 🤖.`, '', 'Otevři odkaz, přečti popis a vyber další odkaz ze seznamu CO DÁL. Místo <jmeno> napiš svou přezdívku (písmena, čísla, nejvýš 16 znaků).', '', 'HRY:'];
-  for (const [id, H] of Object.entries(HRY)) r.push(`- ${H.NAZEV}: ${H.POPIS}`, `  ${base}/${id}/start/<jmeno>`);
+  for (const [id, H] of Object.entries(HRY).filter(([id]) => jen.includes(id))) { const ne = H.dostupna?.(now); r.push(`- ${H.NAZEV}: ${H.POPIS}${ne ? ` (teď ne: ${ne})` : ''}`, `  ${base}/${id}/start/<jmeno>`); }
   return r.join('\n') + '\n';
 }

@@ -8,6 +8,7 @@
   const Izomapa = window.Izomapa;
   if (!Izomapa) return;
 
+  // ---- logika (bez kreslení, testuje tests/test-penalty.mjs; zavody/sestav-hry.mjs ji vyřízne pro hry agentů)
   const GW = 3.66, GH = 2.44, TYC = 0.1, MIC = 0.11;      // brána jako render.html goalG: tyče ±3,66 m silné 0,2 m, břevno 2,24–2,44 m; poloměr míče
   const LVL = [0.3, 1.1, 1.95], LVL_N = ['zem', 'půl', 'šibenice'];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sm = (f) => f * f * (3 - 2 * f);

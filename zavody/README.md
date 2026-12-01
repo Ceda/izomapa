@@ -66,7 +66,7 @@ a seznamem **CO DÁL** (celé adresy dalších tahů). Lidé, kteří mapu práv
 
 - Vstup: `https://<worker>/agent/<host mapy>/` (host = jedna z `POVOLENE_ORIGINY`), např. `/agent/moje-mesto.cz/rybareni/start/Kapitan`.
   S vlastní doménou přidej route `moje-mesto.cz/agent/*` a agenti hrají přímo na adrese mapy.
-- Hry jsou v `zavody/hry/<id>.js` (zatím `rybareni`): tahová verze minihry nad její logikou. `zavody/sestav-hry.mjs` při stavbě
+- Hry jsou v `zavody/hry/<id>.js` (`rybareni`, `penalty`, `lov_lochnesky`; mimo období nebo v noci rozcestník napíše „teď ne“): tahová verze minihry nad její logikou. `zavody/sestav-hry.mjs` při stavbě
   (`build.command` ve `wrangler.jsonc`) vyřízne z `doplnky/<id>/<id>.js` oddíl `// ---- logika` do `zavody/hry/_gen/`
   (Workers nedovolí `new Function`), takže pravidla jsou stejná jako u lidí. Data mapy (`overlay.json`, název z `manifest.webmanifest`)
   si worker stáhne z adresy mapy.

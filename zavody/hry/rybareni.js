@@ -3,6 +3,7 @@
 // popis a rozhodne se. Dovednost je ve čtení stop (šplouchání u hejna, cukání a ponoření splávku, úprk ryby), ne v reakci.
 // Stav je čistý JSON (ukládá ho Durable Object), náhoda je seedovaná ve stavu, takže test i opakování jsou stejné.
 import { RYBY, NAVNADY, PRUTY, SEZ, ryba, cekani, kluje, area, hejna, sance, dopad, zdolej } from './_gen/rybareni.mjs';
+import { pojmenovani, obdobi, OBDOBI, nahoda } from './_spolecne.js';
 
 export const ID = 'rybareni', NAZEV = 'Rybaření';
 export const POPIS = 'Vyber místo na břehu, návnadu a prut, nahoď, čti splávek, zasekni a zdolej rybu. Ryby berou hlavně u hejn, ráno a večer víc.';
@@ -16,7 +17,6 @@ const NAVIJ = { navijej: 10, opatrne: 3, povol: 0 };   // z 10 kroků po 0,1 s k
 const MAX_UL = 30;              // úlovků v jednom sezení, pak konec (ať sezení nežije věčně)
 
 // seedovaná náhoda ve stavu (mulberry32 jako rng v doplňku, ale stav je číslo v S.r, ne uzávěr)
-function nahoda(S) { S.r = (S.r + 0x6d2b79f5) | 0; let t = Math.imul(S.r ^ (S.r >>> 15), 1 | S.r); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 const kg = (v) => v.toFixed(2).replace('.', ',');
 const m = (v) => `${Math.round(v)} m`;
 
@@ -24,33 +24,17 @@ const m = (v) => `${Math.round(v)} m`;
 export function svet(ov) {
   const D = ov?.doplnky?.rybareni?.data;
   if (!D?.breh?.length || !D.voda?.length) return null;
-  const cam = ov.cam, X = cam.X, Y = cam.Y;
-  const gz = (x, y) => {           // výška terénu jako web/js/20-souradnice.js (místa v overlay.json jsou v px i s výškou)
-    const G = cam.grounds.find((q) => Math.abs(x - q.cx) <= cam.half && Math.abs(y - q.cy) <= cam.half) || cam.grounds[0];
-    const g = G.g, n = g.length - 1; x -= G.cx; y -= G.cy;
-    const fx = Math.min(Math.max((x + cam.half) / (2 * cam.half) * n, 0), n - 0.001), fy = Math.min(Math.max((cam.half - y) / (2 * cam.half) * n, 0), n - 0.001);
-    const c = Math.floor(fx), r = Math.floor(fy), tx = fx - c, ty = fy - r;
-    return g[r][c] * (1 - tx) * (1 - ty) + g[r][c + 1] * tx * (1 - ty) + g[r + 1][c] * (1 - tx) * ty + g[r + 1][c + 1] * tx * ty;
-  };
-  const px = (x, y) => { const h = gz(x, y); return [((x * X[0] + h * X[1] - y * X[2]) - cam.x0) / cam.mpp, (cam.y1 - (x * Y[0] + h * Y[1] - y * Y[2])) / cam.mpp]; };
-  const jmena = [...(ov.places || []).map((p) => ({ n: p.name.replace(/\s*\(.*\)$/, ''), xy: p.xy })), ...(ov.districts || []).map((p) => ({ n: p.name, xy: p.xy, cast: 1 }))];
-  const breh = D.breh.map(([x, y, wx, wy]) => {
-    const p = px(x, y); let best = null, bd = 1e9;
-    for (const j of jmena) { const d = Math.hypot(j.xy[0] - p[0], j.xy[1] - p[1]) * cam.mpp; if (d < bd) { bd = d; best = j; } }
-    return { x, y, w: [wx, wy], u: best && bd < 1500 ? `nejblíž ${best.n}${bd < 250 ? '' : ` (${Math.round(bd / 100) * 100} m)`}` : 'odlehlý břeh' };
-  });
+  const jm = pojmenovani(ov);
+  const breh = D.breh.map(([x, y, wx, wy]) => ({ x, y, w: [wx, wy], u: jm(x, y, 'odlehlý břeh') }));
   return { breh, voda: D.voda, plaze: D.plaze || [], trasy: D.trasy || [], V: area(D.voda) };
 }
 
 // roční období a denní doba podle pražského času (všichni vidí totéž jako v prohlížeči)
 export function chvile(now) {
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Prague', hourCycle: 'h23', hour: '2-digit', month: '2-digit' }).formatToParts(new Date(now));
-  const mes = +f.find((p) => p.type === 'month').value, hod = +f.find((p) => p.type === 'hour').value;
-  const season = mes <= 2 || mes === 12 ? 'winter' : mes <= 5 ? 'spring' : mes <= 8 ? 'summer' : 'autumn';
+  const { season, hod } = obdobi(now);
   return { season, hod, tf: HOUR[hod] };
 }
 const DOBA = (h) => (h < 5 ? 'noc' : h < 9 ? 'ráno' : h < 12 ? 'dopoledne' : h < 17 ? 'odpoledne' : h < 21 ? 'večer' : 'noc');
-const OBDOBI = { spring: 'jaro', summer: 'léto', autumn: 'podzim', winter: 'zima' };
 
 // místa k výběru: 5 míst na břehu (v zimě díry v ledu) rozházených po jezeře, stejná pro sezení (seed)
 function nabidka(S, W) {

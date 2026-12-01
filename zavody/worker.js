@@ -110,7 +110,11 @@ export class Mapa extends DurableObject {
     this.mapa = P.mapa; this.pocitej({ spojeni: 1 });
     const base = `${u.origin}/agent/${encodeURIComponent(P.mapa)}`;
     if (P.chyba) return odpoved(`${P.chyba}\n\nZačni tady: ${base}/\n`, 404);
-    if (!P.hra) { const s = await this.nactiSvet('rybareni'); return odpoved(rozcestnik(base, s?.nazev || P.mapa, s?.url)); }
+    if (!P.hra) {   // jen hry, na které má mapa data
+      const ok = []; let s = null;
+      for (const h of Object.keys(HRY)) { const w = await this.nactiSvet(h); if (w) { ok.push(h); s = w; } }
+      return odpoved(rozcestnik(base, s?.nazev || P.mapa, s?.url, Date.now(), ok));
+    }
     const svet = await this.nactiSvet(P.hra);
     if (!svet) return odpoved(`Tahle mapa hru ${HRY[P.hra].NAZEV} nemá (nebo se teď nedají načíst její data).\n\nJiné hry: ${base}/\n`, 404);
     let S;

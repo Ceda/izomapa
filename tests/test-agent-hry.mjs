@@ -6,7 +6,7 @@ const R = await import('../zavody/hry/rybareni.js');
 // jezero 600 × 600 m, místa na břehu po 20 m s normálou do vody
 const breh = [];
 for (let k = -280; k <= 280; k += 20) breh.push([k, -300, 0, 1, 9], [k, 300, 0, -1, 9], [-300, k, 1, 0, 9], [300, k, -1, 0, 9]);
-const ov = { cam: { X: [0.7071, 0, 0.7071], Y: [0.3536, 0.866, -0.3536], x0: -500, y1: 500, mpp: 0.2, half: 1150, grounds: [{ cx: 0, cy: 0, g: [[0, 0], [0, 0]] }] },
+const ov = { cam: { X: [0.7071, 0, 0.7071], Y: [0.3536, 0.866, -0.3536], x0: -500, y1: 500, mpp: 0.2, half: 1150, lon0: 0, lat0: 0, kx: 1, ky: 1, grounds: [{ cx: 0, cy: 0, g: [[0, 0], [0, 0]] }] },
   places: [{ name: 'Hráz (test)', xy: [2500, 2500] }], districts: [],
   doplnky: { rybareni: { data: { breh, voda: [[[-300, -300], [300, -300], [300, 300], [-300, 300]]], plaze: [], trasy: [] } } } };
 const W = R.svet(ov);
@@ -47,3 +47,51 @@ const z = partie(5, ZIMA, true, 4);
 assert(R.zive(z.S, W, ZIMA) === null || true);
 assert(z.log.some((l) => l.includes('ledu')), 'zima na ledu');
 console.log('agent-hry OK');
+
+// ---- penalty: hřiště z hooku, pět kopů; agent, který sleduje skoky brankáře, dá víc gólů než ten, kdo kope pořád stejně
+const P = await import('../zavody/hry/penalty.js');
+ov.doplnky.penalty = { data: { hriste: [[0, 0, 0.3, 100, 65], [500, 0, 0, 100, 65]], stromy: [] } };
+const WP = P.svet(ov), DEN = Date.UTC(2026, 6, 15, 10, 0);
+assert(WP.hriste.length === 2 && P.dostupna(DEN) === '' && P.dostupna(ZIMA) && P.dostupna(Date.UTC(2026, 6, 15, 21)), 'penalty: data, den, zima, noc');
+function penalty(seed, chytry) {
+  const S = P.start(seed, DEN, WP); let o = P.tah(S, WP, 'start', [], DEN);
+  assert.strictEqual(o.volby[0][1], 'hriste/1'); o = P.tah(S, WP, 'hriste', ['1'], DEN);
+  const z = P.zive(S, WP); assert(z && Math.abs(Math.hypot(z.x, z.y) - 39) < 0.1, 'kopáč na pokutové značce 11 m před bránou');
+  const skoky = { doleva: 0, doprava: 0, 'zůstal stát uprostřed': 0 };
+  while (!o.konec) {
+    // chytrý kope do opačného rohu, než kam brankář skáče nejčastěji (doleva = do jeho pravého rohu z pohledu kopáče)
+    const nej = Object.entries(skoky).sort((a, b) => b[1] - a[1])[0][0];
+    const smer = !chytry ? 'vlevo' : nej === 'doleva' ? 'vpravo' : 'vlevo';
+    o = P.tah(S, WP, 'kop', [smer, 'pul', '7'], DEN);
+    const m = /Brankář (doleva|doprava|zůstal stát uprostřed)/.exec(o.text); if (m) skoky[m[1]]++;
+  }
+  return o.skore;
+}
+assert.strictEqual(penalty(3, true), penalty(3, true), 'penalty: stejný seed, stejná série');
+assert(/Takový kop nejde/.test(P.tah(P.start(1, DEN, WP), WP, 'kop', ['nahoru', 'pul', '7'], DEN).text), 'penalty: neplatný kop');
+assert(P.tah(P.start(1, ZIMA, WP), WP, 'start', [], ZIMA).konec, 'penalty: v zimě konec hned');
+let pc = 0, ph = 0;
+for (let s = 1; s <= 300; s++) { pc += penalty(s, true); ph += penalty(s, false); }
+console.log('penalty za 300 sérií: sleduje brankáře', pc, '/ kope pořád stejně', ph);
+assert(pc > ph, 'sledovat brankáře se má vyplatit');
+
+// ---- Lochneska: týdenní kolo z doplňku, rozhodnutí podle stopy
+const N = await import('../zavody/hry/lov_lochnesky.js');
+ov.doplnky.lode = { data: { voda: [[[-300, -300], [300, -300], [300, 300], [-300, 300]]] } }; ov.doplnky.lov_lochnesky = { data: {} };
+const WN = N.svet(ov);
+assert(WN && N.svet({ doplnky: { lode: ov.doplnky.lode } }) === null, 'Lochneska jen se zapnutým doplňkem');
+function lov(seed, strategie) {
+  const S = N.start(seed, DEN, WN); let o = N.tah(S, WN, 'start', [], DEN);
+  assert(N.zive(S) && o.volby.length === 3);
+  while (!o.konec) {
+    if (S.ceka) o = N.tah(S, WN, /Lochneska!/.test(o.text) ? 'fotit' : 'nech', [], DEN);
+    else o = N.tah(S, WN, ...(strategie === 'hned' ? ['fotit', ['hned']] : strategie === 'pockej' ? ['pockej', []] : /velké bubliny|tmavý stín/.test(o.text) ? ['fotit', ['hned']] : ['pockej', []]), DEN);
+  }
+  assert(!N.zive(S), 'po konci kola hráč zmizí');
+  return o.skore;
+}
+assert.strictEqual(lov(1, 'hned'), lov(99, 'hned'), 'Lochneska: kolo je stejné pro celý týden, ne pro sezení');
+const lh = lov(1, 'hned'), lp = lov(1, 'pockej'), ls = lov(1, 'stopy');
+console.log('Lochneska tento týden: vždy hned', lh, '/ vždy počkat', lp, '/ podle stop', ls);
+assert(N.tah(N.start(1, ZIMA, WN), WN, 'start', [], ZIMA).konec, 'Lochneska: v zimě konec hned');
+console.log('agent-hry penalty, Lochneska OK');
