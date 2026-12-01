@@ -1,0 +1,8 @@
+{
+  "id": "kopce",
+  "name": "Názvy kopců",
+  "version": "1.0.0",
+  "description": "Pojmenované vrcholy z OpenStreetMap přes Overture (nastroje/kopce.py): při oddálení název a výška u vrcholu, klik na kopec nebo název ukáže kartu s názvem, výškou a popisem.",
+  "hook": "overlay_hook.py",
+  "scripts": ["kopce.js"]
+}
