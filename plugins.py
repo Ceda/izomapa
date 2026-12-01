@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import hashlib
 import shutil
 from pathlib import Path
 from typing import Any, Callable
@@ -88,7 +89,8 @@ def _copy_asset_list(src_dir: Path, dest_dir: Path, url_prefix: str, items: list
         target = dest_dir / rel_path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, target)
-        urls.append(f'{url_prefix}/{rel.lstrip("./")}')
+        ver = hashlib.sha1(src.read_bytes()).hexdigest()[:10]   # otisk obsahu: hosting může skripty držet v mezipaměti hodiny
+        urls.append(f'{url_prefix}/{rel.lstrip("./")}?v={ver}')
     return urls
 
 

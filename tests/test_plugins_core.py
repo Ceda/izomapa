@@ -181,11 +181,11 @@ class TestPluginsCore(unittest.TestCase):
             self.assertIn('druhy_doplnek', res)
             self.assertEqual(res['vzor_doplnku']['data']['points'][0]['xy'], [1505.9, 5077.0])
             self.assertEqual(
-                res['vzor_doplnku']['lib_scripts'],
+                [u.split('?')[0] for u in res['vzor_doplnku']['lib_scripts']],
                 ['doplnky/_libs/profanity/profanity.js', 'doplnky/_libs/server_client/server_client.js'],
             )
             self.assertEqual(
-                res['druhy_doplnek']['lib_scripts'],
+                [u.split('?')[0] for u in res['druhy_doplnek']['lib_scripts']],
                 ['doplnky/_libs/profanity/profanity.js', 'doplnky/_libs/server_client/server_client.js'],
             )
             self.assertTrue((site / 'doplnky/_libs/profanity/profanity.js').is_file())

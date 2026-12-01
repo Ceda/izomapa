@@ -127,7 +127,7 @@ class TestNajdiToBuildAndClient(unittest.TestCase):
             self.assertIn('najdi_to', out_client)
             self.assertEqual(out_client['najdi_to']['libs'], ['profanity', 'server_client'])
             self.assertEqual(
-                out_client['najdi_to']['lib_scripts'],
+                [u.split('?')[0] for u in out_client['najdi_to']['lib_scripts']],
                 ['doplnky/_libs/profanity/profanity.js', 'doplnky/_libs/server_client/server_client.js'],
             )
             self.assertTrue((site / 'doplnky/_libs/profanity/profanity.js').is_file())
