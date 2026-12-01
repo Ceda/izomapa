@@ -34,18 +34,24 @@
       const f = Math.min(1, dt / 2); s.vx += (W[0] - s.vx) * f; s.vy += (W[1] - s.vy) * f;   // odpor vzduchu: za ~2 s letí s větrem
       if (k.skok || s.z <= AUTO) { s.zalozni = !k.skok; s.faze = 'padak'; ev = s.zalozni ? 'zalozni' : 'padak'; }
     } else {
-      const P = k.down ? PADAK.brzda : k.up ? PADAK.plny : PADAK.zaklad;
-      s.h += ((k.left ? 1 : 0) - (k.right ? 1 : 0)) * OTOC * dt;
+      // řidičky k.lt, k.rt (0–1, z pultu): rozdíl zatáčí, společná část brzdí; bez nich klávesy (←→ zatáčka, ↓ brzda)
+      const an = Number.isFinite(k.lt), br = an ? Math.min(k.lt, k.rt) : k.down ? 1 : 0, tah = an ? k.lt - k.rt : (k.left ? 1 : 0) - (k.right ? 1 : 0);
+      const P = br > 0 ? { v: PADAK.zaklad.v + (PADAK.brzda.v - PADAK.zaklad.v) * br, vz: PADAK.zaklad.vz + (PADAK.brzda.vz - PADAK.zaklad.vz) * br } : k.up ? PADAK.plny : PADAK.zaklad;
+      s.h += Math.max(-1, Math.min(1, tah)) * OTOC * dt;
+      s.bt = br >= 0.7 ? (s.bt || 0) + dt : 0;                       // jak dlouho drží plnou brzdu (podrázek před zemí)
       const f = Math.min(1, dt / 1.2);                               // padák se plní a reaguje asi za sekundu
       s.vz += (P.vz - s.vz) * f;
       s.vx += (Math.cos(s.h) * P.v + W[0] - s.vx) * f; s.vy += (Math.sin(s.h) * P.v + W[1] - s.vy) * f;
     }
     s.x += s.vx * dt; s.y += s.vy * dt; s.z -= s.vz * dt;
-    if (s.z <= 0) { s.z = 0; s.faze = 'dole'; s.vx = s.vy = s.vz = 0; ev = 'dopad'; }
+    if (s.z <= 0) {                                                  // měkké přistání: plná brzda zatažená až v posledních ~3 s (podrázek), ne celý sestup
+      s.mekke = s.faze === 'padak' && s.bt > 0.3 && s.bt < 3;
+      s.z = 0; s.faze = 'dole'; s.vx = s.vy = s.vz = 0; ev = 'dopad';
+    }
     return ev;
   }
-  // body podle vzdálenosti dopadu od středu kříže (m): střed 100, za 150 m nic; záložní padák půlí, voda nic
-  const body = (d, zalozni, voda) => { if (voda) return 0; const b = Math.max(0, Math.round(100 * (1 - d / 150))); return zalozni ? Math.round(b / 2) : b; };
+  // body podle vzdálenosti dopadu od středu kříže (m): střed 100, za 150 m nic; záložní padák půlí, voda nic, měkké přistání +10
+  const body = (d, zalozni, voda, mekke) => { if (voda) return 0; let b = Math.max(0, Math.round(100 * (1 - d / 150))); if (zalozni) b = Math.round(b / 2); return b && mekke ? b + 10 : b; };
   // ---- hra
 
   const VH = 0.25, NDIR = 48;                          // kreslí se ve čtvrtině výšky (jako kluzák), ať je na obrazovce i stín a kříž
@@ -69,21 +75,70 @@
         windSt = w.strength; SW = [w.dx, w.dy]; const a = w.dx / 0.7071, c = -w.dy / 0.3536, e = (a + c) / 2, nn = (c - a) / 2, l = Math.hypot(e, nn); if (l > 1e-6) WD = [e / l, nn / l];
       };
       const vitr = () => [WD[0] * windSt * 3, WD[1] * windSt * 3];
-      let s = null, vysl = null, text = '', rada = '';
+      let s = null, vysl = null, text = '', rada = '', kl = 0, kr = 0;
       const radit = (t) => { if (t !== rada) hra.hint(rada = t); };
-      const NAP = 'Mezerník: skok z letadla, pak otevřít padák. ◀ ▶ zatáčka, ▼ brzda, ▲ plný výkon. Esc konec.';
-      const novy = () => { zivi?.konec(); s = nalet(DZ, vitr()); vysl = null; text = ''; rada = ''; };   // nový nálet: ostatním zmizí, skok na start server nebere za podvod
+      const NAP = 'Skoč nad křížem, otevři padák a řidičkami doleť na kříž. Těsně nad zemí obě dolů = měkké přistání. Klávesy ←→ řidičky, ↓ obě, ↑ plný výkon, mezerník skok a padák.';
+      const novy = () => { zivi?.konec(); s = nalet(DZ, vitr()); vysl = null; text = ''; rada = ''; kl = kr = 0; };   // nový nálet: ostatním zmizí, skok na start server nebere za podvod
       const hra = lib.create(api, {
         id: ID, ikona: '🪂', nazev: 'Seskok z An-2', napoveda: NAP,
-        klavesy: { left: 'zatáčka', right: 'zatáčka', up: 'plný výkon', down: 'brzda', action: 'skok / padák' },
         zebricek: { fmt: (v) => `${v} b` },
         popis: () => { const b = hra.best(); return `Seskok padákem na kříž letiště, vítr tě unáší. Ilustrační hra.${b ? ` Rekord ${b} b.` : ''}`; },
         kdy: DZ ? 'Jen ve dne, bez deště, sněhu a mlhy.' : 'Potřebuje místo seskoků (dz) v doplňku letiste.',
         dostupna: () => { const e = api.getEnvironment(); return !!DZ && e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
         souhrn: () => (vysl ? `${vysl.b} b., rekord ${hra.best()} b.` : ''),
         onStart() { s = null; vysl = null; },          // nálet se postaví v prvním snímku, až je známý skutečný vítr
-        onStop() { s = null; zivi?.konec(); },
+        onStop() { s = null; zivi?.konec(); for (const k in pid) { pid[k] = null; rid[k] = 0; } },
       });
+
+      // vlastní pult jako u kluzáku: dvě řidičky (táhnout dolů: jedna zatáčí, obě brzdí, těsně nad zemí podrážka),
+      // výškoměr (jedna otáčka = 1000 m, červeně pod 300 m, kde se otevře záložní) a velké tlačítko podle fáze; klávesy fungují dál
+      const div = (css) => { const e = document.createElement('div'); e.style.cssText = css; return e; };
+      const pult = div('display:flex;justify-content:center;align-items:center;gap:8px;touch-action:none');
+      const rid = { l: 0, r: 0 }, pid = { l: null, r: null }, knob = {};
+      const ridicka = (k, popis) => {
+        const t = div('position:relative;width:34px;height:96px;flex:none;background:#1b2233;border:2px solid #6b7488;cursor:grab;touch-action:none;'
+          + 'background-image:linear-gradient(#3a4356,#3a4356);background-size:2px 100%;background-position:center;background-repeat:no-repeat');
+        t.setAttribute('role', 'slider'); t.setAttribute('aria-label', popis); t.setAttribute('aria-valuemin', '0'); t.setAttribute('aria-valuemax', '100'); t.title = `${popis}: táhni dolů`;
+        const z = div('position:absolute;left:0;right:0;bottom:2px;text-align:center;font:9px/12px var(--display, monospace);color:#6b7488;pointer-events:none'); z.textContent = k === 'l' ? 'L' : 'P';
+        const kn = knob[k] = div('position:absolute;left:5px;top:2px;width:20px;height:16px;background:#f07a1e;border:2px solid #1b1c22;box-shadow:inset -3px -3px 0 #b4561a,inset 3px 3px 0 #ffb070;pointer-events:none');
+        t.append(z, kn);
+        const tah = (e) => { const r = t.getBoundingClientRect(); rid[k] = Math.max(0, Math.min(1, (e.clientY - r.top - 10) / (r.height - 34))); };
+        t.addEventListener('pointerdown', (e) => { if (pid[k] !== null) return; e.preventDefault(); pid[k] = e.pointerId; try { t.setPointerCapture(e.pointerId); } catch {} tah(e); });
+        t.addEventListener('pointermove', (e) => { if (e.pointerId === pid[k]) tah(e); });
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) t.addEventListener(ev, (e) => { if (e.pointerId === pid[k]) { pid[k] = null; rid[k] = 0; } });   // puštěná řidička vyjede nahoru
+        t.addEventListener('contextmenu', (e) => e.preventDefault());
+        return t;
+      };
+      const tL = ridicka('l', 'Levá řidička'), tR = ridicka('r', 'Pravá řidička');
+      const ryska = Array.from({ length: 10 }, (_, i) => { const r = i / 10 * Math.PI * 2;
+        return `<line x1="${30 + 21 * Math.sin(r)}" y1="${30 - 21 * Math.cos(r)}" x2="${30 + 26 * Math.sin(r)}" y2="${30 - 26 * Math.cos(r)}" stroke="#d9dde5" stroke-width="${i ? 1 : 2}"/>`
+          + `<text x="${30 + 15 * Math.sin(r)}" y="${32.5 - 15 * Math.cos(r)}" text-anchor="middle" font-size="6" fill="#a9b3c4" font-family="monospace">${i}</text>`; }).join('');
+      const R0 = 24, bod = (f) => `${(30 + R0 * Math.sin(f * 6.2832)).toFixed(1)} ${(30 - R0 * Math.cos(f * 6.2832)).toFixed(1)}`;
+      const vys = div('line-height:0;flex:none'); vys.setAttribute('role', 'img'); vys.title = 'Výškoměr: jedna otáčka = 1000 m, červeně pod 300 m (záložní padák)';
+      vys.innerHTML = `<svg viewBox="0 0 60 60" width="84" height="84"><circle cx="30" cy="30" r="28" fill="#1b2233" stroke="#6b7488" stroke-width="2"/>`
+        + `<path d="M${bod(0)} A${R0} ${R0} 0 0 1 ${bod(AUTO / 1000)}" fill="none" stroke="#e0503c" stroke-width="4"/>${ryska}`
+        + '<g><line x1="30" y1="30" x2="30" y2="8" stroke="#ffd640" stroke-width="2.5"/><circle cx="30" cy="30" r="3" fill="#ffd640"/></g></svg>';
+      const rucka = vys.querySelector('g'), cisla = div('display:grid;gap:4px;padding:5px 7px;background:#1b2233;border:2px solid #6b7488;font:500 .8rem var(--display, monospace);color:#d9dde5;min-width:86px;white-space:nowrap');
+      const hTxt = document.createElement('b'), vTxt = document.createElement('span'), kTxt = document.createElement('span');
+      cisla.append(hTxt, vTxt, kTxt);
+      const akce = document.createElement('button'); akce.type = 'button'; akce.className = 'px-btn'; akce.style.cssText = 'width:104px;min-width:0;min-height:56px;padding:4px 6px;font-size:.85rem;line-height:1.2;white-space:normal';   // dvouřádkové, ať se pult vejde do 460 px
+      akce.addEventListener('click', () => { hra.drz('action', true); hra.drz('action', false); });
+      pult.append(tL, vys, cisla, tR, akce); hra.ovladani(pult);
+      let pStr = '';
+      function ukazPult(rl, rr) {                        // DOM jen při změně
+        const z = s ? Math.max(0, Math.round(s.z)) : 0, f = s?.faze || 'letadlo';
+        const st = `${Math.round(rl * 20)}|${Math.round(rr * 20)}|${z}|${f}|${s ? Math.round(s.vz) : 0}|${s ? Math.round(Math.hypot(s.vx, s.vy)) : 0}`;
+        if (st === pStr) return;
+        pStr = st;
+        knob.l.style.transform = `translateY(${Math.round(rl * 62)}px)`; knob.r.style.transform = `translateY(${Math.round(rr * 62)}px)`;
+        tL.setAttribute('aria-valuenow', Math.round(rl * 100)); tR.setAttribute('aria-valuenow', Math.round(rr * 100));
+        rucka.setAttribute('transform', `rotate(${(z / 1000 * 360).toFixed(1)} 30 30)`);
+        hTxt.textContent = `${z} m`; hTxt.style.color = f === 'pad' && z < AUTO + 150 ? '#ff7a62' : '#d9dde5';
+        vTxt.textContent = `klesá ${s ? Math.round(s.vz) : 0} m/s`; kTxt.textContent = `vpřed ${s ? Math.round(Math.hypot(s.vx, s.vy) * 3.6) : 0} km/h`;
+        vys.setAttribute('aria-label', `Výškoměr ${z} m`);
+        akce.textContent = f === 'letadlo' ? '🪂 Skočit' : f === 'pad' ? 'Otevřít padák' : f === 'dole' ? '↺ Další seskok' : '';
+        akce.hidden = f === 'padak'; tL.style.opacity = tR.style.opacity = f === 'padak' ? '1' : '0.45';
+      }
 
       const SPR = new Map();
       function sprite(k) {                            // An-2 z kvádrů stínovaných sluncem, obrys 1 px (shortcut: zjednodušená kopie z letiste.js, ten kresbu nezveřejňuje)
@@ -130,15 +185,36 @@
       const skokan = (ctx, view, x, y, zv, h, faze, br, barvy, telo) => {
         const { sx, ox, oy } = view, P = (x, y, z) => { const q = toImg(x, y, z); return [ox + q[0] * sx, oy + q[1] * sx]; };
         const [X, Y] = P(x, y, zv), Xr = Math.round(X), Yr = Math.round(Y), q = Math.max(2, Math.round(sx * 1.6));
-        if (faze === 'padak') {                        // padák: křídlo 9 × 3,5 m nad hráčem, 7 komor ve třech barvách, šňůry k hráči
-          const c = Math.cos(h), e = Math.sin(h), zc = zv + 6;
+        if (faze === 'padak') {
+          // padák křídlo 9 × 3,5 m: vrchlík klenutý přes rozpětí (kraje o 1,6 m níž a dovnitř), profil s tlustou náběžnou hranou
+          // a otevřenými komorami vpředu, 7 komor ve třech barvách se švy, odtoková hrana stažená řidičkou na její straně
+          const c = Math.cos(h), e = Math.sin(h), zc = zv + 6.5, N = 9, SP = 4.5;
           const K = (p, t, z) => P(x + c * p - e * t, y + e * p + c * t, z);
-          for (let i = 0; i < 7; i++) {
-            const t0 = -4.5 + i * 9 / 7, t1 = t0 + 9 / 7, pts = [K(1.6, t0, zc), K(1.6, t1, zc), K(-1.9, t1, zc - br), K(-1.9, t0, zc - br)];
-            ctx.fillStyle = barvy[i % 3]; ctx.beginPath(); pts.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill();
+          const obl = (u) => { const a = u * 1.05; return [Math.sin(a) / Math.sin(1.05) * SP, (Math.cos(a) - 1) / (1 - Math.cos(1.05)) * 1.6]; };   // u −1…1 → (t, dz)
+          const PRO = [[1.7, 0], [1.2, 0.32], [0, 0.4], [-1.9, 0]];   // profil podél tětivy: (p, výška nad spodní plochou)
+          const zad = (u) => (u > 0 ? br[0] : br[1]) * Math.abs(u) * 1.4;   // levá strana (t > 0) je levá řidička
+          const bodU = (u, i, spod) => { const [t, dz] = obl(u), [pp, hh] = PRO[i], st = i === 3 ? zad(u) : 0; return K(pp, t, zc + dz - st + (spod ? 0 : hh)); };
+          const poly = (pts, f) => { ctx.fillStyle = f; ctx.beginPath(); pts.forEach(([X, Y], j) => (j ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y))); ctx.closePath(); ctx.fill(); };
+          const tm = (col, k) => { const n = parseInt(col.slice(1), 16); return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((q) => Math.round(q * k)).join(',')})`; };
+          const kom = Array.from({ length: N }, (_, i) => [-1 + 2 * i / N, -1 + 2 * (i + 1) / N, barvy[Math.abs(i - 4) % 3]]);
+          // spodní plocha a ústí komor (vidět zpředu a zespodu), pak horní plocha po pásech profilu, nakonec švy
+          for (const [u0, u1, col] of kom) poly([bodU(u0, 0, true), bodU(u1, 0, true), bodU(u1, 3, true), bodU(u0, 3, true)], tm(col, 0.62));
+          for (const [u0, u1, col] of kom) {
+            const fp = (pts, k) => poly(pts, tm(col, k));
+            fp([bodU(u0, 0, true), bodU(u1, 0, true), bodU(u1, 0, false), bodU(u0, 0, false)], 0.42);                // ústí komory
+            fp([bodU(u0, 0, false), bodU(u1, 0, false), bodU(u1, 1, false), bodU(u0, 1, false)], 1.08);              // náběžná hrana
+            fp([bodU(u0, 1, false), bodU(u1, 1, false), bodU(u1, 2, false), bodU(u0, 2, false)], 1);
+            fp([bodU(u0, 2, false), bodU(u1, 2, false), bodU(u1, 3, false), bodU(u0, 3, false)], 0.86);              // zadní část ve stínu
           }
-          ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 1; ctx.beginPath();
-          for (const t of [-4.5, 4.5]) { const [a, b] = K(0, t, zc); ctx.moveTo(a, b); ctx.lineTo(Xr, Yr - 3 * q); }
+          ctx.strokeStyle = 'rgba(20,20,26,0.55)'; ctx.lineWidth = 1; ctx.beginPath();
+          for (let i = 0; i <= N; i++) { const u = -1 + 2 * i / N; [0, 1, 2, 3].forEach((j) => { const [X, Y] = bodU(u, j, false); j ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); }
+          ctx.stroke();
+          // šňůry: od spodní plochy ve čtyřech řadách k popruhům, řidičky od odtokové hrany
+          ctx.strokeStyle = 'rgba(30,30,36,0.7)'; ctx.beginPath();
+          for (const u of [-1, -0.55, 0.55, 1]) for (const j of [0, 2]) { const [X, Y] = bodU(u, j, true); ctx.moveTo(X, Y); ctx.lineTo(Xr + (u > 0 ? -1 : 1), Yr - 3 * q); }
+          ctx.stroke();
+          ctx.strokeStyle = '#f07a1e'; ctx.beginPath();
+          for (const u of [-1, 1]) { const [X, Y] = bodU(u, 3, true); ctx.moveTo(X, Y); ctx.lineTo(Xr, Yr - 2 * q); }
           ctx.stroke();
         }
         // parašutista po bodech: ve volném pádu roztažené ruce a nohy, pod padákem visí
@@ -152,7 +228,7 @@
         const e = h.extra || {}, dt = Math.min(12, Math.max(0, Date.now() - h.t) / 1000), z = Math.max(0, (+e.z || 0) - (+e.vz || 0) * dt) * VH, zv = gz(h.x, h.y) + z;
         if (e.f === 'letadlo') { const p = toImg(h.x, h.y, zv); ctx.filter = 'sepia(1) saturate(3) hue-rotate(225deg)'; an2(ctx, view.sx, view.ox + p[0] * view.sx, view.oy + p[1] * view.sx, h.smer); return z + 5; }
         const padak = e.f === 'padak';
-        skokan(ctx, view, h.x, h.y, zv, Number.isFinite(e.h) ? e.h : h.smer, padak ? 'padak' : 'pad', 0, CIZI_PADAK, CIZI);
+        skokan(ctx, view, h.x, h.y, zv, Number.isFinite(e.h) ? e.h : h.smer, padak ? 'padak' : 'pad', [0, 0], CIZI_PADAK, CIZI);
         return z + (padak ? 8 : 3);
       });
       const elipsa = (ctx, view, x, y, z, r) => {     // kruh na zemi (v izometrii elipsa) jako cesta plátna
@@ -172,11 +248,14 @@
           const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y) + H0 * VH * 0.6);
           api.panTo(ix, iy, cam.w * cam.mpp / 420, false);   // ~0,45 m na pixel obrazovky jako kluzák
         } else if (s.faze === 'dole') { if (skok) novy(); } else {
-          const ev = krok(s, { ...hra.keys, skok }, dt, vitr(), DZ);
+          const k = hra.keys, sm = Math.min(1, dt * 4);
+          kl += ((k.left || k.down ? 1 : 0) - kl) * sm; kr += ((k.right || k.down ? 1 : 0) - kr) * sm;   // klávesy táhnou řidičku plynule
+          const lt = Math.max(rid.l, kl), rt = Math.max(rid.r, kr);
+          const ev = krok(s, { up: k.up, lt, rt, skok }, dt, vitr(), DZ);
           if (ev === 'prelet') { s.msg = ['Přelet! An-2 to zkusí znovu.', performance.now() + 2500]; zivi?.konec(); }   // letadlo skočí zpátky na nájezd
           if (ev === 'zalozni') s.msg = ['Záložní padák! Body se půlí.', performance.now() + 3000];
           if (ev === 'dopad') {
-            const d = Math.hypot(s.x - DZ[0], s.y - DZ[1]), voda = !!api.getLib('lode')?.voda?.inside(s.x, s.y), b = body(d, s.zalozni, voda);
+            const d = Math.hypot(s.x - DZ[0], s.y - DZ[1]), voda = !!api.getLib('lode')?.voda?.inside(s.x, s.y), b = body(d, s.zalozni, voda, s.mekke);
             vysl = { b, d, voda, best: hra.best(b) };
             if (b > 0) hra.vysledek(b);
             zivi?.konec();
@@ -214,7 +293,7 @@
         const q = Math.max(2, Math.round(sx * 1.6));
         if (s.faze === 'letadlo') an2(ctx, sx, X, Y, s.h);
         else {
-          skokan(ctx, view, s.x, s.y, zv, s.h, s.faze, hra.keys.down ? 0.6 : 0, PADAK_BARVY, '#2f6fd1');   // při brzdě odtoková hrana níž
+          skokan(ctx, view, s.x, s.y, zv, s.h, s.faze, [Math.max(rid.l, kl), Math.max(rid.r, kr)], PADAK_BARVY, '#2f6fd1');   // řidičky stáhnou odtokovou hranu
           if (s.faze === 'dole' && !vysl?.voda) { ctx.fillStyle = PADAK_BARVY[0]; ctx.fillRect(Math.round(X) + 2 * q, Math.round(Y), 6 * q, q); }   // složený padák na zemi
         }
         // šipka na okraji obrazovky ke kříži, když není vidět
@@ -231,14 +310,19 @@
         let t;
         if (s.faze === 'letadlo') { t = `${zpr}An-2 · ${kriz} · ${vt}`; radit('Skoč (mezerník), až budeš nad křížem; v silném větru až za ním, vítr tě přinese zpátky.'); }
         else if (s.faze === 'pad') { t = `Volný pád · ${h} · ${vt}`; radit('Otevři padák (mezerník)! Pod 300 m se otevře záložní a body se půlí.'); }
-        else if (s.faze === 'padak') { t = `${zpr}${h} · ${kriz} · ${vt}`; radit('◀ ▶ zatáčka, ▼ brzda (pomaleji a míň klesá), ▲ plný výkon. Přistaň na kříži.'); }
+        else if (s.faze === 'padak') {
+          t = `${zpr}${h} · ${kriz} · ${vt}`;
+          radit(s.z < 12 ? 'Teď! Obě řidičky dolů = podrážka a měkké přistání (+10 b.).' : s.z < 60 ? 'Míř na kříž proti větru, u země připrav podrážku (obě řidičky).'
+            : 'Táhni levou nebo pravou řidičku = zatáčka, obě = brzda (pomaleji, míň klesá). ▲ plný výkon.');
+        }
         else {
           const v = vysl;
           t = v.voda ? `Koupel! Přistání do vody · 0 b. (rekord ${v.best} b.)`
-            : `${v.d < 3 ? 'Přímo na kříž! ' : ''}Dopad ${Math.round(v.d)} m od středu${s.zalozni ? ' (záložní)' : ''} · ${v.b} b. (rekord ${v.best} b.)`;
+            : `${v.d < 3 ? 'Přímo na kříž! ' : ''}Dopad ${Math.round(v.d)} m od středu${s.zalozni ? ' (záložní)' : ''}${s.mekke && v.b ? ', měkce +10' : ', tvrdě'} · ${v.b} b. (rekord ${v.best} b.)`;
           radit('Mezerník = další seskok.');
         }
         if (t !== text) hra.hud(text = t);
+        ukazPult(Math.max(rid.l, kl), Math.max(rid.r, kr));
       }, { layer: 'sky' });
     },
     onDestroy() { unsubW?.(); unsubS?.(); },

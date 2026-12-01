@@ -78,3 +78,14 @@ function seskok(W, { za = 0, pad = 3, ridit = true } = {}) {
 // body: střed 100, dál méně, za 150 m nic, voda nic
 assert.strictEqual(body(0, false), 100); assert(body(30, false) > body(60, false)); assert.strictEqual(body(200, false), 0); assert.strictEqual(body(0, false, true), 0);
 console.log('seskok OK');
+// řidičky z pultu: rozdíl zatáčí, obě brzdí; podrázek těsně před zemí = měkké přistání (+10 b.), brzda celou cestu ne
+{
+  const zac = () => ({ faze: 'padak', x: 0, y: 0, z: 40, vx: 10, vy: 0, vz: 5, h: 0 });
+  const a = zac(); krok(a, { ...nic, lt: 1, rt: 0 }, 1, [0, 0], DZ); assert(a.h > 0.5, 'levá řidička zatáčí doleva');
+  const b = zac(); for (let i = 0; i < 60; i++) krok(b, { ...nic, lt: 1, rt: 1 }, dt, [0, 0], DZ); assert(b.vz < 4 && Math.abs(b.h) < 1e-9, 'obě brzdí');
+  const flare = zac(); while (flare.faze === 'padak') krok(flare, { ...nic, lt: +(flare.z < 8), rt: +(flare.z < 8) }, dt, [0, 0], DZ);
+  const celou = zac(); while (celou.faze === 'padak') krok(celou, { ...nic, lt: 1, rt: 1 }, dt, [0, 0], DZ);
+  assert(flare.mekke && !celou.mekke, 'měkké jen s podrázkem na konci');
+  assert(body(0, false, false, true) === 110 && body(200, false, false, true) === 0 && body(0, true, false, true) === 60);
+  console.log('řidičky a podrázek OK');
+}
