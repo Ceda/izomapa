@@ -64,8 +64,8 @@ const GET = {
     const m = cti(path.join(ROOT, process.env.IZO_MESTO || 'mesto.json'), {});
     return { mesto: m.nazev || '', url: m.url || '', rozliseni: m.rozliseni || 'zakladni', skupiny: cti(path.join(ROOT, 'pamatky/skupiny.json'), {}) };
   },
-  // adresy budov z hledání mapy (položka s indexem budovy), bez duplicit
-  '/adresy.json': () => [...new Set(cti(path.join(ROOT, 'site/search.json'), []).filter((a) => Array.isArray(a) && a[4] != null && typeof a[0] === 'string').map((a) => a[0]))],
+  // adresy budov z hledání mapy (položka s indexem budovy, ne název budovy: ten --adresa nenajde), bez duplicit
+  '/adresy.json': () => [...new Set(cti(path.join(ROOT, 'site/search.json'), []).filter((a) => Array.isArray(a) && a[4] != null && a[5] !== 'budova' && typeof a[0] === 'string').map((a) => a[0]))],
   '/kandidati.json': () => {
     const S = new Set(cti(path.join(ROOT, 'pamatky/seznam.json'), []));
     return cti(path.join(ROOT, 'pamatky/kandidati.json'), []).filter((k) => k?.slug && !S.has(k.slug) && !k.vybrano)

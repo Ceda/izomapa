@@ -4,7 +4,7 @@
 import child_process from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path';
 
-const TAJNE = 'Read(**/.env*),Read(**/.dev.vars*),Read(~/.ssh/**),Read(~/.aws/**),Read(~/.claude/**),Read(~/.config/**)';
+const TAJNE = 'Read(**/.env*),Read(**/.dev.vars*),Read(~/.ssh/**),Read(~/.aws/**),Read(~/.claude/**),Read(~/.config/**),Read(~/.netrc),Read(~/.git-credentials),Read(~/.npmrc),Read(~/.docker/**),Read(~/.kube/**),Read(~/Library/**)';
 export const MODELY = ['', 'sonnet', 'opus', 'haiku'];
 export const KROKY = ['zalozeni', 'podklady', 'model', 'nahled', 'snimky'];
 const SLUG = /^[a-z0-9-]{1,40}$/;
@@ -71,7 +71,7 @@ export class Fronta {
   }
 
   nova(slug, o = {}) {
-    return { slug, stav: 'ceka', krok: null, kroky: KROKY.map((id) => ({ id, stav: id === 'zalozeni' ? 'hotovo' : 'ceka' })), akci: 0, posledni: '', chyba: null, ...o };
+    return { slug, stav: 'ceka', krok: null, kroky: KROKY.map((id) => ({ id, stav: id === 'zalozeni' ? 'hotovo' : 'ceka' })), akci: 0, posledni: '', chyba: null, modelZnovu: false, ...o };
   }
 
   // znovu do fronty (Předělat s komentářem, Zkusit znovu)
@@ -81,7 +81,9 @@ export class Fronta {
     if (x?.stav === 'bezi') { x.znovu = true; if (k) x.komentar = k; }
     else if (x?.stav === 'ceka') { if (k) x.komentar = k; }
     else {
-      const n = this.nova(slug, { poznamka: x?.poznamka || '', komentar: k });
+      // model, který spadl uprostřed práce, mohl nechat rozpracovaný .js: Zkusit znovu ho nepřeskočí
+      const modelZnovu = !!x?.kroky?.some((s) => s.id === 'model' && s.stav === 'chyba');
+      const n = this.nova(slug, { poznamka: x?.poznamka || '', komentar: k || (modelZnovu ? x.komentar || '' : ''), modelZnovu });
       if (x) Object.assign(x, n, { znovu: false }); else this.polozky.push(n);
     }
     this.uloz(); this.tik(); return true;
@@ -98,7 +100,7 @@ export class Fronta {
     while (this.bezi.size < this.modelaru) {
       const x = this.polozky.find((p) => p.stav === 'ceka'); if (!x) return;
       x.stav = 'bezi'; this.bezi.set(x.slug, null); this.uloz();
-      this.zpracuj(x).finally(() => { this.bezi.delete(x.slug); this.uloz(); this.tik(); });
+      this.zpracuj(x).catch((e) => Object.assign(x, { stav: 'chyba', krok: null, chyba: String(e?.message || e) })).finally(() => { this.bezi.delete(x.slug); this.uloz(); this.tik(); });
     }
   }
 
@@ -112,6 +114,7 @@ export class Fronta {
       try { p = this.spawn(cmd, args, { cwd: this.root, env: { ...process.env, PYTHONUTF8: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }); }
       catch (e) { hotovo({ kod: -1, vystup: e.message, enoent: e.code === 'ENOENT' }); return; }
       if (x) this.bezi.set(x.slug, p);
+      p.stdout.setEncoding?.('utf8'); p.stderr.setEncoding?.('utf8');   // české znaky na hranici bloků
       p.stdout.on('data', (d) => {
         if (!model) { pis(String(d)); return; }
         const r = (zbytek + d).split('\n'); zbytek = r.pop();
@@ -153,7 +156,7 @@ export class Fronta {
     const plan = {
       podklady: fs.existsSync(path.join(this.D, s, 'podklad.md')) ? null
         : ['pamatky/podklady_fotky.py', 'pamatky/podklady_orto.py', 'pamatky/podklady_laser.py', 'pamatky/podklady_md.py'].map(P),
-      model: fs.existsSync(js) && !x.komentar ? null : 'claude',
+      model: fs.existsSync(js) && !x.komentar && !x.modelZnovu ? null : 'claude',
       nahled: [N('pamatky/nahled.mjs')],
       snimky: [N('pamatky/pred_po.mjs')],
     };
@@ -163,7 +166,7 @@ export class Fronta {
       if (plan[id] === null) { Object.assign(k, { stav: 'preskoceno', do: Date.now() }); continue; }
       if (id === 'model') {
         const pred = fs.existsSync(js) ? fs.statSync(js).mtimeMs : 0;
-        const at = ['Read', 'Glob', 'Grep', `Edit(pamatky/${s}.js)`, `Write(pamatky/${s}.js)`, `Edit(podklady-soukrome/pamatky/${s}/**)`, `Write(podklady-soukrome/pamatky/${s}/**)`,
+        const at = ['Read(./**)', 'Glob(./**)', 'Grep(./**)', `Edit(pamatky/${s}.js)`, `Write(pamatky/${s}.js)`, `Edit(podklady-soukrome/pamatky/${s}/**)`, `Write(podklady-soukrome/pamatky/${s}/**)`,
           `Bash(node pamatky/nahled.mjs ${s}:*)`, `Bash(${this.py} pamatky/podklady_fotky.py ${s}:*)`].join(',');
         const r = await this.proved([this.claude, ['-p', this.prompt(x), '--agent', 'modelar', '--permission-mode', 'dontAsk', '--allowedTools', at,
           // jen nastavení repa: povolení z ~/.claude a settings.local.json (git, curl…) by modelář jinak zdědil
