@@ -1,11 +1,11 @@
-# Vybere z celostátního jízdního řádu (CZPTT XML, portal.cisjr.cz, soubor JR*.zip do build/vlaky/) osobní vlaky přes oblast mapy -> build/vlaky/vlaky.json
+# Vybere z celostátního jízdního řádu (CZPTT XML, portal.cisjr.cz, soubory JR*.zip do build/vlaky/, všechny roky) osobní vlaky přes oblast mapy -> build/vlaky/vlaky.json
 # Každý vlak: číslo, druh, dopravce, kalendář (bitmapa dnů), všechny body trasy s časy. Přidané změny během roku (PA_*.xml v měsíčních složkách) zatím nezapočítává.
 import glob, json, re, zipfile, collections, sys
 sys.path.insert(0, '.')
 from geo import MESTO
 import xml.etree.ElementTree as ET
 
-Z = sys.argv[1] if len(sys.argv) > 1 else sorted(glob.glob('build/vlaky/JR*.zip'))[-1]
+ZS = sys.argv[1:] or sorted(glob.glob('build/vlaky/JR*.zip'))   # všechny roky: vlak má vlastní kalendář, takže na přelomu GVD jezdí oba
 STANICE = MESTO.get('vlaky_stanice') or [MESTO['nazev']]   # části názvů stanic na mapě, např. ["Olomouc", "Velká Bystřice"]
 HLEDAT = re.compile('|'.join(map(re.escape, STANICE)).encode())
 JMENO = re.compile('|'.join(map(re.escape, STANICE)))
@@ -41,9 +41,8 @@ def vlak(x):
             'od': cal.findtext('ValidityPeriod/StartDateTime') if cal is not None else '', 'do': cal.findtext('ValidityPeriod/EndDateTime') if cal is not None else '', 'body': body}
 
 
-z = zipfile.ZipFile(Z)
 out = []; c = collections.Counter(); jmena = collections.Counter()
-for n in z.namelist():
+for z, n in ((z, n) for z in map(zipfile.ZipFile, ZS) for n in z.namelist()):
     b = z.read(n)
     if not HLEDAT.search(b): continue
     v = vlak(b)
