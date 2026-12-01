@@ -18,10 +18,10 @@
     const BUCKETS = [[30, '0–30 s'], [120, '30 s–2 min'], [600, '2–10 min'], [Infinity, 'přes 10 min']];
     const flush = () => {
       const b = BUCKETS.find(([s]) => STAT.sec < s)[1];
-      if (b !== STAT.bucket) { if (STAT.bucket) st('d', STAT.bucket, -1); st('d', b); STAT.bucket = b; }   // délka návštěvy: odeslaná skupina se přesune
+      if (b !== STAT.bucket) { if (STAT.bucket) st('d', STAT.bucket, -1); st('d', b); STAT.bucket = b; }   // délka návštěvy: odeslaná skupina se přesune (přes půlnoc UTC může −1 a +1 padnout do různých dnů)
       if (!Object.keys(STAT.d).length) return;
       const out = {};
-      for (const [t, o] of Object.entries(STAT.d)) out[t] = Object.fromEntries(Object.entries(o).sort((a, c) => c[1] - a[1]).slice(0, t === 'v' || t === 'k' ? 120 : 30));
+      for (const [t, o] of Object.entries(STAT.d)) out[t] = Object.fromEntries(Object.entries(o).filter(([, n]) => n).sort((a, c) => c[1] - a[1]).slice(0, t === 'v' || t === 'k' ? 120 : 30));
       if (navigator.sendBeacon('api/stat', JSON.stringify(out))) STAT.d = {};
     };
     setInterval(() => {
