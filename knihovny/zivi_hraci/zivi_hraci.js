@@ -88,7 +88,8 @@
     if (pryc) { zmena(true); if (!hraci.size) return; }
     const m1 = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * view.sx;   // 1 m výšky v px obrazovky
     if (m1 < 1) return;                                    // moc oddálená mapa: hráč by byl tečka
-    const mh = Izomapa.getLib('minihra'), jde = {};          // cizí hru jen tam, kde by ji šlo hrát i tady (lední jachta ne v letním pohledu)
+    const mh = Izomapa.getLib('minihra');                   // cizí hru jen tam, kde by ji šlo hrát i tady (lední jachta ne v letním pohledu)
+    if (now - jdeT > 1000) { jde = {}; jdeT = now; }         // dostupna stačí jednou za 1 s (některé hry v ní počítají datum)
     for (const h of hraci.values()) {
       if (mh?.dostupna && !(jde[h.hra] ??= mh.dostupna(h.hra))) continue;
       const [x, y] = poloha(h, now), z = gz(x, y), p = toImg(x, y, z), X = view.ox + p[0] * view.sx, Y = view.oy + p[1] * view.sx;
@@ -106,6 +107,7 @@
     }
   }
 
+  let jde = {}, jdeT = -1e9;
   // nabídka her: u hry „Hrají: [jméno] …“, klik = kamera k hráči; v režimu jen sólo poznámka
   function ozdob() {
     if (!menu?.open) return;
