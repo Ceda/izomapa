@@ -168,7 +168,7 @@ Ukazuj uživateli výřezy před a po.
   zkopíruje `hlaseni/admin.html` do `site/`. Potřebuje server z `hlaseni/` (Cloudflare Worker + D1, návod v README).
   Nabídni to, až bude mapa veřejně; nasazení a heslo dělá uživatel sám. Jiný hosting = přepsat `hlaseni/worker.js`.
   Při nasazení uživateli řekni, ať nastaví i tajný `SALT` (`npx wrangler secret put SALT`, dlouhý náhodný řetězec):
-  bez něj se otisk IP počítá s veřejnou výchozí solí a z uniklé databáze jde IP dopočítat. `TURNSTILE_SECRET` nezapínej,
+  bez něj server hlášení nepřijme (z otisku IP se solí známou z kódu by šla IP z uniklé databáze dopočítat). `TURNSTILE_SECRET` nezapínej,
   formulář v mapě neposílá token a všechna hlášení by pak selhala.
 - **Anonymní statistika návštěv** (volitelné): `"statistika": true` v `mesto.json`. Prohlížeč (`web/js/58-statistika.js`)
   jen sčítá: zařízení (mobil/počítač), hodinu příchodu, odkud lidé přišli (doména), aktivní sekundy, délku návštěvy po
