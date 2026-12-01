@@ -70,3 +70,19 @@ for (const [K, h] of [[{ up: true }, Math.PI], [{ up: true, left: true }, 0], [{
 }
 const s0 = { x: 20, y: 20, h: 0, v: 2 }; vesluj(s0, {}, 0.1, V); assert(s0.v > 0 && s0.v < 2, 'bez veslování dojíždí');
 console.log('rybareni OK');
+// návnady a pruty: boilie jen kapr (a vtip) a větší, třpytka hlavně dravci, chleba žádného dravce; prut omezí nahození a pevnost vlasce
+{
+  const { NAVNADY, PRUTY } = new Function(src.slice(src.indexOf('  const rng = '), src.indexOf('// ---- hra')) + 'return { NAVNADY, PRUTY };')();
+  const N = (id) => NAVNADY.find((n) => n.id === id), los = (id, season = 'summer') => { const r = rng(11), c = {}, kgK = []; for (let i = 0; i < 3000; i++) { const f = ryba(season, r, N(id)); c[f.druh] = (c[f.druh] || 0) + 1; if (f.druh === 'Kapr') kgK.push(f.kg); } return { c, kapr: kgK.reduce((a, b) => a + b, 0) / (kgK.length || 1) }; };
+  const b = los('boilie'), z = los('zizala'), t = los('trpytka'), ch = los('chleba');
+  assert(Object.keys(b.c).every((d) => ['Kapr', 'Stará bota', 'Leknín'].includes(d)) && b.c.Kapr > 2000, `boilie ${JSON.stringify(b.c)}`);
+  assert(b.kapr > z.kapr * 1.3, `boilie má větší kapry ${b.kapr} vs ${z.kapr}`);
+  assert((t.c['Štika'] || 0) + (t.c['Candát'] || 0) + (t.c.Okoun || 0) > 2500 && !t.c.Kapr, `třpytka ${JSON.stringify(t.c)}`);
+  assert(!ch.c['Štika'] && !ch.c['Candát'] && ch.c.Kapr > z.c.Kapr, `chleba ${JSON.stringify(ch.c)}`);
+  assert.deepStrictEqual(ryba('summer', rng(42)), ryba('summer', rng(42), undefined), 'bez návnady jako dřív');
+  assert.strictEqual(dopad(-1, 50, 0, 60, V, 40).L, 40); assert.strictEqual(dopad(-1, 50, 0, 60, V).L, 25);
+  assert(PRUTY.every((p) => p.L >= 15 && p.L <= 40 && p.pev > 0.5) && PRUTY.some((p) => p.privlac), 'pruty');
+  const s = { d: 20, L: 20, nap: 0.9, sila: 1, pev: 1.35 }; assert.strictEqual(zdolej(s, false, 0.01, 0), null, 'silný vlasec při 0,9 nepraskne');
+  assert(zasek('zaber', 1.8, ZABER * 1.4) && !zasek('zaber', 1.8), 'citlivý prut má delší okno');
+}
+console.log('rybareni návnady OK');

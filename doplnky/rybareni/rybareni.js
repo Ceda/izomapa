@@ -28,12 +28,29 @@
     ['Stará bota', [0.4, 0.4, 0.4, 0.3], 0.6, 1.2, 0, 'bota'],
     ['Leknín', [0.3, 0.6, 0.2, 0], 0.1, 0.3, 0, 'leknin'],
   ];
-  // los úlovku podle období; r = náhodná funkce 0–1 (rng(seed) v testu). Váha: hlavně menší kusy, velký vzácně
-  function ryba(season, r) {
-    const s = SEZ[season] ?? 1, sum = RYBY.reduce((a, f) => a + f[1][s], 0);
+  // návnady: w násobí četnost druhu (chybějící druh = def, vtip vždy 1), vel > 1 = větší kusy, cek(season) násobí čekání;
+  // privlac = třpytka: záběr jen během navíjení (čas čekání běží, jen když hráč navíjí)
+  const NAVNADY = [
+    { id: 'zizala', ikona: '🪱', nazev: 'Žížala', def: 1, w: { Okoun: 1.5, 'Lín': 1.5, Cejn: 1.3, 'Úhoř': 2, 'Štika': 0.3, 'Candát': 0.3, Kapr: 0.8 } },
+    { id: 'cervi', ikona: '🐛', nazev: 'Červi', def: 1, w: { Plotice: 2, Okoun: 1.5, Cejn: 1.5, Kapr: 0.4, 'Štika': 0.2, 'Candát': 0.2, 'Úhoř': 0.5 }, cek: (s) => (s === 'winter' ? 0.6 : 1) },
+    { id: 'chleba', ikona: '🍞', nazev: 'Chleba', def: 0.3, w: { Kapr: 2, Plotice: 1.5, Cejn: 1.2, 'Lín': 0.8, 'Štika': 0, 'Candát': 0, Okoun: 0.1 }, cek: (s) => (s === 'summer' ? 0.8 : 1.2) },
+    { id: 'boilie', ikona: '🟤', nazev: 'Boilie', def: 0, w: { Kapr: 3 }, vel: 2, cek: () => 2.5 },
+    { id: 'trpytka', ikona: '✨', nazev: 'Třpytka', def: 0, w: { 'Štika': 6, 'Candát': 6, Okoun: 3 }, privlac: true, cek: () => 0.7 },
+  ];
+  // pruty: L nejdelší nahození m, pev pevnost vlasce (napětí, kdy praskne), cit násobí okno na zaseknutí, privlac = na třpytku
+  const PRUTY = [
+    { id: 'plavacka', nazev: 'Plavačka', L: 15, pev: 0.85, cit: 1.4 },
+    { id: 'feeder', nazev: 'Feeder', L: 30, pev: 1, cit: 1 },
+    { id: 'kaprovy', nazev: 'Kaprový', L: 40, pev: 1.35, cit: 0.7 },
+    { id: 'privlac', nazev: 'Přívlačový', L: 25, pev: 1, cit: 1.1, privlac: true },
+  ];
+  const vaha = (f, n) => (!n || !f[4] ? 1 : n.w[f[0]] ?? n.def);
+  // los úlovku podle období a návnady n; r = náhodná funkce 0–1 (rng(seed) v testu). Váha: hlavně menší kusy, velký vzácně
+  function ryba(season, r, n) {
+    const s = SEZ[season] ?? 1, sum = RYBY.reduce((a, f) => a + f[1][s] * vaha(f, n), 0);
     let x = r() * sum, f = RYBY[RYBY.length - 1];
-    for (const g of RYBY) { x -= g[1][s]; if (x < 0) { f = g; break; } }
-    const kg = Math.round((f[2] + (f[3] - f[2]) * r() ** 3) * 100) / 100;
+    for (const g of RYBY) { x -= g[1][s] * vaha(g, n); if (x < 0) { f = g; break; } }
+    const kg = Math.round((f[2] + (f[3] - f[2]) * r() ** (3 / (n?.vel || 1))) * 100) / 100;
     return { druh: f[0], kg, vtip: !f[4], f, len: f[4] ? (kg / f[4]) ** (1 / 3) / 10 : 0.3 };
   }
   // čekání na záběr (s): 2–12, ráno a večer (tf ~ 1) a na podzim kratší
@@ -41,7 +58,7 @@
   const kluje = (r) => 1 + 1.5 * r;                           // ryba okusuje (splávek cuká) 1–2,5 s
   const ZABER = 1.5;                                          // okno na zaseknutí po ponoření splávku (s)
   // zaseknutí ve fázi st, t s od jejího začátku: 'brzy' (ryba jen okusuje a lekne se), 'zaber', jinak nic
-  const zasek = (st, t) => (st === 'kluje' ? 'brzy' : st === 'zaber' && t >= 0 && t <= ZABER ? 'zaber' : null);
+  const zasek = (st, t, okno = ZABER) => (st === 'kluje' ? 'brzy' : st === 'zaber' && t >= 0 && t <= okno ? 'zaber' : null);
   const PAUZA = 1;                                            // po konci kola se mezerník 1 s nebere, ať pozdní zaseknutí hned nenahodí
   // plocha vody z prstenců ve světě (m): sudo-liché pravidlo (ostrovy jsou díry), jako area v doplňku lode
   const usek = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
@@ -79,8 +96,8 @@
     return b;
   }
   // kam dopadne splávek: z místa (x, y) ve směru a (rad) L m (5–25); ok = do vody aspoň 1,5 m od břehu
-  function dopad(x, y, a, L, V) {
-    L = Math.max(5, Math.min(25, L));
+  function dopad(x, y, a, L, V, max = 25) {
+    L = Math.max(5, Math.min(max, L));
     const px = x + Math.cos(a) * L, py = y + Math.sin(a) * L;
     return { x: px, y: py, L, ok: V.inside(px, py) && V.dist(px, py) > 1.5 };
   }
@@ -91,7 +108,7 @@
     const cil = (navij ? 0.25 + s.sila * 0.9 : 0) + (uprk ? s.sila * 0.4 : 0);
     s.nap += Math.max(-1.5 * dt, Math.min(1.5 * dt, cil - s.nap));
     s.d += navij ? (uprk ? -1 : -3) * dt : s.sila * (uprk ? 1 : 0.4) * dt;
-    return s.nap >= 1 ? 'praskl' : s.d <= 1.2 ? 'venku' : s.d > s.L + 6 ? 'utekla' : null;
+    return s.nap >= (s.pev || 1) ? 'praskl' : s.d <= 1.2 ? 'venku' : s.d > s.L + 6 ? 'utekla' : null;
   }
 
   // ---- hra
@@ -118,6 +135,13 @@
         return null;
       }).filter(Boolean));
       let G = null;                                            // stav hry
+      let iN = 0, iP = 0;                                      // vybraná návnada a prut (drží se mezi koly)
+      try { iN = Math.max(0, NAVNADY.findIndex((n) => n.id === localStorage.getItem('rybareni-navnada'))); iP = Math.max(0, PRUTY.findIndex((p) => p.id === localStorage.getItem('rybareni-prut'))); } catch {}
+      const navnada = () => NAVNADY[iN], prut = () => PRUTY[iP];
+      const privlac = (winter) => navnada().privlac && !winter;   // v zimě se třpytkou jen pilkruje do díry, čeká se jako jinak
+      // čekání na záběr: podle doby, návnady a hejna; třpytka na jiném než přívlačovém prutu 2× déle
+      const cekej = (season, tf, winter) => cekani(Math.random(), season, tf) * (navnada().cek?.(season) || 1) * (navnada().privlac && !prut().privlac ? 2 : 1)
+        / (winter ? 1 : sance(G.cil.x, G.cil.y, hejnaTed()));
       const hra = lib.create(api, {
         id: ID, ikona: '🎣', nazev: 'Rybařit',
         napoveda: NAPOVEDA,
@@ -139,7 +163,7 @@
 .ryb-sk{display:flex;align-items:center;gap:5px}
 .ryb-pult .ryb-tl{width:44px;height:40px;min-width:0;min-height:0;padding:0;font-size:1.1rem;touch-action:none}
 .ryb-pult .ryb-tl.on{background:var(--tile,#c9583b);color:#fff}
-.ryb-radek{grid-column:1/-1;display:flex;justify-content:center;gap:8px}
+.ryb-radek{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .ryb-pult .ryb-rez{height:40px;min-width:0;padding:0 10px;font-size:.85rem}
 .ryb-delka{min-width:42px;text-align:center;font:500 .85rem var(--display);font-variant-numeric:tabular-nums}
 .ryb-nav{display:flex;align-items:center;gap:6px;cursor:pointer;touch-action:none;line-height:0}
@@ -175,7 +199,13 @@
       nap.append(napI); nap.title = 'Napětí vlasce'; nav.append(nap); drzet(nav, 'up');
       const klika = nav.querySelector('g');
       const akce = prvek('button', 'px-btn ryb-akce', 'Nahodit'); akce.type = 'button'; drzet(akce, 'action');
-      const radek = prvek('div', 'ryb-radek'); radek.append(rezim, kotva);   // přepínač a kotva na vlastním řádku, ať se pult vejde na telefon
+      // návnada a prut: ťuknutí přepne na další (jen bez nahozeno), volba se pamatuje v prohlížeči
+      const bN = prvek('button', 'px-btn ryb-rez'), bP = prvek('button', 'px-btn ryb-rez');
+      const popisVybavy = () => { bN.textContent = `${navnada().ikona} ${navnada().nazev}`; bP.textContent = `🎣 ${prut().nazev} ${prut().L} m`; };
+      bN.type = bP.type = 'button'; bN.title = 'Návnada (další)'; bP.title = 'Prut (další)'; popisVybavy();
+      bN.addEventListener('click', () => { iN = (iN + 1) % NAVNADY.length; try { localStorage.setItem('rybareni-navnada', navnada().id); } catch {} popisVybavy(); });
+      bP.addEventListener('click', () => { iP = (iP + 1) % PRUTY.length; try { localStorage.setItem('rybareni-prut', prut().id); } catch {} if (G) G.L = Math.min(G.L, prut().L); popisVybavy(); });
+      const radek = prvek('div', 'ryb-radek'); radek.append(bN, bP, rezim, kotva);   // přepínač a kotva na vlastním řádku, ať se pult vejde na telefon
       nastroje.append(smer, vesla, delka, nav); pult.append(radek, nastroje, akce); hra.ovladani(pult);
       let pS = '', pD = '', pN = '', rot = 0, panOff = 0;
       const AKCE = { vesla: 'Zakotvit', mir: 'Nahodit', hod: 'Nahodit', ceka: 'Zaseknout', kluje: 'Zaseknout', zaber: 'Zaseknout!', boj: 'Navíjet', konec: 'Znovu' };
@@ -185,7 +215,7 @@
         if (k !== pS) {
           const volno = st === 'mir' || st === 'konec';
           pS = k; panOff = Math.max(0, innerHeight - pult.parentElement.getBoundingClientRect().top) / 2; smer.hidden = !(mir || st === 'konec' || st === 'vesla'); delka.hidden = !mir; nav.hidden = volno || st === 'vesla';
-          vesla.hidden = st !== 'vesla'; rezim.hidden = winter || !(volno || st === 'vesla'); rezim.textContent = G.lodka ? 'Na břeh' : 'Loďka'; kotva.hidden = !(G.lodka && volno); radek.hidden = rezim.hidden && kotva.hidden;
+          vesla.hidden = st !== 'vesla'; rezim.hidden = winter || !(volno || st === 'vesla'); rezim.textContent = G.lodka ? 'Na břeh' : 'Loďka'; kotva.hidden = !(G.lodka && volno); bN.hidden = bP.hidden = !volno; radek.hidden = rezim.hidden && kotva.hidden && bN.hidden;
           akce.textContent = AKCE[st]; akce.classList.toggle('ted', st === 'zaber');
           akce.classList.toggle('mdle', st === 'hod' || (st === 'mir' && !G.cil?.ok) || (st === 'konec' && G.t <= PAUZA));
           nav.style.opacity = st === 'boj' ? '1' : '.7';
@@ -247,40 +277,42 @@
         const d = [Math.cos(G.a), Math.sin(G.a)];
         if (G.st === 'vesla') {
           vesluj(G.B, K, dt, V());
-          if (press) { G.st = 'mir'; G.t = 0; G.a = G.a0 = G.B.h + Math.PI / 2; G.B.v = 0; G.cil = dopad(G.B.x, G.B.y, G.a, G.L, V()); }   // zakotví, nahazuje se bokem
+          if (press) { G.st = 'mir'; G.t = 0; G.a = G.a0 = G.B.h + Math.PI / 2; G.B.v = 0; G.cil = dopad(G.B.x, G.B.y, G.a, G.L, V(), prut().L); }   // zakotví, nahazuje se bokem
         } else if (G.st === 'mir') {
           if (!winter) {
             const sx = Math.sign(toImg(-d[1], d[0], 0)[0] - toImg(0, 0, 0)[0]);   // šipka vlevo posune dopad doleva na obrazovce
             const da = ((K.right ? 1 : 0) - (K.left ? 1 : 0)) * sx * 1.1 * dt;
             G.a = G.lodka ? G.a + da : G.a0 + Math.max(-1.4, Math.min(1.4, G.a - G.a0 + da));   // z loďky na všechny strany
-            G.L = Math.max(5, Math.min(25, G.L + ((K.up ? 1 : 0) - (K.down ? 1 : 0)) * 8 * dt));
+            G.L = Math.max(5, Math.min(prut().L, G.L + ((K.up ? 1 : 0) - (K.down ? 1 : 0)) * 8 * dt));
           }
-          G.cil = winter ? { x: P.x + d[0] * 1.3, y: P.y + d[1] * 1.3, L: 1.3, ok: true } : dopad(P.x, P.y, G.a, G.L, V());
+          G.cil = winter ? { x: P.x + d[0] * 1.3, y: P.y + d[1] * 1.3, L: 1.3, ok: true } : dopad(P.x, P.y, G.a, G.L, V(), prut().L);
           if (press && G.cil.ok) { G.st = 'hod'; G.t = 0; G.msg = ''; }
         } else if (G.st === 'hod') {
           if (G.t >= (winter ? 0.5 : 1.3)) {
             let tf = view.night > 0.05 ? 1 : 0.6;
             if (api.getEnvironment().realTime) tf = HOUR[+PRG.format(new Date()) % 24];
-            G.st = 'ceka'; G.t = 0; G.T = cekani(Math.random(), view.season, tf) / (winter ? 1 : sance(G.cil.x, G.cil.y, hejnaTed())); G.kr.push([G.cil.x, G.cil.y, now]);
+            G.st = 'ceka'; G.t = 0; G.tr = 0; G.T = cekej(view.season, tf, winter); G.kr.push([G.cil.x, G.cil.y, now]);
           }
         } else if ((G.st === 'ceka' || G.st === 'kluje') && !winter && (K.up || K.down)) {
           // navíjení bez ryby: splávek se blíží (~1,5 m/s), ryba pustí; úplně navinuto = konec nahození
-          G.cil.L -= 1.5 * dt; G.cil.x = P.x + d[0] * G.cil.L; G.cil.y = P.y + d[1] * G.cil.L; G.st = 'ceka'; G.t = 0; G.navij = true;
-          if (G.cil.L < 2) { G.st = 'mir'; G.navij = false; G.L = Math.max(5, G.L); G.msg = 'Navinul jsi naprázdno.'; }
+          // třpytka: záběr jen během navíjení (čekání běží jen tehdy), dravec udeří rovnou
+          G.cil.L -= 1.5 * dt; G.cil.x = P.x + d[0] * G.cil.L; G.cil.y = P.y + d[1] * G.cil.L; G.st = 'ceka'; G.t = 0;
+          if (privlac(winter)) { G.tr += dt; if (G.tr >= G.T) { G.st = 'zaber'; G.kr.push([G.cil.x, G.cil.y, now]); } } else G.navij = true;
+          if (G.st === 'ceka' && G.cil.L < 2) { G.st = 'mir'; G.navij = false; G.L = Math.max(5, G.L); G.msg = 'Navinul jsi naprázdno.'; }
         } else if (G.st === 'ceka') {
-          if (G.navij) { G.navij = false; G.T = cekani(Math.random(), view.season, 0.8) / sance(G.cil.x, G.cil.y, hejnaTed()); }   // po navíjení znovu podle místa splávku
+          if (G.navij) { G.navij = false; G.T = cekej(view.season, 0.8, winter); }   // po navíjení znovu podle místa splávku
           if (eN && winter) { G.st = 'mir'; G.t = 0; G.msg = 'Navinul jsi naprázdno.'; }   // ne mezerníkem: ten hráč mačká, aby zasekl
-          else if (G.t >= G.T) { G.st = 'kluje'; G.t = 0; G.T = kluje(Math.random()); }
+          else if (!privlac(winter) && G.t >= G.T) { G.st = 'kluje'; G.t = 0; G.T = kluje(Math.random()); }
         } else if (G.st === 'kluje') {
           if (press) { G.st = 'konec'; G.t = 0; G.msg = 'Moc brzy, ryba se lekla. Zasekni, až splávek zmizí pod vodou.'; }
           else if (eN && winter) { G.st = 'mir'; G.t = 0; G.msg = 'Navinul jsi naprázdno.'; }
           else { if (Math.random() < dt * 2.5) G.kr.push([G.cil.x, G.cil.y, now]); if (G.t >= G.T) { G.st = 'zaber'; G.t = 0; G.kr.push([G.cil.x, G.cil.y, now]); } }
         } else if (G.st === 'zaber') {
-          if (press && zasek('zaber', G.t)) {
-            const r = ryba(view.season, Math.random);
-            G.r = r; G.s = { d: winter ? 6 : G.cil.L, L: winter ? 6 : G.cil.L, nap: 0.15, sila: r.vtip ? 0.08 : Math.min(1.4, 0.15 + r.kg * 0.12) }; G.st = 'boj'; G.t = 0;
+          if (press && zasek('zaber', G.t, ZABER * prut().cit)) {
+            const r = ryba(view.season, Math.random, navnada());
+            G.r = r; G.s = { d: winter ? 6 : G.cil.L, L: winter ? 6 : G.cil.L, nap: 0.15, sila: r.vtip ? 0.08 : Math.min(1.4, 0.15 + r.kg * 0.12), pev: prut().pev }; G.st = 'boj'; G.t = 0;
             for (let k = 0; k < 10; k++) G.fx.push([G.cil.x, G.cil.y, z, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 1.5 + Math.random() * 1.5, now]);
-          } else if (G.t > ZABER) { G.st = 'konec'; G.t = 0; G.msg = 'Ryba utekla, zasekni hned, jak splávek zmizí.'; }
+          } else if (G.t > ZABER * prut().cit) { G.st = 'konec'; G.t = 0; G.msg = 'Ryba utekla, zasekni hned, jak splávek zmizí.'; }
         } else if (G.st === 'boj') {
           const v = zdolej(G.s, K.action || K.up, dt, G.t);
           const F = [P.x + d[0] * G.s.d, P.y + d[1] * G.s.d];
@@ -444,7 +476,7 @@
           : now - G.t0 < 4 ? (winter ? 'Ilustrační rybaření na ledu: mezerník spustí nástrahu do díry a zasekne, ↑ nebo mezerník navíjí, Esc konec'
           : 'Ilustrační rybaření: ryby berou hlavně u hejn (šplouchání), ←→ směr, ↑↓ délka, mezerník nahodí a zasekne, ↑ nebo mezerník navíjí, Esc konec')
           : G.st === 'mir' ? (G.msg ? G.msg + ' ' : '') + (winter ? 'Mezerník spustí nástrahu do díry.' : `Nahození ${Math.round(G.cil.L)} m${G.cil.ok ? '' : ', tam je souš'}.`)
-            : G.st === 'hod' || G.st === 'ceka' ? (G.navij ? 'Navíjíš splávek k sobě. ' : 'Čekáš na záběr, zasekni, až splávek zmizí. ') + (winter ? '(↓ navine zpět)' : '(↑↓ drž = navíjet)')
+            : G.st === 'hod' || G.st === 'ceka' ? (privlac(winter) ? 'Přívlač: drž ↑ a navíjej, dravec udeří za jízdy, pak hned zasekni.' : (G.navij ? 'Navíjíš splávek k sobě. ' : 'Čekáš na záběr, zasekni, až splávek zmizí. ') + (winter ? '(↓ navine zpět)' : '(↑↓ drž = navíjet)'))
               : G.st === 'kluje' ? 'Ryba okusuje… ještě ne!'
                 : G.st === 'zaber' ? 'ZÁBĚR! Zasekni!'
                   : G.st === 'boj' ? (G.s.nap > 0.75 ? 'Povol, vlasec to nevydrží!' : 'Zdoláváš: drž mezerník nebo ↑, ale s přestávkami.')
