@@ -71,13 +71,16 @@
     for (const p of OV.places) { const d = geoM(b.lat, b.lon, p); if (d < bd && inPoly(p.xy[0], p.xy[1], b.hull)) { best = p; bd = d; } }
     return best;
   }
+  const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
   function showBuilding(b) {
     state.sel = b;
     const pl = placeOf(b);
     const nm = pl ? pl.name : b.name;
     const story = (pl && pl.text) || b.text || (nm && placeByName[nm] ? placeByName[nm].text : null);
     const title = nm || b.cls[0].toUpperCase() + b.cls.slice(1);
-    showCard({ title, anon: !nm, text: story, lon: b.lon, lat: b.lat, k: b.k, odkazy: pl?.odkazy, fotky: pl?.fotky, rows: [
+    // lokální náhled: proklik do dashboardu památek (npm run pamatky), předvyplní adresu
+    const adr = (b.addr || [])[0], dev = DEV && adr ? [{ text: '🏛 Do památek (lokálně)', url: `http://127.0.0.1:8792/#adresa=${encodeURIComponent(adr)}${nm ? `&nazev=${encodeURIComponent(nm)}` : ''}` }] : [];
+    showCard({ title, anon: !nm, text: story, lon: b.lon, lat: b.lat, k: b.k, odkazy: [...(pl?.odkazy || []), ...dev], fotky: pl?.fotky, rows: [
       ['Adresa', (b.addr || []).join(', ')], ['Typ', nm ? b.cls : null],
     ] });
     setReport(b.oid ? 'b:' + b.oid : b.id, [title, (b.addr || [])[0]].filter(Boolean).join(', '), b.lon, b.lat);

@@ -351,6 +351,10 @@ $('#napoveda').onclick = (ev) => { if (ev.target.id === 'napoveda') ev.target.cl
 $('#model').onchange = async (e) => { await post('fronta', { akce: 'model', model: e.target.value }); obnov(); };
 $('#fronta-btn').onclick = async () => { await post('fronta', { akce: S.fronta.bezi ? 'pozastav' : 'spust' }); obnov(); };
 $('#hledat').oninput = (ev) => { hledat = ev.target.value; vykresli(); };
+{ // proklik z mapy (#adresa=…&nazev=…): předvyplní formulář Přidat a vyfiltruje seznam, ať je vidět, jestli už stavba je
+  const h = new URLSearchParams(location.hash.slice(1)), adr = h.get('adresa');
+  if (adr) { const f = $('#pridat'); f.adresa.value = adr; if (h.get('nazev')) f.nazev.value = h.get('nazev'); $('#hledat').value = hledat = adr; history.replaceState(null, '', location.pathname); }
+}
 $('#pridat').onsubmit = async (ev) => {
   ev.preventDefault();
   const f = ev.target, m = $('#pridat-msg'), slug = f.kandidat.value, adresa = f.adresa.value.trim();
