@@ -140,6 +140,7 @@
   Izomapa.registerLib('zivi_hraci', {
     // stav vlastní hry každý snímek: {hra, x, y (svět v m), smer (kurz v rad, x na východ), v (m/s), extra (malý objekt)}
     posli(s) {
+      if (!ws && !kdyOtevreno) pripoj();                   // hra spuštěná odkazem (?hra=) bez nabídky; opakované připojení řídí jen onclose (backoff)
       if (ws?.readyState !== 1 || rezim === 'jen_solo') return;
       const now = Date.now();
       if (now < pauzaDo || !maPoslat(posl, s, now, rezim === 'pomaleji' ? 2 : 1)) return;
