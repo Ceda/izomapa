@@ -273,6 +273,7 @@ Role a postupy jsou v obyčejných návodech, takže platí pro libovolného age
   Šířka silnic: `rwidth` v `prep.py` (jednosměrný pás dvoupásové silnice 60 %, sjezd `link` max. 5 m). Silnice: boky, betonové zábradlí, pilíře po 22 m, středová čára; lávky úzké se sloupkovým
   zábradlím. Auta jedou po mostovce (`roads` v info_src), MHD z jízdních řádů přes `decks` v overlay.json (`deckZ` ve `web/js/20-souradnice.js`).
   Tunel kratší než 60 m je podjezd: kreslí se jako cesta (nad ním vede most), delší tunely se nekreslí.
+- Koleje: železniční trať má v textuře štěrkové lože (`ballast`, 2,8 m na pásu hlíny 4 m) a `prep.py` dá její osu s terénem do `scene.lines.rail`; `render.html` z ní kreslí betonové pražce po 0,6 m a dvě kolejnice (rozchod 1435 mm). Tramvajové koleje (`class` tram) zůstávají plochou čárou v ulici, kolejnice na mostě kreslí mostovka.
 - `render.html` + `render.mjs`: three.js v headless Chromiu po dlaždicích, varianty `spring summer autumn winter lights`.
   Na macOS s GPU (Metal), na Windows s GPU (Direct3D 11). Výstup se může o odstín lišit mezi běhy, proto se renderuje vždy celý čtverec.
   Rozlišení dlaždic: `"rozliseni"` v `mesto.json` (`geo.MPP`: základní 0,2, detailní 0,1 m/px; `render.mjs` bez `mpp=`
