@@ -2,6 +2,7 @@
 pošle prohlížeči ve světových metrech, volitelně se 7. polem = dresy místního klubu (`kluby` v konfiguraci). Každé hřiště je jen ve scéně čtverce, ve kterém leží jeho střed."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -50,5 +51,19 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
                 h.append(k['dresy'])
     if not hriste:
         return False
-    stromy = stromy_u_hrist(hriste, sceny, geo.chunk_center, geo.HALF)
-    return {'hriste': hriste, 'stromy': stromy, 'max': int(raw.get('max_hracu', 160))}
+    out = {'hriste': hriste, 'max': int(raw.get('max_hracu', 160)), 'stromy': {}}
+    if isinstance(raw.get('sance'), dict):          # pravděpodobnost hry v půlhodině podle sportu, přepíše výchozí v sport.js
+        out['sance'] = {k: float(v) for k, v in raw['sance'].items()}
+    # stromy po čtvercích do site/doplnky/sport/stromy_<i>_<j>.json (jako pole): prohlížeč je stáhne, až je hřiště vidět zblízka,
+    # v overlay.json jen otisk souboru (verze v adrese) a u každého hřiště seznam čtverců, jejichž stromy potřebuje
+    cil = Path(ctx['site_dir'], 'doplnky', ctx['plugin_id'])
+    cil.mkdir(parents=True, exist_ok=True)
+    for c, sc in sceny.items():
+        t = stromy_u_hrist(hriste, {c: sc}, geo.chunk_center, geo.HALF)
+        if t:
+            txt = json.dumps(t, separators=(',', ':'))
+            (cil / f'stromy_{c[0]}_{c[1]}.json').write_text(txt, encoding='utf-8')
+            out['stromy'][f'{c[0]}_{c[1]}'] = hashlib.md5(txt.encode()).hexdigest()[:8]
+    out['st'] = [[k for c in sceny if (k := f'{c[0]}_{c[1]}') in out['stromy']
+                  and all(abs(geo.chunk_center(c)[d] - h[d]) < geo.HALF + max(h[3], h[4]) / 2 + 33 for d in (0, 1))] for h in hriste]
+    return out

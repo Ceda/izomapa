@@ -2,6 +2,7 @@
 ke každé najde skládku (bod na kraji paseky nejblíž cestě) a pošle prohlížeči obrysy. assets/doplnky/tezba.json má jen volby."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -74,10 +75,22 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         return False
     if ctx.get('build_dir'):
         polys = [Polygon([to_local(la, lo) for la, lo in P['q']]) for P in out['paseky']]
-        sc = []
+        # stromy u pasek po čtvercích do site/doplnky/tezba/stromy_<i>_<j>.json: prohlížeč je stáhne, až je paseka vidět zblízka;
+        # v datech otisk souboru a u paseky seznam čtverců `st`
+        cil = Path(ctx['site_dir'], 'doplnky', ctx['plugin_id'])
+        cil.mkdir(parents=True, exist_ok=True)
+        out['stromy'] = {}
         for c in geo.CHUNKS:
             s = Path(geo.chunk_dir(c), 'scene.json')
-            if s.is_file():
-                sc.append((*geo.chunk_center(c), H, json.loads(s.read_text(encoding='utf-8'))['trees']))
-        out['stromy'] = _pole_hook().stromy_u_poli(polys, sc, okraj=15.0)   # shortcut: dál před pasekou zakryje stroj jen špička koruny; víc stromů zdražuje ořez ostatních doplňků (trasy_kct)
+            if not s.is_file():
+                continue
+            t = _pole_hook().stromy_u_poli(polys, [(*geo.chunk_center(c), H, json.loads(s.read_text(encoding='utf-8'))['trees'])], okraj=15.0)   # shortcut: dál před pasekou zakryje stroj jen špička koruny
+            if t:
+                txt = json.dumps(t, separators=(',', ':'))
+                (cil / f'stromy_{c[0]}_{c[1]}.json').write_text(txt, encoding='utf-8')
+                out['stromy'][f'{c[0]}_{c[1]}'] = hashlib.md5(txt.encode()).hexdigest()[:8]
+        for P, G in zip(out['paseky'], polys):
+            x0, y0, x1, y1 = G.buffer(18).bounds
+            P['st'] = [k for k in out['stromy'] if (c := tuple(map(int, k.split('_')))) and abs(c[0] * 2 * H - (x0 + x1) / 2) < H + (x1 - x0) / 2
+                       and abs(c[1] * 2 * H - (y0 + y1) / 2) < H + (y1 - y0) / 2]
     return out

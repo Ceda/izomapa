@@ -3,11 +3,11 @@ import assert from 'assert'; import { execFileSync } from 'child_process';
 execFileSync('node', ['zavody/sestav-hry.mjs']);
 const V = await import('../zavody/hry/rizeni_vlacku.js');
 
-// okruh 3 km na sever (lat = y, lon = x v m), zastávky po 500–700 m, jízda ~4 m/s, stání 40 s
+// okruh 3 km na sever (trasa ve světových metrech [x, y]), zastávky po 500–700 m, jízda ~4 m/s, stání 40 s
 const zs = [0, 500, 1100, 1800, 2400, 3000], kf = [[0, 0]];
 for (let k = 1; k < zs.length; k++) { const t = kf[kf.length - 1][0] + (zs[k] - zs[k - 1]) / 4; kf.push([t, zs[k]], [t + 40, zs[k]]); }
 const ov = { cam: { lon0: 0, lat0: 0, kx: 1, ky: 1 }, doplnky: { rizeni_vlacku: { data: {} }, vlacek: { data: {
-  trasa: [[0, 0], [3000, 0]], L: 3000, t0: 36000, vmax: 6.94, stani: 40, vagony: 3, obdobi: ['summer'],
+  trasa: [[0, 0], [0, 3000]], L: 3000, t0: 36000, vmax: 6.94, stani: 40, vagony: 3, obdobi: ['summer'],
   okruh: zs.map((s, i) => [i, s]), kf, zastavky: zs.map((_, i) => ({ nazev: `Zastávka ${i}` })) } } } };
 const W = V.svet(ov);
 assert(W && W.rad.length === 6 && W.rad[1].s === 500 && W.rad[1].prij === 125, 'svět a jízdní řád');

@@ -28,7 +28,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     xy = lambda q: [round(float(v), 1) for v in geo.to_local(q[1], q[0])]   # [lat, lon] -> [x, y]
     from plugins import discover_plugin_configs
     rybari_zap = 'rybari' in discover_plugin_configs(ctx['mesto'], Path(ctx['assets_dir']), Path(ctx['plugin_dir']).parent)
-    return {'breh': out['breh'], 'stromy': [] if rybari_zap else out.get('stromy', []),   # stromy u míst (zakrytí hráče) už předá doplněk rybari
+    return {'breh': out['breh'], 'stromy': {} if rybari_zap else out.get('stromy', {}),   # stromy u míst (zakrytí hráče) už předá doplněk rybari
             'voda': [[xy(q) for q in r] for r in voda if len(r) >= 3],
             'plaze': [[xy(q) for q in p['q']] for p in lode.get('plaze') or [] if len(p.get('q') or []) >= 3],
             'trasy': [[xy(q) for q in p['trasa']] for p in lode.get('parniky') or [] if len(p.get('trasa') or []) >= 2]}

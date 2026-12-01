@@ -46,7 +46,7 @@
       if (!D || !(D.hriste || []).length) return;
       const toImg = api.toImg, gz = api.gz;
       const zivi = api.getLib('zivi_hraci');               // živí hráči (doplněk zivi_hraci), bez něj sólo
-      api.addTrees?.(D.stromy);                              // stromy u hřišť (data čtverců mají jen stromy u cest)
+      let maStromy = false;                                  // stromy u hřišť (data čtverců mají jen stromy u cest): soubor se stáhne při spuštění hry
       let B = null, dres = null, faze = '', cil = 0, lvl = 1, sila = 0, tNab = -1, t0 = 0, K = null, kopu = 0, golu = 0, vys = [], hudTxt = '', hlaska = '';
       const serie = () => { kopu = golu = 0; vys = []; faze = 'miri'; sila = 0; tNab = -1; hlaska = ''; };
       const W3 = (s, d) => [B.x + s * B.e[0] + d * B.o[0], B.y + s * B.e[1] + d * B.o[1]];
@@ -59,6 +59,7 @@
         kdy: 'Jen ve dne mimo zimu, bez deště, sněhu a mlhy.',
         dostupna: () => { const e = api.getEnvironment(); return e.season !== 'winter' && e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
         onStart() {
+          if (!maStromy && D.stromy) { maStromy = true; fetch(`doplnky/${ID}/stromy.json?${D.stromy}`).then((r) => (r.ok ? r.json() : [])).then(api.addTrees).catch(() => {}); }
           hudTxt = ''; zivi?.konec();                     // jiné hřiště: ostatním zmizí ze starého
           const v = api.getView();                           // nejbližší hřiště ke středu obrazovky
           const p = D.hriste.reduce((a, q) => { const m = toImg(q[0], q[1], 0); const d = Math.hypot(m[0] - v.x, m[1] - v.y); return d < a[0] ? [d, q] : a; }, [Infinity, null])[1];

@@ -69,7 +69,8 @@
     onInit(api) {
       const D = api.getPluginData(ID);
       if (!D || !(D.paseky || []).length) return;
-      api.addTrees?.(D.stromy);                               // stromy u pasek: stroj za korunou se schová
+      // stromy u pasek (stroj za korunou se schová): soubory po čtvercích, stáhnou se, až je paseka vidět zblízka
+      const maStromy = new Set(), stromy = (i) => { for (const k of D.paseky[i].st || []) if (!maStromy.has(k)) { maStromy.add(k); fetch(`doplnky/${ID}/stromy_${k}.json?${D.stromy[k]}`).then((r) => (r.ok ? r.json() : [])).then(api.addTrees).catch(() => {}); } };
       const toImg = api.toImg, gz = api.gz, W = (q) => api.latLonToWorld(q[0], q[1]);
 
       // kraj paseky po 4 m: bod, tečna a normála ven (do lesa)
@@ -167,6 +168,7 @@
         for (const F of active) {
           if (view.eco && F.i % 2) continue;
           if (sx <= 0.12 || !view.vis(...toImg(F.mid[0], F.mid[1], 0), F.rad / 0.2 * sx + 50)) continue;
+          stromy(F.i);
           if (machines) draws.push({ x: F.S[0], y: F.S[1], h: F.sh, kind: 'hromada', c: WOOD });   // skládka leží celý týden
           if (!work) continue;
           const c = PAINT[Math.floor(rnd(week + F.i * 7) * 2)], o = rnd(week * 7 + F.i) * F.L;

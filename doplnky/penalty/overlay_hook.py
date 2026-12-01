@@ -4,6 +4,7 @@ Střed, natočení a délku zpřesní podle bran ve scéně (props.goal), aby br
 Stromy u hřišť (zakrytí) spočítá funkce doplňku sport."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import math
@@ -59,5 +60,10 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     spec = importlib.util.spec_from_file_location('_izomapa_sport_hook', Path(__file__).parents[1] / 'sport' / 'overlay_hook.py')
     sport = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sport)
-    return {'hriste': hriste, 'stromy': sport.stromy_u_hrist(hriste, sceny, geo.chunk_center, geo.HALF)}
+    # stromy u hřišť do site/doplnky/penalty/stromy.json: prohlížeč je stáhne až při spuštění hry, v datech jen otisk souboru
+    txt = json.dumps(sport.stromy_u_hrist(hriste, sceny, geo.chunk_center, geo.HALF), separators=(',', ':'))
+    cil = Path(ctx['site_dir'], 'doplnky', ctx['plugin_id'])
+    cil.mkdir(parents=True, exist_ok=True)
+    (cil / 'stromy.json').write_text(txt, encoding='utf-8')
+    return {'hriste': hriste, 'stromy': hashlib.md5(txt.encode()).hexdigest()[:8]}
 

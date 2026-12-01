@@ -225,7 +225,9 @@
       if (!D || !D.voda) return;
       const W = (q) => api.latLonToWorld(q[0], q[1]);
       const toImg = api.toImg, gz = api.gz;
-      api.addTrees?.(D.stromy);                            // stromy na plážích (data čtverců mají jen stromy u cest): schovají lidi za korunou
+      // stromy na plážích (data čtverců mají jen stromy u cest) schovají lidi za korunou; jsou v souborech po čtvercích a stahují se, až je pláž vidět zblízka
+      const maStromy = new Set();
+      const stromy = (L) => { for (const k of L || []) if (!maStromy.has(k)) { maStromy.add(k); fetch(`doplnky/${ID}/stromy_${k}.json?${D.stromy[k]}`).then((r) => (r.ok ? r.json() : [])).then(api.addTrees).catch(() => {}); } };
       // plocha z prstenců: sudo-liché pravidlo, takže ostrovy (další prstence uvnitř) jsou díry
       const area = (rings) => {
         const E = []; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -281,7 +283,7 @@
       const KCOL = [BLUE, [30, 56, 120], [178, 40, 36], [42, 120, 90], [60, 62, 68]], DCOL = [[214, 64, 40], [238, 240, 238], [47, 111, 209], [242, 196, 48], [42, 163, 107]];
       const moored = (D.kotvici || []).filter((K) => K.q?.length === 2).map((K, i) => {
         const [a, b] = K.q.map(W), t = K.typ === 'clun' ? 'c' : K.typ === 'breh' ? 'd' : 'p', len = Math.max(2.5, Math.min(t === 'd' ? 4.2 : 12, Math.hypot(b[0] - a[0], b[1] - a[1])));
-        return { kind: 'K' + t + Math.round(len * 2), c: K.barva || (t === 'd' ? DCOL : KCOL)[i % 5], x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, h: Math.atan2(b[1] - a[1], b[0] - a[0]), len, moving: false };
+        return { kind: 'K' + t + Math.round(len * 2), c: K.barva || (t === 'd' ? DCOL : KCOL)[i % 5], x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, h: Math.atan2(b[1] - a[1], b[0] - a[0]), len, moving: false, stk: K.st };
       });
       function stepBoat(b, dt) {
         if (!b.t) {
@@ -426,10 +428,11 @@
       // a postavy, chůze k vodě podle hodin: všichni návštěvníci vidí totéž
       // zakrytí stromem nebo domem se u postav neptá každý snímek: stojící stačí jednou za 2 s, jdoucí za 0,3 s (rozložené podle q)
       const skryte = (o, x, y, z, now, ms) => { if (!(now < o.hT)) { o.hid = api.occluded(x, y, z); o.hT = now + ms * (0.75 + 0.5 * o.q); } return o.hid; };
-      const kmen = (x, y) => (D.stromy || []).some((t) => Math.hypot(t[0] - x, t[1] - y) < 1.2);   // deka pod korunou ano, postava v kmeni ne
-      const TOWEL = ['#e8402a', '#2f6fd1', '#f2c230', '#f2f0ea', '#2aa36b', '#e0629a', '#7a3fa8'], beach = [];
+      const kmen = (x, y) => (D.kmeny || []).some((t) => Math.hypot(t[0] - x, t[1] - y) < 1.2);   // deka pod korunou ano, postava v kmeni ne (kmeny jsou v datech, nezávisí na stažení stromů)
+      const TOWEL = ['#e8402a', '#2f6fd1', '#f2c230', '#f2f0ea', '#2aa36b', '#e0629a', '#7a3fa8'], beach = [], plazeO = [];
       (D.plaze || []).forEach((P, bi) => {
         const A = area([P.q]), [x0, y0, x1, y1] = A.box, N = P.lezaci ?? 0;
+        plazeO.push([P, [(x0 + x1) / 2, (y0 + y1) / 2], Math.hypot(x1 - x0, y1 - y0) * 2.5 + 100]);   // střed a dosah v px obrazu (0,2 m/px)
         for (let k = 0, t = 0; k < N && t < N * 80; t++) {
           const z = 3000 + bi * 7001 + t * 3, x = x0 + rnd(z) * (x1 - x0), y = y0 + rnd(z + 1) * (y1 - y0);
           if (!A.inside(x, y) || A.dist(x, y) < 1.5 || voda.inside(x, y) || kmen(x, y)) continue;
@@ -710,6 +713,7 @@
           if (sx > 0.12) {
             const q = Math.max(1, Math.round(sx));
             const drawn = list.map((b) => { const [ix, iy] = toImg(b.x, b.y, gz(b.x, b.y)); return [b, ix, iy]; }).filter((e) => view.vis(e[1], e[2], 200)).sort((p, r) => p[2] - r[2]);
+            for (const [b] of drawn) if (b.stk) stromy(b.stk);   // stromy u stojící lodi (soubory po čtvercích) až zblízka
             for (const [b, ix, iy] of drawn) {
               const z = gz(b.x, b.y) + 0.5;
               if (b.moving && !api.occluded(b.x - Math.cos(b.h) * b.len / 2, b.y - Math.sin(b.h) * b.len / 2, z)) {                                   // brázda za zádí
@@ -744,6 +748,7 @@
         if (!swimOn || (!swimmers.length && !beach.length)) return;
         const hpx = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]), u = hpx * 0.1 * sx;   // bod 10 cm jako u chodců
         if (u < 0.3) return;
+        for (const [P, c, r] of plazeO) { const ip = toImg(c[0], c[1], gz(c[0], c[1])); if (view.vis(ip[0], ip[1], r)) stromy(P.st); }
         const tt = view.now / 1000, list = [];
         for (const s of swimmers) {
           if (s.q > swimQ || gone(s)) continue;

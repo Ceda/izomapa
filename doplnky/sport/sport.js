@@ -24,14 +24,17 @@
   const SEZ = { summer: 1, spring: 0.8, autumn: 0.8, winter: 0 }, SEZ_V = { summer: 1, spring: 0.25, autumn: 0.25, winter: 0 };
   const clamp = (v, a) => Math.max(-a, Math.min(a, v)), sm = (f) => f * f * (3 - 2 * f);
 
+  // pravděpodobnost hry v půlhodině ve špičce (fotbal: zápas o víkendu i trénink ve všední den, tenis o víkendu; ve všední den 0,6×);
+  // ve městě s desítkami hřišť tak hraje jen menší část najednou, město si ji nastaví klíčem `sance` v konfiguraci
+  const SANCE = { fotbal: 0.2, maly_fotbal: 0.15, tenis: 0.25, volejbal: 0.25 };
   // co se hraje na hřišti p (i = pořadí) v půlhodině, kam patří loc (pražské sekundy od 1970): null, nebo {n: hráčů na stranu, zapas, deti, seed, dres}
-  function hra(p, i, loc, season, force) {
+  function hra(p, i, loc, season, force, sance = SANCE) {
     const slot = Math.floor(loc / 1800), h = (loc % 86400) / 3600, vik = (Math.floor(loc / 86400) + 3) % 7 >= 5, druh = p[5];   // 1. 1. 1970 byl čtvrtek
     const r = (k) => rnd(i * 71.3 + slot * 3.17 + k);
-    let pst = druh === 'fotbal' ? (vik ? (h >= 9 && h < 18) * 0.55 : (h >= 16 && h < 20) * 0.5)
-      : druh === 'maly_fotbal' ? (vik ? h >= 9 && h < 19 : h >= 15 && h < 20) * 0.35
-      : druh === 'tenis' ? (h >= 8 && h < 20.5) * (vik ? 0.5 : 0.3) : (h >= 10 && h < 20) * 0.5;
-    pst *= (druh === 'volejbal' ? SEZ_V : SEZ)[season] ?? 1;
+    let pst = druh === 'fotbal' ? (vik ? h >= 9 && h < 18 : h >= 16 && h < 20)
+      : druh === 'maly_fotbal' ? (vik ? h >= 9 && h < 19 : h >= 15 && h < 20)
+      : druh === 'tenis' ? (h >= 8 && h < 20.5) * (vik ? 1 : 0.6) : h >= 10 && h < 20;
+    pst *= (sance[druh] ?? SANCE[druh] ?? 0.2) * ((druh === 'volejbal' ? SEZ_V : SEZ)[season] ?? 1);
     if (!force && r(1) >= pst) return null;
     const zapas = druh === 'fotbal' && (force ? r(2) < 0.5 : vik), a = Math.floor(r(4) * DRESY.length), b = (a + 1 + Math.floor(r(5) * (DRESY.length - 1))) % DRESY.length;
     const n = druh === 'fotbal' ? (zapas ? 11 : 6 + Math.floor(r(3) * 4)) : druh === 'maly_fotbal' ? 2 + Math.floor(r(3) * 4) : druh === 'tenis' ? (r(3) < 0.25 ? 2 : 1) : 2;
@@ -86,8 +89,9 @@
     onInit(api) {
       const D = api.getPluginData(ID);
       if (!D || !(D.hriste || []).length) return;
-      const toImg = api.toImg, gz = api.gz, MAX = D.max || 160, OCC = new Map();
-      api.addTrees?.(D.stromy);                               // stromy u hřišť (data čtverců mají jen stromy u cest): hráč za korunou se schová
+      const toImg = api.toImg, gz = api.gz, MAX = D.max || 160, OCC = new Map(), sance = { ...SANCE, ...D.sance };
+      // stromy u hřišť (data čtverců mají jen stromy u cest), aby se hráč za korunou schoval: soubory po čtvercích, stáhnou se, až je hřiště vidět zblízka
+      const maStromy = new Set(), stromy = (i) => { for (const k of D.st?.[i] || []) if (!maStromy.has(k)) { maStromy.add(k); fetch(`doplnky/${ID}/stromy_${k}.json?${D.stromy[k]}`).then((r) => (r.ok ? r.json() : [])).then(api.addTrees).catch(() => {}); } };
       let cist = 0;
       const hriste = D.hriste.map((p) => ({ p, c: Math.cos(p[2]), s: Math.sin(p[2]), z: gz(p[0], p[1]), r: Math.max(p[3], p[4]) / 2 }));
       const skryty = (x, y, z) => {                         // skrytý, když je za domem nebo stromem kterákoli část (nohy, trup, hlava), jinak běhá přes koruny; mezipaměť po metrech
@@ -110,7 +114,8 @@
         for (let i = 0; i < hriste.length && items.length < MAX; i++) {
           const H = hriste[i], p = H.p, ip = toImg(p[0], p[1], H.z);
           if (!view.vis(ip[0], ip[1], H.r / 0.2 * view.sx + 40)) continue;
-          const g = hra(p, i, loc, view.season, FORCE), sit = p[5] === 'volejbal' && (g || view.season === 'summer') && !(H.sk ??= sitSkryta(H));
+          stromy(i);
+          const g = hra(p, i, loc, view.season, FORCE, sance), sit = p[5] === 'volejbal' && (g || view.season === 'summer') && !(H.sk ??= sitSkryta(H));
           if (!g && !sit) continue;
           const W3 = (s, w) => [p[0] + s * H.c - w * H.s, p[1] + s * H.s + w * H.c];
           if (sit) {                                          // síť plážového volejbalu: dva sloupky a pás sítě

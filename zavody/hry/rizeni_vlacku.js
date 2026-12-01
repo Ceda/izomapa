@@ -12,7 +12,7 @@ const DT = 0.1, ZASTAVEK = 5, TAHU = 60, MAX_M = 3000, MAX_S = 1200;   // s krok
 export function svet(ov) {
   const D = ov?.doplnky?.vlacek?.data;
   if (!ov?.doplnky?.rizeni_vlacku || !D?.okruh?.length || !D.kf?.length || !(D.trasa?.length >= 2)) return null;
-  const c = ov.cam, P = D.trasa.map(([lat, lon]) => [(lon - c.lon0) * c.kx, (lat - c.lat0) * c.ky]);
+  const P = D.trasa;                                         // okruh ve světových metrech [x, y] (doplněk vlacek)
   const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
   const L = cum[cum.length - 1], rad = jizdniRad(D.okruh, D.kf, L / (D.L || L));
   if (!rad) return null;

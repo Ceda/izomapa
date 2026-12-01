@@ -124,7 +124,7 @@
       if (!D?.breh?.length || !lib) return;
       const toImg = api.toImg, gz = api.gz;
       const zivi = api.getLib('zivi_hraci');                  // živí hráči: ostatní návštěvníci vidí rybáře (bez serveru nic)
-      api.addTrees?.(D.stromy);
+      let maStromy = false;                                   // stromy u míst (soubory po čtvercích od hooku rybari) až při spuštění hry
       const own = area(D.voda || []);
       const V = () => api.getLib('lode')?.voda || own;        // voda doplňku lode, když je zapnutý, jinak z hooku
       let Hok = -1, Hs = [];                                  // hejna v aktuálním okně 30 min (spočítaná jednou za okno)
@@ -151,7 +151,9 @@
         popis: () => { const b = hra.best(); return `Najdi hejno, nahoď z břehu nebo z loďky, počkej na záběr a zasekni. V zimě na ledu.${b ? ` Rekord ${String(b.toFixed(2)).replace('.', ',')} kg.` : ''}`; },
         kdy: 'Jen ve dne a bez deště.',
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.6 && e.weather !== 'rain'; },   // sníh ano: zimní pohled ho zapne sám
-        onStart() { G = { start: true, n: 0, sum: 0, best: hra.best(), msg: '' }; },
+        onStart() {
+          if (!maStromy) { maStromy = true; for (const k of Object.keys(D.stromy || {})) fetch(`doplnky/${ID}/stromy_${k}.json?${D.stromy[k]}`).then((r) => (r.ok ? r.json() : [])).then(api.addTrees).catch(() => {}); }
+          G = { start: true, n: 0, sum: 0, best: hra.best(), msg: '' }; },
         onStop() { if (G?.max) hra.vysledek(G.max); G = null; zivi?.konec(); },
       });
 

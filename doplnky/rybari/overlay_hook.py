@@ -3,6 +3,7 @@ z assets/doplnky/lode.json (nebo z vlastního "voda" v assets/doplnky/rybari.jso
 Prohlížeči předá místa ve světových souřadnicích (metry jako overlay/*.json): břeh, loďky na kotvě a díry v ledu."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import random
@@ -114,7 +115,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     V = [loc(q) for r in voda for q in r]
     bx0, by0, bx1, by1 = min(p[0] for p in V) - 60, min(p[1] for p in V) - 60, max(p[0] for p in V) + 60, max(p[1] for p in V) + 60
     blizko = lambda x, y: bx0 <= x <= bx1 and by0 <= y <= by1   # jen okolí vody: velké město nemusí držet všechny stromy a domy
-    budovy, kmeny, stromy = [], [], []
+    budovy, kmeny, stromy = [], [], {}               # stromy po čtvercích: c -> seznam
     for c in geo.CHUNKS:
         sf = Path(geo.chunk_dir(c), 'scene.json')
         if not sf.is_file():
@@ -126,13 +127,14 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
             print(f'rybari: {sf} nejde přečíst, čtverec bez budov a stromů')
             continue
         budovy += [[(x + ox, y + oy) for x, y in b['p']] for b in sc.get('buildings', []) if len(b.get('p') or []) >= 3 and any(blizko(x + ox, y + oy) for x, y in b['p'])]
+        stromy[c] = []
         T = [t for t in sc.get('trees', []) if len(t) < 6 or t[5] != 2]                 # jako v overlay.py: bez druhu 2
         bor = any(t[4] == 2 for t in T)                                                 # scéna s borovicemi: ostatní jehličnany jsou smrky (3)
         for t in T:
             if abs(t[0]) > geo.HALF or abs(t[1]) > geo.HALF or not blizko(t[0] + ox, t[1] + oy):   # bez pásu sousedů a daleko od vody
                 continue
             kmeny.append((t[0] + ox, t[1] + oy))
-            stromy.append([round(t[0] + ox, 2), round(t[1] + oy, 2), round(t[2], 1), t[3], 3 if bor and t[4] == 1 else t[4], t[5] if len(t) > 5 else 0, *t[6:7]])
+            stromy[c].append([round(t[0] + ox, 2), round(t[1] + oy, 2), round(t[2], 1), t[3], 3 if bor and t[4] == 1 else t[4], t[5] if len(t) > 5 else 0, *t[6:7]])
     vyhnout = [(*loc(p['q']), p.get('radius', 110)) for p in lode.get('pujcovny') or []]
     vyhnout += [(*loc(p['q']), p.get('radius', 140)) for p in (lode.get('zima') or {}).get('bruslari') or []]
     out = mista([[loc(q) for q in r] for r in voda],
@@ -140,12 +142,27 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
                 budovy=budovy, kmeny=kmeny, vyhnout=vyhnout, uvnitr=uvnitr,
                 trasy=[[loc(q) for q in p['trasa']] for p in lode.get('parniky') or [] if len(p.get('trasa') or []) >= 2],
                 rozestup=0.0 if raw.get('breh_auto', True) is False else float(raw.get('rozestup', 30)), rucne=[loc(m['q'] if isinstance(m, dict) else m) for m in raw.get('mista') or []])
-    if out['breh'] and stromy:                          # stromy u rybářů (data čtverců mají jen stromy u cest): koruna před rybářem ho schová
+    out['stromy'], out['st'] = {}, [[] for _ in out['breh']]
+    if out['breh'] and any(stromy.values()):            # stromy u rybářů (data čtverců mají jen stromy u cest): koruna před rybářem ho schová
         okoli = shapely.union_all([Point(s[0], s[1]).buffer(30) for s in out['breh']])   # vysoký strom zakryje rybáře až z ~30 m
         shapely.prepare(okoli)
         strom_u = shapely.STRtree([Point(s[0], s[1]) for s in out['breh']])
-        out['stromy'] = [t for t in stromy if okoli.contains(Point(t[0], t[1])) and any(   # jen stromy na straně ke kameře (od jihozápadu), za rybářem jen do 6 m
-            (t[0] - s[0]) + (t[1] - s[1]) < 0 or math.hypot(t[0] - s[0], t[1] - s[1]) < 6 for s in (out['breh'][k] for k in strom_u.query(Point(t[0], t[1]), 'dwithin', 30)))]
+        # po čtvercích do site/doplnky/rybari/stromy_<i>_<j>.json: prohlížeč je stáhne, až je rybář vidět zblízka; st[k] = čtverce stromů k-tého místa na břehu
+        cil = Path(ctx['site_dir'], 'doplnky', ctx['plugin_id'])
+        cil.mkdir(parents=True, exist_ok=True)
+        for c, vse in stromy.items():
+            t = [t for t in vse if okoli.contains(Point(t[0], t[1])) and any(   # jen stromy na straně ke kameře (od jihozápadu), za rybářem jen do 6 m
+                (t[0] - s[0]) + (t[1] - s[1]) < 0 or math.hypot(t[0] - s[0], t[1] - s[1]) < 6 for s in (out['breh'][k] for k in strom_u.query(Point(t[0], t[1]), 'dwithin', 30)))]
+            if not t:
+                continue
+            txt = json.dumps(t, separators=(',', ':'))
+            (cil / f'stromy_{c[0]}_{c[1]}.json').write_text(txt, encoding='utf-8')
+            k = f'{c[0]}_{c[1]}'
+            out['stromy'][k] = hashlib.md5(txt.encode()).hexdigest()[:8]
+            cx, cy = geo.chunk_center(c)
+            for n, s in enumerate(out['breh']):
+                if abs(cx - s[0]) < geo.HALF + 30 and abs(cy - s[1]) < geo.HALF + 30:
+                    out['st'][n].append(k)
     out['pocet'] = {k: int((raw.get('pocet') or {}).get(k, v)) for k, v in POCET.items()}
     return out
 
