@@ -1,0 +1,33 @@
+// dashboard památek: nové endpointy serveru (stav, adresy, kandidáti, fronta, výpis) na dočasném kořeni, model = /usr/bin/false
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import net from 'node:net';
+
+const R = fs.mkdtempSync(path.join(os.tmpdir(), 'pams-'));
+const w = (f, d) => { fs.mkdirSync(path.dirname(path.join(R, f)), { recursive: true }); fs.writeFileSync(path.join(R, f), JSON.stringify(d)); };
+w('pamatky/seznam.json', ['a']); w('pamatky/a.json', { nazev: 'Áčko' });
+w('pamatky/kandidati.json', [{ slug: 'a', nazev: 'Áčko' }, { slug: 'b', nazev: 'Béčko', adresa: 'Ulice 2', druh: 'osm', oids: ['x'] }]);
+w('site/search.json', [['Ulice 1', 'c0_0', 1, 2, 5], ['Kostel', 'c0_0', 1, 2, null], ['Ulice 1', 'c0_0', 1, 2, 6]]);
+const port = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const srv = spawn(process.execPath, [new URL('../nastroje/pamatky_server.mjs', import.meta.url).pathname], { env: { ...process.env, IZO_ROOT: R, PORT: String(port), IZO_CLAUDE: '/usr/bin/false' }, stdio: ['ignore', 'pipe', 'inherit'] });
+await new Promise((r) => srv.stdout.once('data', r));
+const U = `http://127.0.0.1:${port}`;
+const post = (u, b, h = {}) => fetch(U + u, { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(b) });
+try {
+  const st = await (await fetch(U + '/stav.json')).json();
+  assert.deepEqual(st.pocty, { novy: 1 }); assert.equal(st.fronta.bezi, false);
+  assert.deepEqual(await (await fetch(U + '/adresy.json')).json(), ['Ulice 1'], 'jen adresy budov, bez duplicit');
+  assert.deepEqual(await (await fetch(U + '/kandidati.json')).json(), [{ slug: 'b', nazev: 'Béčko', adresa: 'Ulice 2', druh: 'osm' }]);
+  assert.equal((await fetch(U + '/pridat', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' })).status, 415);
+  assert.equal((await post('/pridat', { slug: 'a' }, { origin: 'https://zlo.example' })).status, 403);
+  assert.equal((await post('/zarad', { slug: '../x' })).status, 400);
+  assert.equal((await fetch(U + '/log/neexistuje')).status, 404);
+  assert.equal((await fetch(U + '/log/..%2Fx')).status, 400);
+  assert.deepEqual(await (await post('/pridat', { slug: 'a' })).json(), { slug: 'a' });
+  assert.equal((await post('/fronta', { akce: 'spust' })).status, 200);
+  assert.equal((await (await fetch(U + '/stav.json')).json()).fronta.bezi, true);
+  // předělat s komentářem = zpátky do fronty
+  assert.equal((await post('/rozhodnuti', { slug: 'a', stav: 'predelat', komentar: 'tmavší střecha' })).status, 200);
+  const p = (await (await fetch(U + '/stav.json')).json()).fronta.polozky.find((x) => x.slug === 'a');
+  assert.ok(p, 'položka ve frontě');
+} finally { srv.kill(); fs.rmSync(R, { recursive: true }); }

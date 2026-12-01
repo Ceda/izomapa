@@ -2,8 +2,10 @@
 import json, os, sys, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'pamatky'))
-import sestav  # noqa: E402  (při importu přejde do kořene repa, test pak do dočasného adresáře)
+import importlib.util  # noqa: E402
+# vlastní jméno modulu: web/sestav.py se v jiných testech importuje taky jako „sestav“
+_spec = importlib.util.spec_from_file_location('pamatky_sestav', os.path.join(ROOT, 'pamatky/sestav.py'))
+sestav = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(sestav)  # při importu přejde do kořene repa, test pak do dočasného adresáře
 
 B = [{'oid': 'aaa-1', 'addr': ['Náměstí 1'], 'lat': 50.1, 'lon': 14.1},
      {'oid': 'bbb-2', 'addr': ['Náměstí 2'], 'lat': 50.2, 'lon': 14.2},
