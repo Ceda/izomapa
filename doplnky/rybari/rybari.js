@@ -37,7 +37,8 @@
       const D = api.getPluginData(ID);
       if (!D) return;
       const toImg = api.toImg, gz = api.gz, N = D.pocet || {};
-      api.addTrees?.(D.stromy);                              // stromy u rybářů (data čtverců mají jen stromy u cest)
+      // stromy u rybářů (data čtverců mají jen stromy u cest): soubory po čtvercích, stáhnou se, až je rybář vidět zblízka
+      const maStromy = new Set(), stromy = (o) => { for (const k of o.k === 'breh' ? D.st?.[o.i] || [] : []) if (!maStromy.has(k)) { maStromy.add(k); fetch(`doplnky/${ID}/stromy_${k}.json?${D.stromy[k]}`).then((r) => (r.ok ? r.json() : [])).then(api.addTrees).catch(() => {}); } };
       const breh = (D.breh || []).map(([x, y, wx, wy, L], i) => ({ k: 'breh', i, x, y, w: [wx, wy], L }));
       const lodky = (D.lodky || []).map(([x, y, h], i) => ({ k: 'lodky', i: 5000 + i, x, y, h, c: BOAT[i % BOAT.length], two: rnd(5000 + i) < 0.5 }));
       const led = (D.led || []).map(([x, y, a], i) => ({ k: 'led', i: 9000 + i, x, y, w: [Math.cos(a), Math.sin(a)], L: 0.7 }));
@@ -169,7 +170,7 @@
         for (const o of winter ? led : [...breh, ...lodky]) {
           if (!here(o, now, share)) continue;
           const z = gz(o.x, o.y), ip = toImg(o.x, o.y, z);
-          if (view.vis(ip[0], ip[1], 80)) list.push([o, ip, z]);
+          if (view.vis(ip[0], ip[1], 80)) { stromy(o); list.push([o, ip, z]); }
         }
         list.sort((a, b) => a[1][1] - b[1][1]);
         const O = toImg(0, 0, 0), mpx = Math.max(...[[1, 0], [0, 1]].map(([x, y]) => { const p = toImg(x, y, 0); return Math.hypot(p[0] - O[0], p[1] - O[1]); })) * sx;
