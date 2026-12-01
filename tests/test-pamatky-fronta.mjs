@@ -88,9 +88,12 @@ const pol = (F, s) => F.stav().polozky.find((x) => x.slug === s);
 // restart: běžící položka se vrátí do fronty
 {
   const R = novyKoren();
-  fs.writeFileSync(path.join(R, 'podklady-soukrome/pamatky/fronta.json'), JSON.stringify({ polozky: [{ slug: 'a', stav: 'bezi', kroky: [] }] }));
+  fs.writeFileSync(path.join(R, 'podklady-soukrome/pamatky/fronta.json'), JSON.stringify({ polozky: [{ slug: 'b', stav: 'ceka', kroky: [{ id: 'model', stav: 'bezi', od: 1 }] }, { slug: 'a', stav: 'bezi', krok: 'model', kroky: [{ id: 'zalozeni', stav: 'hotovo' }, { id: 'model', stav: 'bezi', od: 1 }] }] }));
   const F = new Fronta({ root: R, spawn: falesny(R) });
   assert.equal(pol(F, 'a').stav, 'ceka');
+  assert.deepEqual(pol(F, 'a').kroky.map((k) => k.stav), ['hotovo', 'ceka'], 'přerušený krok čeká, neběží');
+  assert.equal(pol(F, 'a').kroky[1].od, undefined); assert.equal(pol(F, 'a').krok, null);
+  assert.equal(pol(F, 'b').kroky[0].stav, 'ceka', 'i u čekající položky z dřívějška');
 }
 // model bez .js = chyba, další položka pokračuje; claude chybí; zastavení
 {
