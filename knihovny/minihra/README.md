@@ -25,6 +25,7 @@ api.onFrame((ctx, view) => {
 });
 hra.hint('Zasekni!');          // změní řádek nápovědy (start ho vrátí na napoveda)
 hra.ovladani(el);              // vlastní ovládání (kormidlo, páka) místo šipek; hra.drz('left', true) drží klávesu
+                               // pravidlo: každá hra má vlastní pult (ovladače podle toho, co hráč dělá, přístroje, velké tlačítko podle fáze), ne jen kříž šipek; viz CLAUDE.md
 hra.best(body);                // rekord (vyšší je lepší), bez čísla jen přečte (0 = zatím žádný)
 hra.best(sekundy, { nizsi: true });   // rekord, kde je lepší nižší hodnota (čas závodu); bez rekordu vrátí null
 hra.vysledek(body, { tabulka: 'lochneska-2026-w49', tez: ['lochneska'] });   // žebříček; tez = po zápisu totéž i do dalších tabulek
