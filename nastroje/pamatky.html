@@ -69,8 +69,11 @@
   .act textarea { flex: 1 1 100%; min-height: 38px; }
   /* fronta: řada kroků s pixelovým pruhem */
   .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px; }
-  .step { border: 2px solid var(--edge); background: var(--night); padding: 3px 4px; font: 12px var(--display); text-align: center; position: relative; overflow: hidden; min-width: 0; }
-  .step small { display: block; font: 11px var(--body); color: var(--muted); }
+  .step { border: 2px solid var(--edge); background: var(--night); padding: 4px 4px 6px; font: 12px var(--display); text-align: center; position: relative; overflow: hidden; min-width: 0;
+    display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  .step b { font-weight: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .step small { font: 11px var(--body); color: var(--muted); white-space: nowrap; }
+  .step.hotovo small { color: var(--grass); } .step.chyba small { color: #ff9b85; } .step.bezi small { color: var(--lamp); }
   .step.hotovo { border-color: var(--grass); color: var(--grass); } .step.preskoceno { color: var(--muted); border-style: dashed; }
   .step.chyba { border-color: var(--tile); color: #ff9b85; }
   .step.bezi { border-color: var(--lamp); color: var(--lamp); }
@@ -219,7 +222,9 @@ function kartaFronty(e) {
   const f = e.fronta, c = document.createElement('article'); c.className = 'card'; c.dataset.slug = e.slug;
   const krok = (k) => {
     const t = k.od ? cas((k.do || Date.now()) - k.od) : '';
-    return `<div class="step ${k.stav}" title="${esc(KROKY[k.id])}: ${esc(k.stav)}">${k.stav === 'hotovo' ? '✓ ' : k.stav === 'chyba' ? '✗ ' : ''}${esc(KROKY[k.id])}<small>${k.stav === 'preskoceno' ? 'přeskočeno' : k.stav === 'bezi' ? t : k.stav === 'hotovo' ? t : k.stav === 'chyba' ? 'chyba' : 'čeká'}</small></div>`;
+    // název nahoře, stav pod ním: ať jsou všechny boxy stejně a nic se nezalamuje
+    const stav = { hotovo: `✓ ${t || 'hotovo'}`, chyba: '✗ chyba', bezi: t || 'běží', preskoceno: 'přeskočeno' }[k.stav] || 'čeká';
+    return `<div class="step ${k.stav}" title="${esc(KROKY[k.id])}: ${esc(stav)}"><b>${esc(KROKY[k.id])}</b><small>${esc(stav)}</small></div>`;
   };
   c.innerHTML = `<div class="head"><b>${esc(e.nazev)}</b><span class="tag">${esc(e.stitek)}</span>${e.adresa ? `<span class="meta">${esc(e.adresa)}</span>` : ''}</div>
     <div class="steps">${(f.kroky || []).map(krok).join('')}</div>

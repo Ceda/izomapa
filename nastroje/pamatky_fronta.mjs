@@ -32,7 +32,8 @@ export class Fronta {
     let ul = [], m = ''; try { ({ polozky: ul = [], model: m = '' } = JSON.parse(fs.readFileSync(this.F, 'utf8'))); } catch {}
     this.model = MODELY.includes(m) ? m : '';
     // po restartu serveru nic neběží: rozpracované zpátky do fronty
-    this.polozky = (Array.isArray(ul) ? ul : []).filter((x) => SLUG.test(x?.slug)).map((x) => (x.stav === 'bezi' ? { ...x, stav: 'ceka' } : x));
+    this.polozky = (Array.isArray(ul) ? ul : []).filter((x) => SLUG.test(x?.slug)).map((x) => ({ ...x, ...(x.stav === 'bezi' ? { stav: 'ceka', krok: null } : {}),
+      kroky: (x.kroky || []).map(({ od, do: _, ...k }) => (k.stav === 'bezi' ? { ...k, stav: 'ceka' } : { ...k, od, do: _ })) }));
     this.aktivni = false; this.bezi = new Map(); this.zamek = Promise.resolve();
     this.uloz();
   }
