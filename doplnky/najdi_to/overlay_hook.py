@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 from pathlib import Path
 from typing import Any
@@ -58,8 +59,8 @@ def _project_postava(raw: Any, project_xy) -> dict[str, Any] | None:
 
 def _project_oblast(v: Any, mpp: float, project_xy) -> dict[str, Any] | None:
     """Kruh oblasti keše [lat, lon, poloměr m] -> {stred, r_px}; autor ho zadává zvlášť, aby neprozradil polohu keše."""
-    if not isinstance(v, (list, tuple)) or len(v) < 3 or not all(isinstance(c, (int, float)) for c in v[:3]):
-        return None
+    if not isinstance(v, (list, tuple)) or len(v) < 3 or not all(isinstance(c, (int, float)) and math.isfinite(c) for c in v[:3]) or v[2] <= 0:
+        return None   # NaN by rozbil JSON pro prohlížeč, záporný poloměr shazuje ctx.arc
     return {'stred': list(project_xy(float(v[0]), float(v[1]))), 'r_px': round(float(v[2]) / mpp, 1)}
 
 

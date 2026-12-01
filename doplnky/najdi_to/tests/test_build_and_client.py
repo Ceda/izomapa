@@ -102,6 +102,14 @@ class TestNajdiToBuildAndClient(unittest.TestCase):
             self.assertTrue(all(ch == '.' or ch in postava['barvy'] for row in postava['sprite'] for ch in row))
             self.assertTrue((tmp / 'site/doplnky/najdi_to/postava.js').is_file())
 
+    def test_neplatny_polomer_oblasti(self):
+        sys.path.insert(0, str(PLUGIN_DIR))
+        from overlay_hook import _project_oblast
+        for r in (-50, 0, float('nan'), float('inf')):
+            self.assertIsNone(_project_oblast([50.0, 15.0, r], 0.2, _dummy_project_xy), r)
+        self.assertIsNone(_project_oblast([float('nan'), 15.0, 50], 0.2, _dummy_project_xy))
+        self.assertEqual(_project_oblast([50.0, 15.0, 50], 0.2, _dummy_project_xy)['r_px'], 250.0)
+
     def test_kese_v_datech(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
