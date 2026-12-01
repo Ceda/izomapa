@@ -1,0 +1,9 @@
+{
+  "id": "seskok",
+  "name": "Seskok z An-2",
+  "version": "1.0.0",
+  "description": "Minihra: seskok padákem z An-2 na kříž místa seskoků z doplňku letiste (dz). Výskok, volný pád, otevření padáku a řízení na kříž ve skutečném větru, body podle vzdálenosti dopadu. Ilustrační hra, jen ve dne a za sucha.",
+  "libs": ["minihra", "profanity"],
+  "scripts": ["seskok.js"],
+  "styles": []
+}
