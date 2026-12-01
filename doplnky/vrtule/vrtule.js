@@ -39,9 +39,21 @@
     }
   };
 
+  // Sjednocení orientace vrcholů podcest na stejné znaménko (CW), aby se v jednom nonzero ctx.fill() nevyrušily dírou
   const addPolyPath = (ctx, pts) => {
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    const n = pts.length;
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      s += a[0] * b[1] - b[0] * a[1];
+    }
+    if (s >= 0) {
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < n; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    } else {
+      ctx.moveTo(pts[n - 1][0], pts[n - 1][1]);
+      for (let i = n - 2; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1]);
+    }
     ctx.closePath();
   };
 
@@ -57,7 +69,7 @@
       onKey = (e) => { if (e.key === 'Escape' && pop) closePop(); };
       onPtr = (e) => { if (pop && !pop.contains(e.target)) closePop(); };
       addEventListener('keydown', onKey);
-      document.getElementById('osd')?.addEventListener('pointerdown', onPtr);
+      document.addEventListener('pointerdown', onPtr);
 
       // Předpočet neměnné výšky paty, náboje a koncové výšky stínu na terénu (bez zbytečných volání gz() v onFrame)
       const state = D.vrtule.map((v, i) => {
@@ -320,8 +332,7 @@
           return false;
         }
 
-        const card = document.getElementById('card');
-        if (card) card.hidden = true;
+        document.getElementById('cardClose')?.click();
         pop = document.createElement('div');
         pop.style.cssText = 'position:fixed;z-index:50;max-width:280px;padding:9px 11px;border-radius:6px;background:rgba(24,26,32,.94);color:#f2f2ee;'
           + 'font:13px/1.38 system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.45)';
@@ -366,7 +377,7 @@
       if (unsub) unsub();
       if (unsubClick) unsubClick();
       if (onKey) removeEventListener('keydown', onKey);
-      if (onPtr) document.getElementById('osd')?.removeEventListener('pointerdown', onPtr);
+      if (onPtr) document.removeEventListener('pointerdown', onPtr);
       if (pop) { pop.remove(); pop = null; }
     },
   });
