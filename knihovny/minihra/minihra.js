@@ -88,6 +88,18 @@
     if (!souhrnEl) { souhrnEl = el('div', 'minihra-souhrn'); souhrnEl.setAttribute('role', 'status'); souhrnEl.addEventListener('click', () => { souhrnEl.hidden = true; }); document.body.append(souhrnEl); }
     souhrnEl.textContent = t; souhrnEl.hidden = false; clearTimeout(souhrnT); souhrnT = setTimeout(() => { souhrnEl.hidden = true; }, 7000);
   }
+  // přepne pohled tak, aby hra šla hrát (odkaz ?hra= z novinek): den, jasno, a když to nestačí, první období, kde jde
+  function priprav(o) {
+    const klik = (sel) => document.querySelector(sel)?.click(), pred = document.querySelector('[data-s][aria-pressed="true"]')?.dataset.s;
+    const noc = document.getElementById('night');
+    if (noc && +noc.value > 0) { noc.value = 0; noc.dispatchEvent(new Event('input')); }
+    klik('[data-w="clear"]');
+    if (!o.dostupna()) for (const s of ['summer', 'winter', 'spring', 'autumn']) { klik(`[data-s="${s}"]`); klik('[data-w="clear"]'); if (o.dostupna()) break; }
+    if (o.dostupna()) {
+      const ob = document.querySelector('[data-s][aria-pressed="true"]');
+      ukazSouhrn(`${o.nazev}: přepnuto na den a jasno${ob && ob.dataset.s !== pred ? `, ${ob.textContent.trim().toLowerCase()}` : ''}, ať jde hrát.`);
+    }
+  }
   function zaregistruj(api, hra, o) {
     if (!menu) {
       menuBtn = el('button', 'px-btn minihra-btn', '🎮'); menuBtn.type = 'button'; menuBtn.title = 'Minihry'; menuBtn.setAttribute('aria-label', 'Minihry');
@@ -188,8 +200,11 @@
     zaregistruj(api, hra, o);
     end.addEventListener('click', () => hra.stop());
     if (o.dostupna) setInterval(() => { if (hra.active && !o.dostupna()) hra.stop(); }, 1000);
-    if (new URLSearchParams(location.search).get('hra') === o.id) {   // ?hra=<id>: hra se spustí sama (zkoušení), až bude dostupná (nejvýš ~10 s)
-      const zkus = (n) => { hra.start(); if (!hra.active && n < 10) setTimeout(zkus, 1000, n + 1); };
+    if (new URLSearchParams(location.search).get('hra') === o.id) {   // ?hra=<id>: hra se spustí sama; když v pohledu nejde, přepne den, jasno a období
+      const zkus = (n) => {
+        if (n === 1 && o.dostupna && !o.dostupna()) priprav(o);
+        hra.start(); if (!hra.active && n < 10) setTimeout(zkus, 1000, n + 1);
+      };
       setTimeout(zkus, 1500, 1);
     }
     return hra;
