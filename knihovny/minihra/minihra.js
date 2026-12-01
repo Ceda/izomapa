@@ -14,16 +14,24 @@
   function seznam() {
     const ul = menu.querySelector('ul'); ul.replaceChildren();
     // dlaždice v mřížce: hratelné první, popis v bublině (title), u nehratelných kdy se hraje
-    const vse = hry.map((x) => ({ ...x, ok: x.hra.active || !x.o.dostupna || x.o.dostupna() }));
+    const vse = hry.map((x) => ({ ...x, ok: x.hra?.active || !x.o.dostupna || x.o.dostupna() }));
     for (const { hra, o, ok } of [...vse.filter((x) => x.ok), ...vse.filter((x) => !x.ok)]) {
-      const li = el('li', 'minihra-polozka' + (ok ? '' : ' nejde')), b = el('button', 'px-btn', hra.active ? 'Konec' : 'Hrát');
+      // externí hra (odkaz): tlačítko je odkaz do nové záložky a dlaždice říká, kam vede
+      const li = el('li', 'minihra-polozka' + (ok ? '' : ' nejde')), b = hra ? el('button', 'px-btn', hra.active ? 'Konec' : 'Hrát') : el('a', 'px-btn', 'Hrát ↗');
       const popis = typeof o.popis === 'function' ? o.popis() : o.popis, tl = el('div', 'minihra-tl');
       li.append(el('span', 'minihra-ikona', o.ikona), el('b', '', o.nazev));
       li.dataset.hra = o.id;                             // knihovna zivi_hraci sem doplní, kdo hru právě hraje
-      if (popis) li.title = popis;
+      if (popis) li.append(el('span', 'minihra-popis', popis));   // popis u všech her, kdy se hraje jen u nehratelných
       if (!ok) li.append(el('span', 'minihra-kdy', o.kdy || 'Teď se hrát nedá.'));
-      b.type = 'button'; b.disabled = !ok; b.setAttribute('aria-label', `${hra.active ? 'Konec' : 'Hrát'}: ${o.nazev}`);
-      b.addEventListener('click', () => { menu.close(); hra.active ? hra.stop() : hra.start(); });
+      if (hra) {
+        b.type = 'button'; b.disabled = !ok; b.setAttribute('aria-label', `${hra.active ? 'Konec' : 'Hrát'}: ${o.nazev}`);
+        b.addEventListener('click', () => { menu.close(); hra.active ? hra.stop() : hra.start(); });
+      } else {
+        const host = new URL(o.url).host;
+        b.href = o.url; b.target = '_blank'; b.rel = 'noopener'; b.setAttribute('aria-label', `Hrát: ${o.nazev} (externí hra na ${host}, otevře se nová záložka)`);
+        b.addEventListener('click', () => { menu.close(); stat(`${o.nazev}: odkaz`); });
+        li.append(el('span', 'minihra-kdy', `Externí hra na ${host}`));
+      }
       if (ok) tl.append(b);
       // jedno 🏆 na hru; víc tabulek (o.zebricek.tabulky = [[id, popisek]]) přepínají záložky v žebříčku
       if (zbOk !== false && o.zebricek) {
@@ -187,6 +195,9 @@
       hint(text) { hint.textContent = text || ''; hint.hidden = !text; },
       // kamera za hráčem (svět v m); zoom = přiblížení jako u api.panTo, bez něj zůstane
       follow(x, y, z, zoom) { const [ix, iy] = api.toImg(x, y, z ?? api.gz(x, y)); api.panTo(ix, iy, zoom, false); },
+      // zoom podle výšky: m = metry na pixel obrazovky (cíl), dt = s od minula; ke kamerě se blíží plynule (~1 s), ať nečuká ve volném pádu
+      // a ruční přiblížení kolečkem se pomalu vrátí
+      zoomM(m, dt) { const cam = api.getCam(), cil = cam.w * cam.mpp / (m / 0.45 * 420), z = api.getView().zoom; return z * (cil / z) ** Math.min(1, dt * 1.2); },
       best(score, { nizsi = false } = {}) {               // rekord v tomto prohlížeči; bez score jen přečte (nizsi bez rekordu: null)
         const k = 'izomapa-minihra-' + o.id; let v = null;
         try { v = localStorage.getItem(k); } catch {}
@@ -210,8 +221,11 @@
     return hra;
   }
 
+  // externí hra: jen dlaždice v nabídce s odkazem ven (o = { id, ikona, nazev, popis, url: 'https://…' })
+  const odkaz = (api, o) => { if (/^https:\/\//.test(o.url || '')) zaregistruj(api, null, o); };
+
   Izomapa.registerLib('minihra', {
-    create, ikona: (id) => hry.find((h) => h.o.id === id)?.o.ikona,
+    create, odkaz, ikona: (id) => hry.find((h) => h.o.id === id)?.o.ikona,
     // jde hra teď hrát v pohledu tohohle návštěvníka (období, denní doba, počasí)? neznámá hra = ano
     dostupna: (id) => { const o = hry.find((h) => h.o.id === id)?.o; return !o?.dostupna || !!o.dostupna(); },
   });

@@ -1,0 +1,9 @@
+{
+  "id": "externi_hry",
+  "name": "Externí hry",
+  "version": "1.0.0",
+  "description": "Hry na jiných webech v nabídce 🎮 Minihry: dlaždice s ikonou, názvem a popisem, tlačítko Hrát ↗ otevře hru v nové záložce a dlaždice ukáže, na jakém webu hra běží.",
+  "hook": "overlay_hook.py",
+  "libs": ["minihra"],
+  "scripts": ["externi_hry.js"]
+}

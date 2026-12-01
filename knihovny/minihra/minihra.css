@@ -58,3 +58,5 @@ dialog.minihra-menu ul { list-style: none; padding: 0; margin: 0; display: grid;
 .minihra-zb-msg { flex-basis: 100%; font-size: .8rem; color: var(--lamp, #f2c66d); }
 .minihra-zb-top { margin: 6px 0; padding-left: 26px; font-variant-numeric: tabular-nums; }
 .minihra-zb-top li.ja { color: var(--lamp, #f2c66d); font-weight: 600; }
+.minihra-tl a.px-btn { text-decoration: none; box-sizing: border-box; }
+.minihra-polozka .minihra-popis { color: var(--muted, #a9b3c4); font-size: .75rem; line-height: 1.3; }
