@@ -1,5 +1,5 @@
 """sestav.py --adresa: založení stavby v dashboardu podle adresy (pamatky/sestav.py novy_z_adresy)"""
-import json, os, sys, tempfile, unittest
+import json, os, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 import importlib.util  # noqa: E402
