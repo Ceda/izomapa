@@ -1,4 +1,5 @@
 {
- "pozn": "Ukázka pro doplněk zivi_hraci (Živí hráči): zkopírovat do assets/doplnky/zivi_hraci.json (tím se doplněk zapne). url = adresa serveru ze zavody/ (wss://… nebo cesta vedle mapy); bez ní api/hraci vedle mapy (Pages Function functions/api/hraci.js nebo route workeru). Návod v zavody/README.md.",
- "url": "api/hraci"
+ "pozn": "Ukázka pro doplněk zivi_hraci (Živí hráči): zkopírovat do assets/doplnky/zivi_hraci.json (tím se doplněk zapne). url = adresa serveru ze zavody/ (wss://… nebo cesta vedle mapy); bez ní api/hraci vedle mapy (Pages Function functions/api/hraci.js nebo route workeru). Návod v zavody/README.md. agenti = adresa her pro AI agenty (https://<worker>/agent/<host mapy>), volitelné: build pak zapíše site/llms.txt.",
+ "url": "api/hraci",
+ "agenti": "https://moje-mesto-hraci.example.workers.dev/agent/moje-mesto.cz"
 }

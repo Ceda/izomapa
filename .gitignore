@@ -64,3 +64,6 @@ hlaseni/wrangler.jsonc
 zavody/wrangler.jsonc
 wrangler.toml
 !hlaseni/migrations/*.sql
+
+# hry pro agenty: logika miniher vyříznutá při stavbě workeru (zavody/sestav-hry.mjs)
+zavody/hry/_gen/
