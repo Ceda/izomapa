@@ -32,3 +32,13 @@ Doplněk využívá sdílené knihovny z `knihovny/` (`profanity` a `server_clie
   - Tajné souřadnice cílů se uloží do `site_server/server_data/najdi_to.targets.json` (mimo veřejný `site/`, včetně `.htaccess`).
   - PHP adaptér `doplnky/najdi_to/server/php/najdi_to.php` se automaticky zkopíruje do `site/api/najdi_to.php`.
 - Při prvním požadavku si `najdi_to.php` automaticky vygeneruje tajný HMAC klíč do `site_server/server_data/najdi_to.secret` a SQLite databázi `site_server/server_data/najdi_to.sqlite` (příp. JSON fallback), takže funguje ihned po nahrání `site/` a `site_server/` na PHP hosting. Volitelně lze vytvořit vlastní `site/api/config.php` podle `config.sample.php` (pro vlastní `secret_key`, `admin_key` pro `?audit=1` nebo jiné cesty).
+
+## Najdi postavu (týdenní kolo)
+
+Volitelný klíč `postava` v `assets/doplnky/najdi_to.json` (jde i bez `levels`, ukázka `priklady/najdi_macha.json`): pixelová postava se každý týden (od pondělí podle pražského data, všichni vidí totéž) schová na dalším místě ze seznamu, dokola. Kreslí se jen zblízka jako chodci (bod 10 cm), a když je přiblížený pohled u ní, ukáže se zelená lišta s nápovědou místa. Klik na postavu = nález (pamatuje si prohlížeč, žebříček ani server se nepoužívají). Tlačítko v liště ukáže úvod a nápovědu týdne.
+
+- `nazev` (4. pád: „Najdi Máchu“), `uvod`, `ikona`,
+- `sprite`: řádky znaků, jeden znak = bod 10 cm, `.` průhledný, nohy na posledním řádku; `barvy` {znak: barva},
+- `mista` [{`lat`, `lon`, `napoveda`, volitelně `text` po nalezení}]: místo na volné zemi (postava se kreslí bez zákrytu, v domě by stála na střeše), ověř na ortofotu ČÚZK.
+
+Polohy postavy jsou v `site/overlay.json` vždy veřejné (prohlížeč ji musí nakreslit), i v režimu `server`.

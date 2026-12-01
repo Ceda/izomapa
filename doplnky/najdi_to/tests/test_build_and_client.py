@@ -83,6 +83,24 @@ class TestNajdiToBuildAndClient(unittest.TestCase):
         ):
             self.assertIn(token, js)
 
+    def test_postava_bez_urovni(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            (tmp / 'assets/doplnky').mkdir(parents=True)
+            shutil.copy2(PLUGIN_DIR / 'priklady/najdi_macha.json', tmp / 'assets/doplnky/najdi_to.json')
+            out = plugins.load_and_run_plugins(
+                {'nazev': 'TestMěsto'}, {'mpp': 0.2, 'w': 4000, 'h': 2000}, _dummy_project_xy,
+                assets_dir=tmp / 'assets', site_dir=tmp / 'site', build_dir=tmp / 'build',
+                plugins_dir=ROOT / 'doplnky', libs_dir=ROOT / 'knihovny',
+            )
+            postava = out['najdi_to']['data']['postava']
+            self.assertEqual(out['najdi_to']['data']['levels'], [])
+            self.assertGreaterEqual(len(postava['mista']), 8)
+            self.assertEqual(len(postava['mista'][0]['xy']), 2)
+            self.assertNotIn('lat', postava['mista'][0])
+            self.assertTrue(all(ch == '.' or ch in postava['barvy'] for row in postava['sprite'] for ch in row))
+            self.assertTrue((tmp / 'site/doplnky/najdi_to/postava.js').is_file())
+
     def test_client_and_server_build_hooks_with_shared_libs(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
