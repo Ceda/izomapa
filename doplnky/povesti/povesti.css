@@ -1,0 +1,12 @@
+.pov-box { margin: 6px 0 0; }
+.pov-box img { display: block; width: min(100%, 260px); height: auto; margin-inline: auto !important; image-rendering: pixelated; border-radius: 4px; margin: 4px 0 6px; }
+.pov-box p { margin: 0 0 4px; }
+.pov-tag { display: inline-block; font-size: .7rem; padding: 1px 6px; border-radius: 9px; margin-left: 6px; vertical-align: middle; color: #fff; }
+.pov-tag.dolozena { background: #2e7d4f; } .pov-tag.stredni { background: #b07a1e; } .pov-tag.slaba { background: #8a8a8a; }
+.pov-zdroj { font-size: .75rem; opacity: .8; }
+.pov-zdroj a { margin-right: 8px; }
+.pov-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pov-nav button:disabled { opacity: .4; }
+.pov-pocet { font-size: .8rem; opacity: .75; }
+.pov-tag { margin-left: 0; }
+.pov-pozn { margin-top: 8px; }

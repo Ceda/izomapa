@@ -1,0 +1,9 @@
+{
+  "id": "povesti",
+  "name": "Pověsti",
+  "version": "1.0.0",
+  "description": "Místní pověsti (assets/doplnky/povesti.json): svitek u místa (zdálky menší s názvem), přepínač „Pověsti“ ve Vrstvách a průvodce 📜 v liště: karta s jednou pověstí, pixelovým obrázkem, štítkem doloženosti a zdroji, Předchozí/Další přesune mapu na místo.",
+  "hook": "overlay_hook.py",
+  "scripts": ["povesti.js"],
+  "styles": ["povesti.css"]
+}
