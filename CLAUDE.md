@@ -170,6 +170,14 @@ Ukazuj uživateli výřezy před a po.
   Při nasazení uživateli řekni, ať nastaví i tajný `SALT` (`npx wrangler secret put SALT`, dlouhý náhodný řetězec):
   bez něj se otisk IP počítá s veřejnou výchozí solí a z uniklé databáze jde IP dopočítat. `TURNSTILE_SECRET` nezapínej,
   formulář v mapě neposílá token a všechna hlášení by pak selhala.
+- **Anonymní statistika návštěv** (volitelné): `"statistika": true` v `mesto.json`. Prohlížeč (`web/js/58-statistika.js`)
+  jen sčítá: zařízení (mobil/počítač), hodinu příchodu, odkud lidé přišli (doména), aktivní sekundy, délku návštěvy po
+  skupinách, kliknutí na ovládání, otevřené karty budov a míst, vybrané výsledky hledání a mřížku pohledu a kliknutí do mapy
+  (pro heatmapu). Součty pošle `navigator.sendBeacon` při odchodu na `/api/stat` (`functions/api/stat.js`), kde se
+  zkontrolují a uloží jako jeden řádek do D1. Bez cookies, bez ID návštěvníka a bez IP, jen součty za jednu návštěvu; v nápovědě
+  se ukáže věta, že mapa anonymní statistiku sbírá. Potřebuje stejný server jako hlášení (`hlaseni/`, D1, migrace a
+  `ADMIN_PASSWORD`, README „Hlášení nepřesností“). Správce otevře mapu s `#heat=30` (dní, `0` = vše), přihlásí se heslem
+  a uvidí heatmapu kliků nebo pohledu a panel souhrnů. Nabídni to, až bude mapa veřejně. Render není potřeba, stačí `build_html.py`.
 
 ## Agenti a postupy
 
@@ -260,7 +268,7 @@ Role a postupy jsou v obyčejných návodech, takže platí pro libovolného age
   + `web/js/*.js` → `web/sestav.py` je slepí podle abecedy → `build_html.py` → `site/index.html`. Celá stránka do souboru: `python3 web/sestav.py [soubor]`.
   Skript je jedna funkce `(async () => {…})()` přes všechny soubory (začíná v `00-zaklad.js`, končí v `90-doplnky-api.js`) a sdílí proměnné,
   takže pořadí souborů je pořadí kódu. Kde co je: `00-zaklad` start, `state` · `10-vrstvy` OpenSeadragon a vrstvy čtverců, výzdoba ·
-  `20-souradnice` · `30-budovy` index a klikání · `40-karta` karta místa · `45-doplnky-klik` · `60-navigace` hledání, odkazy, ukázka ·
+  `20-souradnice` · `30-budovy` index a klikání · `40-karta` karta místa · `45-doplnky-klik` · `58-statistika` anonymní statistika (`st`, heatmapa správce `#heat`) · `60-navigace` hledání, odkazy, ukázka ·
   `65-minimapa` · `70-animace` auta (`CAR_DENS`, `VTYP`, `limitCars`), přejezdy, semafory, tramvaje, MHD, lyžaři · `75-chodci` ·
   `80-vozidla` (`vehicleSprite`, `TRAINS`) · `82-stromy-u-cest` · `84-kresleni-vozidel` (`drawVehicle`, světla, vánoční výzdoba, svíčky) · `85-sypace` ·
   `86-voda-mraky` · `87-letadla` · `88-pocasi` (déšť, úsporný režim `setEco`) · `89-kresleni` (`frame`) · `90-doplnky-api` (`window.Izomapa`, zavaděč).
