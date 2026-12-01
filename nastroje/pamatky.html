@@ -148,7 +148,7 @@
   </ul>
   <h2>Sekce</h2>
   <ul>
-    <li><b>Ve frontě / Chyba:</b> právě se zpracovává, nebo běh selhal (Výpis, Zkusit znovu).</li>
+    <li><b>Ve frontě / Chyba:</b> právě se zpracovává, nebo běh selhal (Výpis, Zkusit znovu, Odebrat z fronty; běžící stavbu nejdřív zastav).</li>
     <li><b>Ke schválení / Předělat:</b> čeká na tvé rozhodnutí, nebo na předělání.</li>
     <li><b>Model změněn – chybí snímky:</b> model je novější než snímky; tlačítko udělá jen snímky (bez modeláře, bez limitu).</li>
     <li><b>Schváleno – čeká na render / V mapě:</b> schválené před a po <code>render_mapa.sh</code>.</li>
@@ -161,7 +161,7 @@
 const SEKCE = [
   ['fronta', 'Ve frontě', 'Modelář pracuje po jedné stavbě. Fronta se po spuštění serveru nerozjede sama.'],
   ['schvalit', 'Ke schválení', 'Porovnej před a po (táhni, šipky, mezerník) a rozhodni.'],
-  ['chyba', 'Chyba', 'Běh se nepovedl. Výpis ukáže proč; Zkusit znovu ho vrátí do fronty.'],
+  ['chyba', 'Chyba', 'Běh se nepovedl. Výpis ukáže proč; Zkusit znovu ho vrátí do fronty, Odebrat z fronty ho vyřadí (soubory zůstanou).'],
   ['predelat', 'Předělat', 'Označené k předělání. S komentářem jdou do fronty samy.'],
   ['snimky', 'Model změněn – chybí snímky', 'Model je novější než snímky před/po. Snímky udělá fronta (bez modeláře).'],
   ['render', 'Schváleno – čeká na render', 'Do dlaždic je dostane pamatky/render_mapa.sh.'],
@@ -232,13 +232,14 @@ function kartaFronty(e) {
     ${f.poznamka ? `<div class="meta">Poznámka: ${esc(f.poznamka)}</div>` : ''}${f.komentar ? `<div class="meta">Předělat: ${esc(f.komentar)}</div>` : ''}
     ${f.chyba ? `<div class="err">${esc(f.chyba)}</div>` : ''}
     <div class="act">${f.stav === 'chyba' ? '<button class="btn go" data-a="znovu">↻ Zkusit znovu</button>' : '<button class="btn warn" data-a="zastav">■ Zastavit</button>'}
+      ${f.stav !== 'bezi' ? '<button class="btn" data-a="odebrat" title="Vyřadí stavbu z fronty, model ani podklady nemaže">✕ Odebrat z fronty</button>' : ''}
       <button class="btn" data-a="log">Výpis</button></div>
     <pre class="log" hidden></pre>`;
   const log = $('.log', c), nactiLog = async () => { const r = await fetch(`log/${e.slug}`, { cache: 'no-store' }); log.textContent = r.ok ? await r.text() : 'Výpis zatím není.'; log.scrollTop = log.scrollHeight; };
   if (otevreneLogy.has(e.slug)) { log.hidden = false; nactiLog(); }
   c.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => {
     if (b.dataset.a === 'log') { log.hidden = !log.hidden; log.hidden ? otevreneLogy.delete(e.slug) : (otevreneLogy.add(e.slug), nactiLog()); return; }
-    await post(b.dataset.a === 'zastav' ? 'zastav' : 'zarad', { slug: e.slug, komentar: f.komentar || '' }); obnov(true);
+    await post({ zastav: 'zastav', odebrat: 'odebrat' }[b.dataset.a] || 'zarad', { slug: e.slug, komentar: f.komentar || '' }); obnov(true);
   }; });
   return c;
 }

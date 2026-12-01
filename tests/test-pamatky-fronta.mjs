@@ -124,6 +124,19 @@ const pol = (F, s) => F.stav().polozky.find((x) => x.slug === s);
   F.zarad('a'); await dokud(() => modely().length === 4 && pol(F, 'a').stav === 'chyba');
   assert.ok(modely()[3].args[modely()[3].args.indexOf('-p') + 1].includes('užší'), 'komentář z Předělat se neztratí');
 }
+// odebrání z fronty: čekající i chybnou ano, běžící ne; soubory stavby zůstanou
+{
+  const R = novyKoren(), F = new Fronta({ root: R, spawn: falesny(R, { model: 'visi' }) });
+  await F.pridej({ slug: 'a' }); await F.pridej({ slug: 'b' });
+  assert.equal(F.odeber('b'), true); assert.equal(pol(F, 'b'), undefined);
+  F.spust(); await dokud(() => pol(F, 'a').krok === 'model');
+  assert.equal(F.odeber('a'), false, 'běžící nejde odebrat');
+  F.zastav('a'); await dokud(() => pol(F, 'a').stav === 'chyba');
+  assert.equal(F.odeber('a'), true); assert.equal(F.stav().polozky.length, 0);
+  assert.ok(fs.existsSync(path.join(R, 'pamatky/a.json')));
+  assert.equal(new Fronta({ root: R, spawn: falesny(R) }).stav().polozky.length, 0, 'odebrání přežije restart');
+  assert.equal(F.odeber('neni'), false);
+}
 // souběh: modelaru 1 = nikdy dva modely naráz
 {
   const R = novyKoren(), sp = falesny(R), F = new Fronta({ root: R, spawn: sp, modelaru: 1 });

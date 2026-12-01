@@ -89,6 +89,13 @@ export class Fronta {
     this.uloz(); this.tik(); return true;
   }
 
+  // pryč z fronty (čekající nebo chybná); soubory stavby zůstávají, stav se pak čte jen z nich
+  odeber(slug) {
+    const i = this.polozky.findIndex((p) => p.slug === slug);
+    if (i < 0 || this.polozky[i].stav === 'bezi') return false;
+    this.polozky.splice(i, 1); this.uloz(); return true;
+  }
+
   zastav(slug) {
     const x = this.polozky.find((p) => p.slug === slug); if (!x) return false;
     if (x.stav === 'ceka') { Object.assign(x, { stav: 'chyba', chyba: 'zastaveno' }); this.uloz(); return true; }
