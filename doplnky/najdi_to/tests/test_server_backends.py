@@ -212,6 +212,42 @@ class TestNajdiToServerBackends(unittest.TestCase):
                 self.assertEqual(lb_php['levels']['1'][0]['nickname'], 'PhpHledač')
                 self.assertEqual(lb_php['levels']['2'][0]['nickname'], 'PhpHledač')
 
+    def test_multi_poradi(self):
+        """Multi-keš (úroveň s multi: true) jde v pevném pořadí v Python i PHP backendu."""
+        php_bin = shutil.which('php')
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            (tmp / 'assets/doplnky').mkdir(parents=True)
+            shutil.copy2(PLUGIN_DIR / 'priklady/najdi_to.json', tmp / 'assets/doplnky/najdi_to.json')
+            targets_path = tmp / 'srv/najdi_to.targets.json'
+            (tmp / 'assets/doplnky.json').write_text(json.dumps({'najdi_to': {
+                'enabled': True, 'mode': 'server', 'server_url': 'api/najdi_to.php',
+                'private': {'server_data_out': str(targets_path)}}}), encoding='utf-8')
+            plugins.load_and_run_plugins({'nazev': 'T'}, {'mpp': 0.2, 'w': 4000, 'h': 2000}, _dummy_project_xy,
+                                         assets_dir=tmp / 'assets', site_dir=tmp / 'site', build_dir=tmp / 'build',
+                                         plugins_dir=ROOT / 'doplnky', libs_dir=ROOT / 'knihovny')
+            targets = json.loads(targets_path.read_text(encoding='utf-8'))
+            qs = next(lvl for lvl in targets['levels'] if lvl['lvl'] == 3)['questions']
+            for i, q in enumerate(qs):   # testovací projekce dá keše do jednoho pixelu: roztáhnout
+                q['xy'] = [i * 1000.0, 0.0]
+            spec = importlib.util.spec_from_file_location('najdi_to_server', PLUGIN_DIR / 'server/python/najdi_to_server.py')
+            nt_py = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(nt_py)
+            conn = sqlite3.connect(tmp / 'py.sqlite')
+            for i in range(20):
+                code, st = nt_py.handle_action({'action': 'start', 'levelId': 3}, targets, conn, 's', client_ip='1.1.1.1', now_ms=1000 + i)
+                self.assertEqual((code, st['order']), (200, [0, 1, 2]))
+            act = lambda q, t, ms: nt_py.handle_action({'action': 'verify', 'x': q['xy'][0], 'y': q['xy'][1], 'ticket': t}, targets, conn, 's', client_ip='1.1.1.1', now_ms=ms)[1]  # noqa: E731
+            self.assertFalse(act(qs[1], st['ticket'], 3000)['hit'])
+            self.assertTrue(act(qs[0], st['ticket'], 6000)['hit'])
+            conn.close()
+            if php_bin:
+                env = {**os.environ, 'NAJDI_TO_SECRET_KEY': 'k', 'NAJDI_TO_TARGETS_FILE': str(targets_path), 'NAJDI_TO_DB_PATH': str(tmp / 'php.sqlite')}
+                for _ in range(5):
+                    p = subprocess.run([php_bin, str(PLUGIN_DIR / 'server/php/najdi_to.php')], input=json.dumps({'action': 'start', 'levelId': 3}),
+                                       text=True, capture_output=True, env=env, check=False)
+                    self.assertEqual(json.loads(p.stdout)['order'], [0, 1, 2], p.stderr)
+
     def test_php_client_ip_trust_proxy(self):
         php_bin = shutil.which('php')
         if not php_bin:

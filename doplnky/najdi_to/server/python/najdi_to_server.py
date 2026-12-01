@@ -231,7 +231,8 @@ def handle_action(
             return 404, {'error': 'unknown_level'}
         qs = lvl.get('questions') or []
         order = list(range(len(qs)))
-        random.shuffle(order)
+        if lvl.get('multi') is not True:   # multi-keš: pevné pořadí
+            random.shuffle(order)
         payload = {
             'jti': secrets.token_hex(8),
             'lvl': str(lvl['lvl']),

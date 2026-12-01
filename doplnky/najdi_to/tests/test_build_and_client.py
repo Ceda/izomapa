@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -226,6 +227,7 @@ class TestNajdiToBuildAndClient(unittest.TestCase):
         import fs from 'node:fs';
         import vm from 'node:vm';
 
+        const MULTI = process.env.NT_MULTI === '1';
         const els = new Map();
         const makeEl = (tag = 'div') => {
           const listeners = new Map();
@@ -290,7 +292,10 @@ class TestNajdiToBuildAndClient(unittest.TestCase):
             profanity_filter: true,
             one_attempt_only: true,
             difficulties: { easy: { name: 'Lehká', time: 0, weather: 'clear' } },
-            levels: [{
+            levels: MULTI ? [{
+              lvl: 3, text: 'Trasa', multi: true,
+              questions: [100, 400, 700].map((x, i) => ({ id: `k${i}`, text: `Keš ${i}`, xy: [x, 200], radius_px: 50, answer: `Indicie ${i}` }))
+            }] : [{
               lvl: 1,
               text: 'Centrum',
               questions: [{ id: 'q1', text: 'Radnice?', xy: [100, 200], radius_px: 50, answer: 'Radnice' }]
@@ -335,7 +340,19 @@ class TestNajdiToBuildAndClient(unittest.TestCase):
 
         vm.runInContext(fs.readFileSync('knihovny/profanity/profanity.js', 'utf8'), ctx);
         vm.runInContext(fs.readFileSync('knihovny/server_client/server_client.js', 'utf8'), ctx);
+        // Math.random = 0: zamíchání tří otázek dá pořadí [1, 2, 0], multi musí zůstat [0, 1, 2]
+        if (MULTI) vm.runInContext('Math.random = () => 0;', ctx);
         vm.runInContext(fs.readFileSync('doplnky/najdi_to/najdi_to.js', 'utf8'), ctx);
+        if (MULTI) {
+          els.get('gameFold')?.click();
+          getEl('gameStartBtn').click();
+          await new Promise((r) => setTimeout(r, 10));
+          await clickCbs[0]({ x: 100, y: 200 });
+          assert.equal(getEl('gameProgress').textContent, '1 / 3', 'multi: první keš je první v pořadí');
+          await clickCbs[0]({ x: 700, y: 200 });
+          assert.equal(getEl('gameProgress').textContent, '1 / 3', 'multi: třetí keš před druhou nezabere');
+          process.exit(0);
+        }
 
         assert.ok(requestedLibs.includes('profanity'), 'najdi_to musí načíst knihovnu profanity');
         assert.ok(requestedLibs.includes('server_client'), 'najdi_to musí načíst knihovnu server_client');
@@ -362,14 +379,16 @@ class TestNajdiToBuildAndClient(unittest.TestCase):
 
         registeredPlugin.onDestroy();
         """
-        proc = subprocess.run(
-            [node_bin, '--input-type=module', '-e', script],
-            cwd=str(ROOT),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        for multi in ('0', '1'):
+            proc = subprocess.run(
+                [node_bin, '--input-type=module', '-e', script],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+                check=False,
+                env={**os.environ, 'NT_MULTI': multi},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
 if __name__ == '__main__':

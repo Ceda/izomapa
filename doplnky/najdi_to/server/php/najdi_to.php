@@ -336,7 +336,7 @@ function nt_handle_request(array $data, array $targetsData, PDO|string $dbPathOr
         if ($lvl === null) return [404, ['error' => 'unknown_level', 'message' => 'Úroveň neexistuje']];
         $qs = $lvl['questions'] ?? [];
         $order = count($qs) > 0 ? range(0, count($qs) - 1) : [];
-        shuffle($order);
+        if (($lvl['multi'] ?? false) !== true) shuffle($order);   // multi-keš: pevné pořadí
         $payload = [
             'jti'    => bin2hex(random_bytes(8)),
             'lvl'    => (string)$lvl['lvl'],

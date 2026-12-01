@@ -4,7 +4,7 @@ Doplněk využívá v režimu `server` JSON REST protokol (volaný na klientovi 
 
 - **Ticket**: `base64url(JSON_payload) + "." + hex(HMAC_SHA256(base64url_payload, SECRET_KEY))`
 - **Akce (`POST` JSON)**:
-  1. `start` (`levelId`, `difficulty`, `season`) -> `{ order, questionIds, ticket }`
+  1. `start` (`levelId`, `difficulty`, `season`) -> `{ order, questionIds, ticket }` (pořadí je náhodné, u úrovně s `multi: true` pevné `0..n-1`)
   2. `verify` (`x`, `y`, `ticket`) -> `{ hit, completed, elapsedMs?, targetHint?, answer?, ticket }` (při `hit: false` vrací pouze `{ hit: false, completed: false, ticket }`)
   3. `submit_level` (`nickname`, `ticket`) -> po každé dokončené úrovni zapíše přezdívku a čas do TOP 10 žebříčku dané úrovně `{ saved, levelId, timeMs, rank, entries }`
   4. `finish` (`nickname`, `tickets`) -> po splnění všech úrovní zapíše do celkového TOP 10 žebříčku a vystaví `{ saved, totalTimeMs, rank, certificateId }`

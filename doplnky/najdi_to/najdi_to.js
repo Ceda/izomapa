@@ -98,7 +98,7 @@
         activeSeason = season || 'summer';
         const n = activeLevel?.questions?.length || 0;
         order = Array.from({ length: n }, (_, i) => i);
-        for (let i = order.length - 1; i > 0; i--) {
+        for (let i = activeLevel?.multi ? 0 : order.length - 1; i > 0; i--) {   // multi-keš: pevné pořadí
           const j = Math.floor(Math.random() * (i + 1));
           [order[i], order[j]] = [order[j], order[i]];
         }
