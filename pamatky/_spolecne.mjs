@@ -50,6 +50,8 @@ export function vyrez(d) {
 // stránka render.html se scénou čtverce (q = další parametry, např. pam=vse&jen=1)
 export async function stranka(browser, port, dir, q, sezona = 'summer') {
   const page = await browser.newPage(), chyby = [];
+  // model píše agent a dashboard ho renderuje bez dozoru: stránka nesmí nic poslat mimo tento počítač
+  await page.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname) && u.protocol !== 'data:' && u.protocol !== 'blob:', (r) => r.abort());
   page.on('pageerror', (e) => chyby.push('[pageerror] ' + e.message));
   page.on('console', (m) => { const t = m.text(); if (t.startsWith('PAMATKA')) chyby.push(t); });
   await page.goto(`http://127.0.0.1:${port}/render.html?mpp=0.2&tile=1024&season=${sezona}&dir=${dir}&alpha=0&v=${Date.now()}&${q}`);

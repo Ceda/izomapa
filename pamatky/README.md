@@ -61,9 +61,11 @@ pamatky/render_mapa.sh                                # 7. render čtverců se s
    `curl -fsSL https://claude.ai/install.sh | bash`, na Windows `irm https://claude.ai/install.ps1 | iex`), přihlaste se
    `claude auth login` (předplatné Pro/Max nebo API klíč) a ověřte `claude auth status`. Dashboard stav ukáže v nápovědě
    (**? Jak to funguje**) a varuje nahoře, když `claude` chybí nebo není přihlášený. Jiná cesta k programu:
-   `IZO_CLAUDE=/cesta/ke/claude npm run pamatky`. Modelář běží s rolí `.claude/agents/modelar.md` v režimu, který bez
-   ptaní zamítne vše kromě čtení repa, zápisu `pamatky/<slug>.js` a vlastních podkladů, náhledu modelu a dohledání fotek;
-   necommituje, nenasazuje a neschvaluje. Výpis každého běhu je v `podklady-soukrome/pamatky/<slug>/beh.log`.
+   `IZO_CLAUDE=/cesta/ke/claude npm run pamatky`. Model vybíráš v hlavičce dashboardu (výchozí = model nastavený v `claude`,
+   jinak Opus, Sonnet nebo Haiku; Sonnet šetří limit). Modelář běží s rolí `.claude/agents/modelar.md` jen s nastavením repa
+   (`--setting-sources project`, povolení z `~/.claude` nedědí) v režimu, který bez ptaní zamítne vše kromě čtení repa
+   (bez `.env` a `.dev.vars`), zápisu `pamatky/<slug>.js` a vlastních podkladů, náhledu modelu a dohledání fotek;
+   necommituje, nenasazuje a neschvaluje. Náhled modelu se renderuje v prohlížeči bez přístupu mimo tento počítač. Výpis každého běhu je v `podklady-soukrome/pamatky/<slug>/beh.log`.
 7. **Do mapy** (`render_mapa.sh`): ze schválených udělá `pamatky/schvalene.json`, doplní vršky modelů pro obrys při
    najetí myší, připraví a vyrenderuje celé čtverce, kterých se schválené modely týkají (i sousedy přes šev), a obnoví
    dlaždice, náhled a klikací vrstvu. Nic nenasazuje. Jen vybrané čtverce: `CTVERCE="0,0 1,0" pamatky/render_mapa.sh`.

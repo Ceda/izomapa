@@ -9,7 +9,8 @@ export function stavStavby({ json, maJs, jsMtime, snimkyMtime, rozhodnuti, vMape
   if (fronta && (fronta.stav === 'ceka' || fronta.stav === 'bezi')) return { sekce: 'fronta', stitek: fronta.stav === 'bezi' ? 'Pracuje se' : 'Ve frontě' };
   if (fronta?.stav === 'chyba') return { sekce: 'chyba', stitek: 'Chyba' };
   const st = rozhodnuti?.stav;
-  if (st === 'predelat') return { sekce: 'predelat', stitek: 'Předělat' };
+  // Předělat platí, dokud nevzniknou nové snímky (předělaný model jde znovu ke schválení)
+  if (st === 'predelat' && !(snimkyMtime > Date.parse(rozhodnuti.kdy || 0))) return { sekce: 'predelat', stitek: 'Předělat' };
   if (st === 'ok') return vMape ? { sekce: 'mapa', stitek: 'V mapě' } : { sekce: 'render', stitek: 'Schváleno, čeká na render' };
   if (!maJs) return { sekce: 'novy', stitek: 'Bez modelu' };
   if (!snimkyMtime || snimkyMtime < jsMtime) return { sekce: 'snimky', stitek: 'Chybí snímky' };

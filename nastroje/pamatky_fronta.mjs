@@ -4,6 +4,8 @@
 import child_process from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path';
 
+const TAJNE = 'Read(**/.env*),Read(**/.dev.vars*),Read(~/.ssh/**),Read(~/.aws/**),Read(~/.claude/**),Read(~/.config/**)';
+export const MODELY = ['', 'sonnet', 'opus', 'haiku'];
 export const KROKY = ['zalozeni', 'podklady', 'model', 'nahled', 'snimky'];
 const SLUG = /^[a-z0-9-]{1,40}$/;
 const jmeno = (f) => path.basename(String(f || ''));
@@ -27,23 +29,29 @@ export class Fronta {
     this.D = path.join(root, 'podklady-soukrome/pamatky'); fs.mkdirSync(this.D, { recursive: true });
     this.F = path.join(this.D, 'fronta.json');
     this.py = fs.existsSync(path.join(root, '.venv/Scripts/python.exe')) ? '.venv/Scripts/python' : '.venv/bin/python';
-    let ul = []; try { ul = JSON.parse(fs.readFileSync(this.F, 'utf8')).polozky || []; } catch {}
+    let ul = [], m = ''; try { ({ polozky: ul = [], model: m = '' } = JSON.parse(fs.readFileSync(this.F, 'utf8'))); } catch {}
+    this.model = MODELY.includes(m) ? m : '';
     // po restartu serveru nic neběží: rozpracované zpátky do fronty
     this.polozky = (Array.isArray(ul) ? ul : []).filter((x) => SLUG.test(x?.slug)).map((x) => (x.stav === 'bezi' ? { ...x, stav: 'ceka' } : x));
     this.aktivni = false; this.bezi = new Map(); this.zamek = Promise.resolve();
     this.uloz();
   }
 
-  stav() { return { bezi: this.aktivni, modelaru: this.modelaru, polozky: this.polozky }; }
+  stav() { return { bezi: this.aktivni, modelaru: this.modelaru, model: this.model, polozky: this.polozky }; }
+  // model modeláře ('' = výchozí model claude); platí pro další spuštěné stavby
+  nastavModel(m) { if (!MODELY.includes(m)) return false; this.model = m; this.uloz(); return true; }
   spust() { this.aktivni = true; this.tik(); }
   pozastav() { this.aktivni = false; }
 
   uloz() {
-    const t = this.F + '.tmp'; fs.writeFileSync(t, JSON.stringify({ polozky: this.polozky }, null, 1)); fs.renameSync(t, this.F);
+    const t = this.F + '.tmp'; fs.writeFileSync(t, JSON.stringify({ model: this.model, polozky: this.polozky }, null, 1)); fs.renameSync(t, this.F);
   }
 
   // nová stavba: založení (sestav.py) hned, je rychlé a nic nestojí; do fronty jde až založená
-  async pridej({ slug, adresa, nazev, poznamka }) {
+  // pod zámkem: dvojklik nesmí založit stavbu dvakrát ani přepsat seznam.json souběžně
+  pridej(o) { return this.zamkni(() => this.pridejHned(o)); }
+
+  async pridejHned({ slug, adresa, nazev, poznamka }) {
     if (slug !== undefined && !SLUG.test(String(slug))) return { chyba: 'neplatný slug' };
     if (slug && this.polozky.some((x) => x.slug === slug)) return { slug };
     if (slug && !fs.existsSync(path.join(this.root, `pamatky/${slug}.json`))) {
@@ -55,6 +63,7 @@ export class Fronta {
       slug = /slug: ([a-z0-9-]+)/.exec(r.vystup)?.[1];
       if (r.kod !== 0 || !slug) return { chyba: r.vystup.trim().split('\n').slice(-3).join('\n') || 'založení selhalo' };
     }
+    if (this.polozky.some((x) => x.slug === slug)) return { slug };
     this.polozky.push(this.nova(slug, { poznamka: String(poznamka || '').slice(0, 2000) }));
     this.uloz(); this.tik();
     return { slug };
@@ -155,7 +164,9 @@ export class Fronta {
         const pred = fs.existsSync(js) ? fs.statSync(js).mtimeMs : 0;
         const at = ['Read', 'Glob', 'Grep', `Edit(pamatky/${s}.js)`, `Write(pamatky/${s}.js)`, `Edit(podklady-soukrome/pamatky/${s}/**)`, `Write(podklady-soukrome/pamatky/${s}/**)`,
           `Bash(node pamatky/nahled.mjs ${s}:*)`, `Bash(${this.py} pamatky/podklady_fotky.py ${s}:*)`].join(',');
-        const r = await this.proved([this.claude, ['-p', this.prompt(x), '--agent', 'modelar', '--permission-mode', 'dontAsk', '--allowedTools', at, '--output-format', 'stream-json', '--verbose']], x, true);
+        const r = await this.proved([this.claude, ['-p', this.prompt(x), '--agent', 'modelar', '--permission-mode', 'dontAsk', '--allowedTools', at,
+          // jen nastavení repa: povolení z ~/.claude a settings.local.json (git, curl…) by modelář jinak zdědil
+          '--setting-sources', 'project', '--disallowedTools', TAJNE, ...(this.model ? ['--model', this.model] : []), '--output-format', 'stream-json', '--verbose']], x, true);
         if (r.enoent) { selhal(id, 'claude není nainstalovaný (příkaz claude v PATH)'); return; }
         if (r.kod !== 0) { selhal(id, `modelář skončil chybou ${r.kod}: ${posledni(r.vystup)}`); return; }
         if (!fs.existsSync(js) || fs.statSync(js).mtimeMs === pred) { selhal(id, `model pamatky/${s}.js nevznikl ani se nezměnil (důvod v podklady-soukrome/pamatky/${s}/model.md)`); return; }

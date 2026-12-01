@@ -67,6 +67,24 @@ const pol = (F, s) => F.stav().polozky.find((x) => x.slug === s);
   assert.ok(m2.args[m2.args.indexOf('-p') + 1].includes('věž je tlustá'));
   assert.ok(!z.slice(n).some((x) => x.args[0] === 'pamatky/podklady_fotky.py'), 'hotové podklady se přeskočí');
 }
+// dvojklik: souběžné přidání téže stavby = jedna položka
+{
+  const R = novyKoren(), F = new Fronta({ root: R, spawn: falesny(R) });
+  await Promise.all([F.pridej({ slug: 'dvoj' }), F.pridej({ slug: 'dvoj' })]);
+  assert.equal(F.stav().polozky.filter((x) => x.slug === 'dvoj').length, 1, 'souběžné přidání');
+}
+// volba modelu: předá se claude jako --model a přežije restart; neplatný se odmítne
+{
+  const R = novyKoren(), z = [], F = new Fronta({ root: R, spawn: falesny(R, { zaznam: z }) });
+  const arg = (x, k) => (x.args.includes(k) ? x.args[x.args.indexOf(k) + 1] : null);
+  await F.pridej({ slug: 'a' }); F.spust(); await dokud(() => pol(F, 'a').stav === 'hotovo');
+  assert.equal(arg(z.find((x) => x.cmd.endsWith('claude')), '--model'), null, 'výchozí = bez --model');
+  assert.equal(arg(z.find((x) => x.cmd.endsWith('claude')), '--setting-sources'), 'project');
+  assert.equal(F.nastavModel('gpt'), false); assert.equal(F.nastavModel('sonnet'), true);
+  const n = z.length; F.zarad('a', 'užší věž'); await dokud(() => pol(F, 'a').stav === 'hotovo' && z.length > n);
+  assert.equal(arg(z.slice(n).find((x) => x.cmd.endsWith('claude')), '--model'), 'sonnet');
+  assert.equal(new Fronta({ root: R, spawn: falesny(R) }).stav().model, 'sonnet');
+}
 // restart: běžící položka se vrátí do fronty
 {
   const R = novyKoren();

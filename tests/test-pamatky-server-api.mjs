@@ -22,6 +22,9 @@ try {
   assert.equal((await post('/pridat', { slug: 'a' }, { origin: 'https://zlo.example' })).status, 403);
   assert.equal((await post('/zarad', { slug: '../x' })).status, 400);
   assert.equal((await fetch(U + '/log/neexistuje')).status, 404);
+  // HTML z podkladů (zapisuje je agent) se nepodává, jinak by z originu dashboardu mohlo schvalovat
+  w('podklady-soukrome/pamatky/a/x.html', 1);
+  assert.equal((await fetch(U + '/a/x.html')).status, 403);
   // kontrola claude pro nápovědu: /usr/bin/false je nainstalovaný, ale nepřihlášený; bez e-mailu a účtu
   assert.deepEqual(await (await fetch(U + '/claude.json')).json(), { nainstalovany: true, prihlaseny: false, zpusob: '', predplatne: '', prikaz: '/usr/bin/false' });
   assert.equal((await fetch(U + '/log/..%2Fx')).status, 400);

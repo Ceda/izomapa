@@ -99,6 +99,8 @@
     <span style="flex:1"></span>
     <span class="msg px" id="prubeh"></span>
     <button class="btn" id="napoveda-btn" type="button">? Jak to funguje</button>
+    <select class="btn" id="model" aria-label="Model modeláře" title="Model, na kterém modelář (claude -p) poběží; platí pro další spuštěné stavby">
+      <option value="">model: výchozí</option><option value="sonnet">model: Sonnet</option><option value="opus">model: Opus</option><option value="haiku">model: Haiku</option></select>
     <button class="btn" id="fronta-btn" title="Fronta spouští modeláře (claude -p) a spotřebuje limit předplatného">▶ Spustit frontu</button></div>
   <div class="msg err" id="claude-varovani"></div>
   <div class="row tiles" id="tiles"></div>
@@ -132,6 +134,7 @@
     <li>Nainstaluj Claude Code: <code>curl -fsSL https://claude.ai/install.sh | bash</code> (Windows: <code>irm https://claude.ai/install.ps1 | iex</code> v PowerShellu), nebo <code>npm install -g @anthropic-ai/claude-code</code>. Návod: <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener">code.claude.com/docs/en/setup</a>, kontrola <code>claude doctor</code>.</li>
     <li>Přihlas se jednou v terminálu: <code>claude auth login</code> (předplatné Pro/Max, nebo API klíč). Ověření: <code>claude auth status</code>.</li>
     <li>Když <code>claude</code> není v PATH serveru, spusť dashboard s cestou: <code>IZO_CLAUDE=/cesta/ke/claude npm run pamatky</code>.</li>
+    <li>Model vyber vpravo nahoře: <b>výchozí</b> = model, který máš nastavený v <code>claude</code> (u Max obvykle Opus), <b>Opus</b> dělá nejpečlivější modely, <b>Sonnet</b> šetří limit a na menší stavby obvykle stačí, <b>Haiku</b> je nejlevnější a na modely spíš slabý. Změna platí pro stavby, které se teprve spustí.</li>
     <li>Víc modelářů naráz: <code>IZO_MODELARU=2 npm run pamatky</code> (nejvýš 3; víc spotřebuje limit rychleji).</li>
   </ol>
   <h2>Co modelář smí</h2>
@@ -171,8 +174,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const json = (u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 const img = (e, k) => `img/${e.slug}_${k}.jpg?t=${e.snimky || 0}`;
-const osm = (e) => `https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lon}#map=19/${e.lat}/${e.lon}`;
-const mapy = (e) => `https://mapy.com/cs/letecka?x=${e.lon}&y=${e.lat}&z=19&m3d=1&height=160&yaw=45&pitch=-42`;   // jen k prohlédnutí, nikdy neobkreslovat
+const osm = (e) => `https://www.openstreetmap.org/?mlat=${+e.lat}&mlon=${+e.lon}#map=19/${+e.lat}/${+e.lon}`;
+const mapy = (e) => `https://mapy.com/cs/letecka?x=${+e.lon}&y=${+e.lat}&z=19&m3d=1&height=160&yaw=45&pitch=-42`;   // jen k prohlédnutí, nikdy neobkreslovat
 const izo = (e) => `${MAPA.replace(/#.*$/, '').replace(/\/?$/, '/')}#leto@${(+e.lat).toFixed(5)},${(+e.lon).toFixed(5)},0.15`;
 const kat = (e) => `https://pamatkovykatalog.cz/uskp/podle-relevance/1/seznam/?uskp=${encodeURIComponent(e.uskp || '')}`;
 const cas = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -241,11 +244,11 @@ function karta(e) {
   const plna = e.stats && e.snimky && ['schvalit', 'predelat', 'render', 'snimky', 'mapa'].includes(e.sekce);
   c.className = plna ? 'card' : 'card small'; c.dataset.slug = e.slug;
   c.innerHTML = `<div class="head"><b>${esc(e.nazev)}</b><span class="tag">${esc(e.stitek)}</span>${e.skupina ? `<span class="tag">${esc(e.skupina)}</span>` : ''}
-      <span class="meta">${st.trojuhelniku ? `${st.trojuhelniku.toLocaleString('cs')} △` : ''}</span></div>
+      <span class="meta">${st.trojuhelniku ? `${esc((+st.trojuhelniku).toLocaleString('cs'))} △` : ''}</span></div>
     <div class="meta">${e.adresa ? `${esc(e.adresa)} · ` : ''}${e.uskp ? `<a href="${kat(e)}" target="_blank" rel="noopener">ÚSKP ${esc(e.uskp)}</a> · ` : ''}${e.wikidata ? `<a href="https://www.wikidata.org/wiki/${esc(e.wikidata)}" target="_blank" rel="noopener">Wikidata</a> · ` : ''}${e.lat ? `<a href="${osm(e)}" target="_blank" rel="noopener">OSM</a> · <a href="${mapy(e)}" target="_blank" rel="noopener" title="Jen k prohlédnutí, neobkreslovat">Mapy.cz 3D</a> · <a href="${izo(e)}" target="_blank" rel="noopener">na mapě</a>` : ''}</div>
     <div class="slot"></div>
     ${plna ? '<div class="slot2"></div>' : ''}
-    ${plna && (e.fotky || []).length ? `<details class="more"><summary>Fotky (${e.fotky.length})</summary><div class="refs">${e.fotky.map((f) => `<figure><a href="${esc(f.commons)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(f.soubor)}" alt=""></a><figcaption>${esc(f.autor)} · ${esc(f.licence)}</figcaption></figure>`).join('')}</div></details>` : ''}
+    ${plna && (e.fotky || []).length ? `<details class="more"><summary>Fotky (${e.fotky.length})</summary><div class="refs">${e.fotky.map((f) => `<figure><a href="${/^https:\/\//.test(f.commons) ? esc(f.commons) : '#'}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(f.soubor)}" alt=""></a><figcaption>${esc(f.autor)} · ${esc(f.licence)}</figcaption></figure>`).join('')}</div></details>` : ''}
     ${e.model ? `<details class="more"><summary>Poznámky modeláře</summary><pre>${esc(e.model)}</pre></details>` : ''}
     <div class="act"></div>`;
   if (plna) { $('.slot', c).append(srovnani(e)); $('.slot2', c).append(tocit(e)); }
@@ -257,7 +260,8 @@ function karta(e) {
       <span class="msg"></span><textarea placeholder="Komentář (u Předělat povinný: co změnit, např. věž je moc tlustá)">${esc(r.komentar)}</textarea>`;
     const ta = $('textarea', act), msg = $('.msg', act);
     act.querySelectorAll('[data-s]').forEach((b) => { b.onclick = async () => {
-      const stav = r.stav === b.dataset.s ? null : b.dataset.s;
+      // Předělat s komentářem je vždy nové kolo (ne vypnutí); ostatní tlačítka se druhým klikem vypnou
+      const stav = b.dataset.s === 'predelat' && ta.value.trim() ? 'predelat' : r.stav === b.dataset.s ? null : b.dataset.s;
       if (stav === 'predelat' && !ta.value.trim()) { msg.textContent = 'Napiš, co předělat.'; msg.className = 'msg err'; ta.focus(); return; }
       const ok = (await post('rozhodnuti', { slug: e.slug, stav, komentar: ta.value }).catch(() => null))?.ok;
       msg.className = ok ? 'msg' : 'msg err'; msg.textContent = ok ? (stav === 'predelat' ? 'uloženo, jde do fronty' : 'uloženo') : 'neuloženo!';
@@ -308,6 +312,7 @@ function lista() {
   }
   const F = S.fronta, P = F.polozky || [], hot = P.filter((x) => x.stav === 'hotovo').length, akt = P.filter((x) => x.stav !== 'hotovo' && x.stav !== 'chyba').length;
   $('#prubeh').textContent = P.length ? `fronta: ${hot} z ${hot + akt} hotovo${F.bezi ? '' : ' · pozastaveno'}` : '';
+  if (document.activeElement !== $('#model')) $('#model').value = F.model || '';
   const fb = $('#fronta-btn'); fb.textContent = F.bezi ? '⏸ Pozastavit frontu' : '▶ Spustit frontu'; fb.className = F.bezi ? 'btn' : 'btn go';
 }
 
@@ -337,6 +342,7 @@ $('#napoveda-btn').onclick = () => { $('#napoveda').showModal(); zkontrolujClaud
 $('#napoveda-x').onclick = () => $('#napoveda').close();
 $('#napoveda').onclick = (ev) => { if (ev.target.id === 'napoveda') ev.target.close(); };
 
+$('#model').onchange = async (e) => { await post('fronta', { akce: 'model', model: e.target.value }); obnov(); };
 $('#fronta-btn').onclick = async () => { await post('fronta', { akce: S.fronta.bezi ? 'pozastav' : 'spust' }); obnov(); };
 $('#hledat').oninput = (ev) => { hledat = ev.target.value; vykresli(); };
 $('#pridat').onsubmit = async (ev) => {
@@ -344,8 +350,10 @@ $('#pridat').onsubmit = async (ev) => {
   const f = ev.target, m = $('#pridat-msg'), slug = f.kandidat.value, adresa = f.adresa.value.trim();
   if (!slug && !adresa) { m.className = 'msg err'; m.textContent = 'Zadej adresu nebo vyber kandidáta.'; return; }
   m.className = 'msg'; m.textContent = 'Zakládám…';
+  const tl = f.querySelector('button'); tl.disabled = true;
   const r = await post('pridat', slug ? { slug, poznamka: f.poznamka.value } : { adresa, nazev: f.nazev.value.trim(), poznamka: f.poznamka.value }).catch(() => null);
   const o = r && await r.json().catch(() => ({}));
+  tl.disabled = false;
   if (r?.ok) { m.textContent = `Přidáno: ${o.slug}${S.fronta.bezi ? '' : ' (fronta je pozastavená)'}`; f.reset(); obnov(true); nactiVolby(); }
   else { m.className = 'msg err'; m.textContent = o?.chyba || 'Přidání selhalo.'; }
 };
