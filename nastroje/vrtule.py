@@ -1,16 +1,17 @@
 # větrné elektrárny z OpenStreetMap (Overpass, ODbL, bez registrace) -> assets/doplnky/vrtule.json pro doplněk vrtule
-# OSM power=generator + generator:source=wind (body i plochy)
-# spouštět z kořene repa: python nastroje/vrtule.py   (pak overlay.py a build_html.py)
+# OSM power=generator + generator:source=wind (body i plochy; bez střešních a svislých mikro-turbín)
+# spouštět z kořene repa: python nastroje/vrtule.py   (pak overlay.py)
 import json, math, os, sys; sys.path.insert(0, '.')
-import geo
 from nastroje.overpass import overpass
 
 SHODA_M = 20          # stejná elektrárna bývá v OSM jako bod i jako plocha základů
 VYCHOZI_H = 65.0      # výška osy rotoru (m), když v OSM chybí
+MIN_H = 15.0          # menší (zahradní / stožárové) mikro-větrníky vynechat
+MIN_DIAM = 8.0
 
 
 def _cislo(val):
-    if val is None:
+    if val is None or isinstance(val, bool):
         return None
     s = str(val).lower().replace('m', '').replace(',', '.').strip()
     try:
@@ -32,22 +33,30 @@ def vrtule(elements):
         tg = e.get('tags', {})
         if tg.get('power') != 'generator' or tg.get('generator:source') != 'wind':
             continue
+        if tg.get('location', '').lower() in ('roof', 'rooftop', 'indoor'):
+            continue
+        if tg.get('generator:type', '').lower() in ('vertical_axis', 'savonius', 'darrieus'):
+            continue
         b = e.get('bounds')
         c = {'lat': (b['minlat'] + b['maxlat']) / 2, 'lon': (b['minlon'] + b['maxlon']) / 2} if b else e.get('center') or e
         if 'lat' not in c or 'lon' not in c:
             continue
         diam = _cislo(tg.get('rotor:diameter'))
-        r = round(max(8.0, min(85.0, diam / 2)), 1) if diam else None
+        if diam is not None and diam < MIN_DIAM:
+            continue
+        r = round(max(4.0, min(85.0, diam / 2)), 1) if diam else None
         h_hub = _cislo(tg.get('height:hub'))
         h_tot = _cislo(tg.get('height'))
         if h_hub:
             h = round(h_hub, 1)
-        elif h_tot and r and h_tot - r >= 15.0:
+        elif h_tot and r and h_tot - r >= MIN_H:
             h = round(h_tot - r, 1)                # OSM height u větrníků bývá celková výška po špičku listu
         elif h_tot:
             h = round(h_tot * 0.72, 1) if h_tot > 30.0 else round(h_tot, 1)
         else:
             h = None
+        if h is not None and h < MIN_H:
+            continue
         vykon = str(tg.get('generator:output:electricity') or '').strip()
         if vykon.lower() in ('', 'yes', 'no'):
             vykon = ''
@@ -70,27 +79,31 @@ def vrtule(elements):
     out = []
     for q in raw:
         for p in out:
-            if _vzd_m(q['lat'], q['lon'], p['lat'], p['lon']) < SHODA_M:
+            if q['_plocha'] != p['_plocha'] and not p.get('_sparovano') and _vzd_m(q['lat'], q['lon'], p['lat'], p['lon']) < SHODA_M:
                 p['h'] = p['h'] or q['h']
                 p['r'] = p['r'] or q['r']
                 if not p.get('nazev') and q.get('nazev'):
                     p['nazev'] = q['nazev']
                 if not p.get('vykon') and q.get('vykon'):
                     p['vykon'] = q['vykon']
+                p['_sparovano'] = True
                 break
         else:
             out.append(q)
 
     for p in out:
         p.pop('_plocha', None)
+        p.pop('_sparovano', None)
         p['h'] = p['h'] or VYCHOZI_H
-        p['r'] = p['r'] or round(max(12.0, min(65.0, p['h'] * 0.38)), 1)
+        r_max = round(p['h'] * 0.65, 1)            # lopatky nikdy nesmí zasahovat pod terén
+        r_def = round(max(4.0, min(65.0, p['h'] * 0.38)), 1)
+        p['r'] = min(p['r'] or r_def, r_max)
     out.sort(key=lambda q: q['osm'])
     return out
 
 
 def slouceni(stare, nove):
-    """Při opakovaném spuštění zachová ruční popisky/úpravy u spárovaných i ručně přidaných elektráren."""
+    """Při opakovaném spuštění zachová ruční popisky, rozměry a volby u spárovaných i ručně přidaných elektráren."""
     vysl = []
     pouzite = set()
     for n in nove:
@@ -102,7 +115,7 @@ def slouceni(stare, nove):
             pouzite.add(m)
             s = stare[m]
             pol = {**n}
-            for k in ('nazev', 'popis', 'tubus', 'vykon'):
+            for k in ('nazev', 'popis', 'tubus', 'vykon', 'h', 'r'):
                 if k in s and s[k] not in (None, ''):
                     pol[k] = s[k]
             vysl.append(pol)
@@ -115,10 +128,11 @@ def slouceni(stare, nove):
 
 
 if __name__ == '__main__':
+    import geo
     x0, y0, x1, y1 = geo.extent(geo.MARGIN + 20)
     lo0, la0 = geo.to_lonlat(x0, y0); lo1, la1 = geo.to_lonlat(x1, y1); b = f'{la0},{lo0},{la1},{lo1}'
     d = overpass(f'[out:json][timeout:60];nwr["power"="generator"]["generator:source"="wind"]({b});out tags center;')
-    nove = vrtule(d['elements'])
+    nove = [p for p in vrtule(d['elements']) if geo.chunk_of(*geo.to_local(p['lon'], p['lat'])) in geo.CHUNKS]
     f = 'assets/doplnky/vrtule.json'
     try:
         with open(f, encoding='utf-8') as fh:
