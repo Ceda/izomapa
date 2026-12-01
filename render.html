@@ -1913,17 +1913,21 @@ const IW = Math.ceil((X1 - X0) / MPP), IH = Math.ceil((Y1 - Y0) / MPP);
 const S = TILE + 2 * PAD;
 const rt = new THREE.WebGLRenderTarget(S, S, { depthTexture: new THREE.DepthTexture(S, S, THREE.FloatType), magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
 const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-  uniforms: { tC: { value: rt.texture }, tD: { value: rt.depthTexture }, px: { value: new THREE.Vector2(1 / S, 1 / S) }, range: { value: 1 }, lights: { value: LIGHTS ? 1 : 0 } },
+  uniforms: { tC: { value: rt.texture }, tD: { value: rt.depthTexture }, px: { value: new THREE.Vector2(1 / S, 1 / S) }, range: { value: 1 }, lights: { value: LIGHTS ? 1 : 0 }, ink: { value: parseFloat(PARAMS.ink || '0') } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */`
-    uniform sampler2D tC, tD; uniform vec2 px; uniform float range, lights; varying vec2 vUv;
+    uniform sampler2D tC, tD; uniform vec2 px; uniform float range, lights, ink; varying vec2 vUv;
     float D(vec2 o){ return texture2D(tD, vUv + o * px).r * range; }
     void main(){
       vec4 c4 = texture2D(tC, vUv); vec3 c = c4.rgb;
       if (lights > 0.5) { gl_FragColor = vec4(c, c4.a); return; }
       float d = D(vec2(0.0));
       float up = D(vec2(0.0, 1.0));
-      float m = max(max(D(vec2(1.0, 0.0)), D(vec2(-1.0, 0.0))), max(up, D(vec2(0.0, -1.0))));
+      float l = D(vec2(1.0, 0.0)), r = D(vec2(-1.0, 0.0)), dn = D(vec2(0.0, -1.0));
+      float m = max(max(l, r), max(up, dn));
+      // ink (pokus, ?ink=0..1): lom plochy (hřeben, roh zdi, okap) = druhá derivace hloubky, rovina ji má nulovou
+      float k = max(abs(l + r - 2.0 * d), abs(up + dn - 2.0 * d));
+      if (ink > 0.0 && m - d <= 1.6 && k > 0.03 && k < 0.6) c *= 1.0 - 0.35 * ink;
       if (m - d > 1.6) {
         c *= 0.5;                                   // tmavý obrys
         if (up - d > 1.6) c = c / 0.5 * 1.18;       // horní hrana: světlý okraj místo tmavého

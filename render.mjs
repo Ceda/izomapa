@@ -11,6 +11,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const MESTO = JSON.parse(fs.readFileSync(path.join(ROOT, process.env.IZO_MESTO || 'mesto.json'), 'utf8'));
 const ROZLISENI = { zakladni: '0.2', detailni: '0.1' };
 const mpp = args.mpp || ROZLISENI[MESTO.rozliseni || 'zakladni'], tile = args.tile || '1024';
+const ink = Math.min(1, Math.max(0, +(args.ink ?? (MESTO.ink === true ? 1 : MESTO.ink || 0)) || 0));   // obrys lomů ploch (render.html)
 if (!mpp) { console.error(`mesto.json: "rozliseni" má být "zakladni" nebo "detailni", ne "${MESTO.rozliseni}"`); process.exit(1); }
 const outDir = path.join(ROOT, args.out || 'build/tiles');
 fs.mkdirSync(outDir, { recursive: true });
@@ -71,7 +72,7 @@ page.on('console', (m) => console.log('[page]', m.text()));
 page.on('requestfailed', (r) => console.log('[rf]', r.url(), r.failure()?.errorText));
 page.on('pageerror', (e) => { console.log('[pageerror]', e.message); process.exit(1); });
 const t0 = Date.now();
-await page.goto(`http://127.0.0.1:${port}/render.html?mpp=${mpp}&tile=${tile}&season=${args.season || 'autumn'}&mode=${args.mode || 'day'}&dir=${encodeURIComponent(args.dir || 'build')}&alpha=${args.alpha || '0'}${args.skirt ? `&skirt=${args.skirt}` : ''}${args.gx0 ? `&gx0=${args.gx0}&gy1=${args.gy1}` : ''}`);
+await page.goto(`http://127.0.0.1:${port}/render.html?mpp=${mpp}&tile=${tile}&season=${args.season || 'autumn'}&mode=${args.mode || 'day'}&dir=${encodeURIComponent(args.dir || 'build')}&alpha=${args.alpha || '0'}${args.skirt ? `&skirt=${args.skirt}` : ''}${args.gx0 ? `&gx0=${args.gx0}&gy1=${args.gy1}` : ''}${ink ? `&ink=${ink}` : ''}`);
 await page.waitForFunction(() => window.READY === true, null, { timeout: 240000, polling: 1000 });
 const info = await page.evaluate(() => window.INFO);
 console.log('scéna připravena za', (Date.now() - t0) / 1000, 's', info);
