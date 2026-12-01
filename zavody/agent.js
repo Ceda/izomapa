@@ -20,6 +20,14 @@ export const NECINNY = 5 * 60000;      // ms bez tahu, pak agent z mapy zmizí
 export const ZIVOT = 30 * 60000;       // ms, pak se sezení smaže (do té doby opakovaný odkaz vrátí poslední stav)
 export const OBNOVA = 15000;           // ms: obnova stavu agenta pro diváky (klient zahodí cizího hráče po 25 s ticha)
 
+// slot na mapě zabírá jen agent, kterého diváci vidí (ne skončená hra, výběr místa ani opakovaný start);
+// nový start se stejným jménem nahradí jeho dřívější sezení (agenti při chybě start opakují, fetch nástroje ho otevřou i 2×)
+export function obsazeno(ag, jmeno, now) {
+  const zivi = [...ag.values()].filter((a) => a.zive && now - a.cas < NECINNY);
+  const stare = zivi.filter((a) => a.jmeno === jmeno);
+  return { plno: zivi.length - stare.length >= MAX_AGENTU, stare };
+}
+
 // mapa z cesty = host jedné z POVOLENE_ORIGINY (jako mapaZOriginu u WebSocketu); vrátí origin mapy (https přednost) nebo null
 export function originMapy(env, mapa) {
   const ok = String(env.POVOLENE_ORIGINY || '').split(',').map((s) => s.trim()).filter(Boolean);

@@ -6,7 +6,7 @@
 //                                   {t:'stav', id, nick, hra, x, y, smer, v, extra} | {t:'odchod', id} | {t:'limit', rezim?, duvod?}
 import { DurableObject } from 'cloudflare:workers';
 import { MAX_HRACU, MAX_SPOJENI, STARY, nick, zprava, stav, skok, token, zapocti, rezim, limity, mapaZOriginu } from './logika.js';
-import { HRY, MAX_AGENTU, NECINNY, ZIVOT, OBNOVA, cesta, originMapy, zacni, hraj, text, rozcestnik } from './agent.js';
+import { HRY, NECINNY, obsazeno, ZIVOT, OBNOVA, cesta, originMapy, zacni, hraj, text, rozcestnik } from './agent.js';
 
 const TXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' };
 const odpoved = (t, status = 200) => new Response(t, { status, headers: TXT });
@@ -120,10 +120,11 @@ export class Mapa extends DurableObject {
     let S;
     if (P.start) {
       if (this.rz === 'jen_solo') return odpoved(`Mapa má na dnešek vyčerpaný rozpočet, nové hry pro agenty až zítra (po půlnoci UTC).\n`, 503);
-      const zivi = [...this.ag.values()].filter((a) => now - a.cas < NECINNY);
-      if (zivi.length >= MAX_AGENTU || this.hraci(null, now).length >= MAX_HRACU) return odpoved(`Na mapě je teď plno hráčů. Zkus to za pár minut: ${base}/${P.hra}/start/${encodeURIComponent(P.jmeno)}\n`, 503);
       let j = nick(P.jmeno, 0).slice(0, 13).trim();        // klient zkracuje jméno na 16 znaků, „🤖 “ zabere 3
       if (/^Hráč \d+$/.test(j) || j.length < 2) j = `Agent ${1 + Math.floor(Math.random() * 99)}`;
+      const { plno, stare } = obsazeno(this.ag, j, now);
+      if (plno || this.hraci(null, now).length >= MAX_HRACU) return odpoved(`Na mapě je teď plno hráčů. Zkus to za pár minut: ${base}/${P.hra}/start/${encodeURIComponent(P.jmeno)}\n`, 503);
+      for (const o of stare) { o.zive = null; this.vsem({ t: 'odchod', id: 'ag' + o.id.slice(0, 6) }); await this.ctx.storage.put('ag:' + o.id, o); }
       const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12), seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0;
       S = zacni(P.hra, j, id, seed, svet.W, now);
       if (P.jmeno !== j) S.pozn = `Tvoje jméno na mapě je ${j}.`;
