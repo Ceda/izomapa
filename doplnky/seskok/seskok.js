@@ -19,8 +19,28 @@
     const l = Math.hypot(W[0], W[1]), d = l > 0.3 ? [-W[0] / l, -W[1] / l] : [Math.SQRT1_2, Math.SQRT1_2];
     return { x: dz[0] - d[0] * NAJEZD, y: dz[1] - d[1] * NAJEZD, z: H0, h: Math.atan2(d[1], d[0]), vx: d[0] * V_AN2, vy: d[1] * V_AN2, vz: 0, faze: 'letadlo', zalozni: false };
   };
-  // krok hry; k = { left, right, up, down } drženo a skok = stisk mezerníku od minula; vrací událost nebo null
-  function krok(s, k, dt, W, dz) {
+  // stoupavé proudy hodiny `hod` kolem kříže (jako termiky kluzáku, ale silnější: padák klesá ~5 m/s, ve středu termiky
+  // stoupá 2–4 m/s, na kraji ještě trochu); 3 termiky 200–450 m od kříže, mimo vodu (voda(x, y) = true) -> [{ x, y, r (70–110 m), w (7–9 m/s) }]
+  const hs = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+  function termiky(hod, dz, voda = () => false) {
+    const out = [];
+    for (let i = 0; out.length < 3 && i < 60; i++) {
+      const a = (i / 3 + hs(hod, i)) * 2.0944, d = 200 + hs(hod, i + 100) * 250, x = dz[0] + Math.cos(a) * d, y = dz[1] + Math.sin(a) * d;
+      if (voda(x, y) || out.some((t) => Math.hypot(t.x - x, t.y - y) < 220)) continue;
+      out.push({ x, y, r: 70 + hs(hod, i + 200) * 40, w: 7 + hs(hod, i + 300) * 2 });
+    }
+    return out;
+  }
+  // stoupání vzduchu v bodě (m/s): uprostřed termiky w, na nakresleném okraji ještě 0,75 w (víc než klesání padáku), takže
+  // uvnitř kruhu se stoupá vždy a hned za ním klesá; nad 1500 m nad terénem slábne (strop hry ~1800 m)
+  const stoupani = (T, x, y, z) => {
+    let w = 0;
+    for (const t of T) { const d = ((x - t.x) ** 2 + (y - t.y) ** 2) / (t.r * t.r); if (d < 1) w += t.w * (1 - 0.25 * d); }
+    return w * Math.max(0, Math.min(1, (1800 - z) / 300));
+  };
+  // krok hry; k = { left, right, up, down } drženo a skok = stisk mezerníku od minula; T = termiky (bez nich jen klesá);
+  // vrací událost nebo null
+  function krok(s, k, dt, W, dz, T = []) {
     if (s.faze === 'letadlo') {
       s.x += s.vx * dt; s.y += s.vy * dt;
       if (k.skok) { s.faze = 'pad'; s.vz = 0; return 'skok'; }   // vyskočí s rychlostí letadla
@@ -41,6 +61,12 @@
       s.bt = br >= 0.7 ? (s.bt || 0) + dt : 0;                       // jak dlouho drží plnou brzdu (podrázek před zemí)
       const f = Math.min(1, dt / 1.2);                               // padák se plní a reaguje asi za sekundu
       s.vz += (P.vz - s.vz) * f;
+      const up = stoupani(T, s.x, s.y, s.z);
+      for (const t of T) {                                           // přítok do termiky: táhne ke středu o něco silněji než vítr, ať z ní kroužícího neodfoukne (hra, jako kluzák)
+        const dx = t.x - s.x, dy = t.y - s.y, d = Math.hypot(dx, dy), p = 1.5 + Math.hypot(W[0], W[1]);
+        if (d > 3 && d < t.r) { s.x += dx / d * p * dt; s.y += dy / d * p * dt; }
+      }
+      if (up > 0) { s.vz -= up * f; s.zisk = (s.zisk || 0) + Math.max(0, up - P.vz) * dt; }   // zisk: nastoupané metry (body navíc)
       s.vx += (Math.cos(s.h) * P.v + W[0] - s.vx) * f; s.vy += (Math.sin(s.h) * P.v + W[1] - s.vy) * f;
     }
     s.x += s.vx * dt; s.y += s.vy * dt; s.z -= s.vz * dt;
@@ -50,8 +76,12 @@
     }
     return ev;
   }
-  // body podle vzdálenosti dopadu od středu kříže (m): střed 100, za 150 m nic; záložní padák půlí, voda nic, měkké přistání +10
-  const body = (d, zalozni, voda, mekke) => { if (voda) return 0; let b = Math.max(0, Math.round(100 * (1 - d / 150))); if (zalozni) b = Math.round(b / 2); return b && mekke ? b + 10 : b; };
+  // body podle vzdálenosti dopadu od středu kříže (m): střed 100, za 150 m nic; záložní padák půlí, voda nic, měkké přistání +10,
+  // nastoupané metry v termikách +1 b. za 20 m (nejvýš 50), jen když dopad do kříže boduje
+  const body = (d, zalozni, voda, mekke, zisk = 0) => {
+    if (voda) return 0; let b = Math.max(0, Math.round(100 * (1 - d / 150))); if (zalozni) b = Math.round(b / 2);
+    return b ? b + (mekke ? 10 : 0) + Math.min(50, Math.floor(zisk / 20)) : 0;
+  };
   // ---- hra
 
   const VH = 0.25, NDIR = 48;                          // kreslí se ve čtvrtině výšky (jako kluzák), ať je na obrazovce i stín a kříž
@@ -78,7 +108,8 @@
       let s = null, vysl = null, text = '', rada = '', kl = 0, kr = 0;
       const radit = (t) => { if (t !== rada) hra.hint(rada = t); };
       const NAP = 'Skoč nad křížem, otevři padák a řidičkami doleť na kříž. Těsně nad zemí obě dolů = měkké přistání. Klávesy ←→ řidičky, ↓ obě, ↑ plný výkon, mezerník skok a padák.';
-      const novy = () => { zivi?.konec(); s = nalet(DZ, vitr()); vysl = null; text = ''; rada = ''; kl = kr = 0; };   // nový nálet: ostatním zmizí, skok na start server nebere za podvod
+      let T = [];
+      const novy = () => { zivi?.konec(); T = termiky(Math.floor(Date.now() / 3600e3), DZ, (x, y) => !!api.getLib('lode')?.voda?.inside(x, y)); s = nalet(DZ, vitr()); vysl = null; text = ''; rada = ''; kl = kr = 0; };   // nový nálet: ostatním zmizí, skok na start server nebere za podvod
       const hra = lib.create(api, {
         id: ID, ikona: '🪂', nazev: 'Seskok z An-2', napoveda: NAP,
         zebricek: { fmt: (v) => `${v} b` },
@@ -134,7 +165,7 @@
         tL.setAttribute('aria-valuenow', Math.round(rl * 100)); tR.setAttribute('aria-valuenow', Math.round(rr * 100));
         rucka.setAttribute('transform', `rotate(${(z / 1000 * 360).toFixed(1)} 30 30)`);
         hTxt.textContent = `${z} m`; hTxt.style.color = f === 'pad' && z < AUTO + 150 ? '#ff7a62' : '#d9dde5';
-        vTxt.textContent = `klesá ${s ? Math.round(s.vz) : 0} m/s`; kTxt.textContent = `vpřed ${s ? Math.round(Math.hypot(s.vx, s.vy) * 3.6) : 0} km/h`;
+        vTxt.textContent = s && s.vz < -0.4 ? `stoupá ${Math.round(-s.vz)} m/s` : `klesá ${s ? Math.round(s.vz) : 0} m/s`; kTxt.textContent = `vpřed ${s ? Math.round(Math.hypot(s.vx, s.vy) * 3.6) : 0} km/h`;
         vys.setAttribute('aria-label', `Výškoměr ${z} m`);
         akce.textContent = f === 'letadlo' ? '🪂 Skočit' : f === 'pad' ? 'Otevřít padák' : f === 'dole' ? '↺ Další seskok' : '';
         akce.hidden = f === 'padak'; tL.style.opacity = tR.style.opacity = f === 'padak' ? '1' : '0.45';
@@ -246,17 +277,17 @@
         if (!s) {
           novy();
           const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y) + H0 * VH * 0.6);
-          api.panTo(ix, iy, cam.w * cam.mpp / 420, false);   // ~0,45 m na pixel obrazovky jako kluzák
+          api.panTo(ix, iy, cam.w * cam.mpp / (420 * (0.35 + H0 * 0.0009) / 0.45), false);   // start ve stejném zoomu, jaký pak drží zoomM podle výšky
         } else if (s.faze === 'dole') { if (skok) novy(); } else {
           const k = hra.keys, sm = Math.min(1, dt * 4);
           kl += ((k.left || k.down ? 1 : 0) - kl) * sm; kr += ((k.right || k.down ? 1 : 0) - kr) * sm;   // klávesy táhnou řidičku plynule
           const lt = Math.max(rid.l, kl), rt = Math.max(rid.r, kr);
-          const ev = krok(s, { up: k.up, lt, rt, skok }, dt, vitr(), DZ);
+          const ev = krok(s, { up: k.up, lt, rt, skok }, dt, vitr(), DZ, T);
           if (ev === 'prelet') { s.msg = ['Přelet! An-2 to zkusí znovu.', performance.now() + 2500]; zivi?.konec(); }   // letadlo skočí zpátky na nájezd
           if (ev === 'zalozni') s.msg = ['Záložní padák! Body se půlí.', performance.now() + 3000];
           if (ev === 'dopad') {
-            const d = Math.hypot(s.x - DZ[0], s.y - DZ[1]), voda = !!api.getLib('lode')?.voda?.inside(s.x, s.y), b = body(d, s.zalozni, voda, s.mekke);
-            vysl = { b, d, voda, best: hra.best(b) };
+            const d = Math.hypot(s.x - DZ[0], s.y - DZ[1]), voda = !!api.getLib('lode')?.voda?.inside(s.x, s.y), b = body(d, s.zalozni, voda, s.mekke, s.zisk);
+            vysl = { b, d, voda, zisk: Math.min(50, Math.floor((s.zisk || 0) / 20)), best: hra.best(b) };
             if (b > 0) hra.vysledek(b);
             zivi?.konec();
           }
@@ -285,7 +316,33 @@
         if (!hra.active || !s) return;
         const { sx, ox, oy, cw, ch } = view, now = performance.now(), P = (x, y, z) => { const q = toImg(x, y, z); return [ox + q[0] * sx, oy + q[1] * sx]; };
         const g = gz(s.x, s.y), zv = g + s.z * VH, [Xg, Yg] = P(s.x, s.y, g), [X, Y] = P(s.x, s.y, zv);
-        hra.follow(s.x, s.y, g + s.z * VH * 0.6);
+        hra.follow(s.x, s.y, g + s.z * VH * 0.6, hra.zoomM(Math.min(1.5, 0.35 + s.z * 0.0009), Math.min(0.1, view.dt || 0)));   // výš = víc mapy (700 m ≈ 1 m/px), u země blíž na podrážku
+        if (s.faze !== 'dole') for (const t of T) {      // termiky: kroužky ve výšce skokana stoupají ke středu, nad nimi kumulus
+          const gt = gz(t.x, t.y), ht = gt + s.z * VH, [Xt, Yt] = P(t.x, t.y, ht), uvnitr = Math.hypot(s.x - t.x, s.y - t.y) < t.r;
+          if (Xt < -300 || Yt < -500 || Xt > cw + 300 || Yt > ch + 300) continue;
+          elipsa(ctx, view, t.x, t.y, ht, t.r); ctx.fillStyle = uvnitr ? 'rgba(120,230,120,0.16)' : 'rgba(255,255,255,0.1)'; ctx.fill();
+          ctx.setLineDash([8, 6]); ctx.strokeStyle = uvnitr ? 'rgba(140,240,140,0.9)' : 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+          for (let i = 0; i < 3; i++) {
+            const f = (now / 3000 + i / 3) % 1, al = Math.sin(f * Math.PI);
+            elipsa(ctx, view, t.x, t.y, ht + f * 20, t.r * (1 - 0.7 * f));
+            ctx.strokeStyle = `rgba(20,26,34,${(0.35 * al).toFixed(2)})`; ctx.lineWidth = 4.5; ctx.stroke();
+            ctx.strokeStyle = `rgba(255,255,255,${(0.9 * al).toFixed(2)})`; ctx.lineWidth = 2.5; ctx.stroke();
+          }
+          const [Xc, Yc] = P(t.x, t.y, ht + 6), qc = Math.max(3, Math.round(sx * 6));
+          for (const [a, b, w, h] of [[-5, -2, 10, 3], [-3, -4, 4, 2], [0, -5, 4, 3], [-7, -1, 3, 2], [4, -2, 4, 2]]) { ctx.fillStyle = '#f6f7fa'; ctx.fillRect(Math.round(Xc + a * qc), Math.round(Yc + b * qc), w * qc, h * qc); }
+          ctx.fillStyle = 'rgba(170,180,196,0.9)'; ctx.fillRect(Math.round(Xc - 6 * qc), Math.round(Yc + qc), 12 * qc, qc);
+        }
+        if (s.faze === 'padak' && T.length && stoupani(T, s.x, s.y, s.z) <= 0) {   // mimo termiku bílá šipka s mráčkem k nejbližší (jako kluzák)
+          const t = T.reduce((a, b) => (Math.hypot(b.x - s.x, b.y - s.y) < Math.hypot(a.x - s.x, a.y - s.y) ? b : a));
+          const [Xs, Ys] = P(s.x, s.y, g + s.z * VH), [Xt, Yt] = P(t.x, t.y, gz(t.x, t.y) + s.z * VH), a = Math.atan2(Yt - Ys, Xt - Xs);
+          if (Math.hypot(Xt - Xs, Yt - Ys) > 90) {
+            const Ax = Math.round(Xs + Math.cos(a) * 70), Ay = Math.round(Ys + Math.sin(a) * 70);
+            ctx.save(); ctx.translate(Ax, Ay); ctx.rotate(a); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+            const Cx = Math.round(Ax - Math.cos(a) * 16), Cy = Math.round(Ay - Math.sin(a) * 16);
+            ctx.fillStyle = '#f6f7fa'; ctx.fillRect(Cx - 6, Cy - 2, 12, 4); ctx.fillRect(Cx - 3, Cy - 5, 6, 3); ctx.strokeStyle = '#1b1c22'; ctx.strokeRect(Cx - 6.5, Cy - 2.5, 13, 5);
+          }
+        }
         if (s.faze !== 'dole') {
           ctx.strokeStyle = 'rgba(40,44,52,0.45)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
           ctx.beginPath(); ctx.moveTo(Math.round(X) + 0.5, Y); ctx.lineTo(Math.round(Xg) + 0.5, Yg); ctx.stroke(); ctx.setLineDash([]);
@@ -313,12 +370,12 @@
         else if (s.faze === 'padak') {
           t = `${zpr}${h} · ${kriz} · ${vt}`;
           radit(s.z < 12 ? 'Teď! Obě řidičky dolů = podrážka a měkké přistání (+10 b.).' : s.z < 60 ? 'Míř na kříž proti větru, u země připrav podrážku (obě řidičky).'
-            : 'Táhni levou nebo pravou řidičku = zatáčka, obě = brzda (pomaleji, míň klesá). ▲ plný výkon.');
+            : s.vz < -0.4 ? 'Stoupáš v termice! Krouž v kroužcích (jedna řidička), každých 20 m výšky je bod navíc.' : 'Táhni levou nebo pravou řidičku = zatáčka, obě = brzda. V bílých kroužcích jsou termiky: krouž v nich a nastoupáš výš.');
         }
         else {
           const v = vysl;
           t = v.voda ? `Koupel! Přistání do vody · 0 b. (rekord ${v.best} b.)`
-            : `${v.d < 3 ? 'Přímo na kříž! ' : ''}Dopad ${Math.round(v.d)} m od středu${s.zalozni ? ' (záložní)' : ''}${s.mekke && v.b ? ', měkce +10' : ', tvrdě'} · ${v.b} b. (rekord ${v.best} b.)`;
+            : `${v.d < 3 ? 'Přímo na kříž! ' : ''}Dopad ${Math.round(v.d)} m od středu${s.zalozni ? ' (záložní)' : ''}${s.mekke && v.b ? ', měkce +10' : ', tvrdě'}${v.b && v.zisk ? `, termika +${v.zisk}` : ''} · ${v.b} b. (rekord ${v.best} b.)`;
           radit('Mezerník = další seskok.');
         }
         if (t !== text) hra.hud(text = t);

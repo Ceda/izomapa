@@ -1,6 +1,6 @@
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/seskok/seskok.js', 'utf8');
-const { krok, nalet, body, PADAK, H0, AUTO } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { krok, nalet, body, PADAK, H0, AUTO };')();
+const { krok, nalet, body, PADAK, H0, AUTO, termiky, stoupani } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { krok, nalet, body, PADAK, H0, AUTO, termiky, stoupani };')();
 const DZ = [100, -50], dt = 0.05, nic = { left: false, right: false, up: false, down: false, skok: false };
 const uhel = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // seskok s jednoduchým pilotem: skočí `za` m za křížem po směru náletu, padák otevře po `pad` s, pak letí na kříž
@@ -89,3 +89,22 @@ console.log('seskok OK');
   assert(body(0, false, false, true) === 110 && body(200, false, false, true) === 0 && body(0, true, false, true) === 60);
   console.log('řidičky a podrázek OK');
 }
+
+{ // termiky: tři kolem kříže mimo vodu, padák v nich stoupá nad výšku výskoku, body navíc jen s bodovaným dopadem
+  const T = termiky(493000, DZ, (x) => x > 600);
+  assert.equal(T.length, 3);
+  for (const t of T) { const d = Math.hypot(t.x - DZ[0], t.y - DZ[1]); assert(d >= 200 && d <= 450 && t.x <= 600, 'termika mimo pás nebo na vodě'); }
+  const t = T[0], s = { faze: 'padak', x: t.x, y: t.y, z: 600, vx: 0, vy: 0, vz: 5, h: 0, zalozni: false };
+  let zmax = 0;
+  for (let i = 0; i < 20 * 120; i++) { krok(s, { lt: 1, rt: 0 }, 0.05, [0, 0], DZ, T); zmax = Math.max(zmax, s.z); }   // 2 min kroužení
+  assert(zmax > H0 + 50, `v termice nestoupá: ${zmax.toFixed(0)}`);
+  const sw = { faze: 'padak', x: t.x + 0.7 * t.r, y: t.y, z: 600, vx: 0, vy: 0, vz: 5, h: 0, zalozni: false };   // ve větru 3,6 m/s z kraje termiky: kroužícího neodfoukne
+  for (let i = 0; i < 20 * 120; i++) krok(sw, { lt: 0.6, rt: 0 }, 0.05, [-3.6, 0], DZ, T);
+  assert(sw.z > H0 + 30, `ve větru z termiky vypadne: ${sw.z.toFixed(0)}`);
+  assert(stoupani(T, t.x, t.y, 2000) === 0, 'nad stropem termika nefouká');
+  assert.equal(body(10, false, false, false, 400), 93 + 20);
+  assert.equal(body(10, false, false, false, 5000), 93 + 50);
+  assert.equal(body(200, false, false, false, 400), 0);
+  const s2 = { ...nalet(DZ, [0, 0]), faze: 'padak', z: 600, vz: 5 }; krok(s2, { ...nic }, 0.05, [0, 0], DZ); assert(s2.z < 600, 'bez termik klesá');
+}
+console.log('seskok termiky OK');

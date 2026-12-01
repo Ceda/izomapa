@@ -147,7 +147,7 @@
         ci = 0; body = 0; konec = null; napoveda = performance.now() + 5000; text = ''; rada = '';
         if (CILE.length) { const c = CILE.reduce((a, b) => (Math.hypot(b.x - sx0, b.y - sy0) < Math.hypot(a.x - sx0, a.y - sy0) ? b : a)); CILE.push(...CILE.splice(0, CILE.indexOf(c))); }   // začni nejbližším cílem
         const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y) + 400 * VH * 0.6);
-        api.panTo(ix, iy, cam.w * cam.mpp / 420, false);   // na startu ~0,45 m na pixel obrazovky
+        api.panTo(ix, iy, cam.w * cam.mpp / (420 * (0.35 + 400 * 0.0011) / 0.45), false);   // start ve stejném zoomu, jaký pak drží zoomM podle výšky
         panel('Knipl nebo šipky: ◀ ▶ zatáčet, ▲ přitáhnout, ▼ potlačit. Bez termiky kluzák jen klesá: leť za bílou šipkou ke kroužkům pod mráčkem a krouž v nich. Obleť cíle!');
       }
       const hra = lib.create(api, {
@@ -239,7 +239,7 @@
         }
         ukazPult(dt);
         const g = gz(s.x, s.y), zv = g + Math.max(0, agl) * VH;
-        hra.follow(s.x, s.y, g + Math.max(0, agl) * VH * 0.6);
+        hra.follow(s.x, s.y, g + Math.max(0, agl) * VH * 0.6, hra.zoomM(Math.min(1.6, 0.35 + Math.max(0, agl) * 0.0011), dt));   // výš = víc mapy (400 m ≈ 0,8 m/px, 1100 m ≈ 1,6 m/px), u země blíž
         const { sx, ox, oy } = view, P = (x, y, z) => { const q = toImg(x, y, z); return [ox + q[0] * sx, oy + q[1] * sx]; };
         const c = CILE[ci];
         if (c && !konec) {
