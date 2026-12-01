@@ -69,6 +69,12 @@
       for (let k = 0; k < 6; k++) sail(0.55, -1, 3.0 * (1 - k / 6.5), 0.9 + k * 1.05, 1.95 + k * 1.05, sd ? 5 : 1);
       for (let k = 0; k < 5; k++) { const L = 1.7 * (1 - k / 5.5), t = sd * 0.35 * (k + 1) / 5;   // kosatka: z přídě ke stěžni, vyfouknutá na stejnou stranu
         box(0.7, 0.7 + L, Math.min(0, t) - 0.03, Math.max(0, t) + 0.03, 0.6 + k * 1.2, 1.8 + k * 1.2, c); }
+    } else if (kind === 'jt') {                              // jetsurf 1,8 m s motorem vzadu, jezdec stojí bokem v neoprenu
+      box(-0.9, 0.9, -0.3, 0.3, 0, 0.12, c); box(0.9, 1.1, -0.15, 0.15, 0, 0.1, c); box(-0.9, -0.5, -0.22, 0.22, 0.12, 0.2, DK);
+      box(-0.35, 0.05, -0.18, 0.18, 0.12, 0.85, DK); box(-0.3, 0.1, -0.22, 0.22, 0.85, 1.4, [30, 32, 38]); box(-0.18, 0.02, -0.1, 0.1, 1.4, 1.65, [236, 238, 236]);
+    } else if (kind === 'sp') {                              // paddleboard 3,2 m, jezdec stojí; pádlo kreslí lode.js zvlášť
+      box(-1.6, 1.6, -0.4, 0.4, 0, 0.12, c); box(1.6, 1.9, -0.22, 0.22, 0, 0.1, c);
+      box(-0.12, 0.12, -0.2, 0.2, 0.12, 0.9, [40, 52, 80]); box(-0.15, 0.15, -0.24, 0.24, 0.9, 1.45, [242, 196, 48]); box(-0.1, 0.1, -0.1, 0.1, 1.45, 1.7, SKN);
     } else if (kind === 'kj' || kind === 'kn') {             // kajak 4,6 m s jedním, kánoe 5,2 m se dvěma (vesty); pádla kreslí lode.js zvlášť, aby se hýbala
       const kn = kind === 'kn', hw = kn ? 0.42 : 0.3, L = kn ? 2.3 : 2.05;
       box(-L, L, -hw, hw, 0, kn ? 0.38 : 0.28, c); box(L, L + 0.4, -hw * 0.4, hw * 0.4, 0, kn ? 0.42 : 0.22, c); box(-L - 0.4, -L, -hw * 0.4, hw * 0.4, 0, kn ? 0.42 : 0.22, c);
@@ -389,28 +395,31 @@
       // kajaky a kánoe: smyčka tam a zpět podél břehu (5–30 m od něj, 25 m od trasy parníku), poloha z hodin a z čísla lodi,
       // takže všichni návštěvníci je vidí na stejném místě; domov je u půjčoven a pláží
       const route = (x, y) => { let m = 1e9; for (const S of D.parniky || []) { const r = (S.trasa || []).map(W); for (let i = 1; i < r.length; i++) { const [a, b] = [r[i - 1], r[i]], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)); } } return m; };
-      const band = (x, y) => { if (!voda.inside(x, y)) return false; const d = voda.dist(x, y); return d >= 5 && d <= 30 && route(x, y) > 25; };
-      const bandLeg = (a, b) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5)); for (let k = 1; k <= n; k++) if (!band(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) return false; return true; };
+      const band = (x, y, lo = 5, hi = 30) => { if (!voda.inside(x, y)) return false; const d = voda.dist(x, y); return d >= lo && d <= hi && route(x, y) > 25; };
+      const bandLeg = (a, b, lo, hi) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5)); for (let k = 1; k <= n; k++) if (!band(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, lo, hi)) return false; return true; };
       const homes = [...(D.pujcovny || []).map((P) => W(P.q)), ...(D.plaze || []).map((P) => { const r = P.q.map(W); return [r.reduce((a, q) => a + q[0], 0) / r.length, r.reduce((a, q) => a + q[1], 0) / r.length]; })];
       const kayaks = [];
-      for (let k = 0; k < (homes.length ? D.kajaky?.pocet ?? 0 : 0); k++) {
+      // jetsurfy (kajaky.jetsurfy = počet): stejná smyčka, ale 40–200 m od břehu, delší úseky a ~8 m/s
+      const nK = homes.length ? D.kajaky?.pocet ?? 0 : 0, nJ = homes.length ? D.kajaky?.jetsurfy ?? 0 : 0;
+      for (let k = 0; k < nK + nJ; k++) {
+        const js = k >= nK, lo = js ? 40 : 5, hi = js ? 200 : 30, R = js ? 400 : 150;
         const h = homes[k % homes.length], z = 900 + k * 61; let p = null;
-        for (let t = 0; t < 200 && !p; t++) { const a = rnd(z + t * 2) * 6.283, r = 150 * Math.sqrt(rnd(z + t * 2 + 1)), q = [h[0] + Math.cos(a) * r, h[1] + Math.sin(a) * r]; if (band(...q)) p = q; }
+        for (let t = 0; t < 200 && !p; t++) { const a = rnd(z + t * 2) * 6.283, r = R * Math.sqrt(rnd(z + t * 2 + 1)), q = [h[0] + Math.cos(a) * r, h[1] + Math.sin(a) * r]; if (band(...q, lo, hi)) p = q; }
         if (!p) continue;
         const pts = [p];
         for (let leg = 0, t = 0; leg < 10 && t < 400; t++) {
-          const a = rnd(z + 500 + t * 2) * 6.283, L = 20 + rnd(z + 501 + t * 2) * 40, c = pts[pts.length - 1], q = [c[0] + Math.cos(a) * L, c[1] + Math.sin(a) * L];
-          if (Math.hypot(q[0] - h[0], q[1] - h[1]) < 260 && bandLeg(c, q)) { pts.push(q); leg++; }
+          const a = rnd(z + 500 + t * 2) * 6.283, L = (js ? 60 : 20) + rnd(z + 501 + t * 2) * (js ? 120 : 40), c = pts[pts.length - 1], q = [c[0] + Math.cos(a) * L, c[1] + Math.sin(a) * L];
+          if (Math.hypot(q[0] - h[0], q[1] - h[1]) < R + 110 && bandLeg(c, q, lo, hi)) { pts.push(q); leg++; }
         }
         if (pts.length < 2) continue;
         for (let i = pts.length - 2; i >= 0; i--) pts.push(pts[i]);   // tam a zpět
         const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-        kayaks.push({ kind: rnd(z + 3) < 0.35 ? 'kn' : 'kj', c: [[214, 64, 40], [236, 128, 32], [42, 163, 107], [47, 111, 209], [236, 238, 236]][k % 5], pts, len, v: 1.0 + rnd(z + 4) * 0.5, off: rnd(z + 5) * 1e4, q: rnd(z + 6) });
+        kayaks.push({ kind: js ? 'jt' : rnd(z + 7) < (D.kajaky?.paddleboardy ?? 0.3) ? 'sp' : rnd(z + 3) < 0.35 ? 'kn' : 'kj', c: [[214, 64, 40], [236, 128, 32], [42, 163, 107], [47, 111, 209], [236, 238, 236]][k % 5], pts, len, v: js ? 7 + rnd(z + 4) * 3 : 1.0 + rnd(z + 4) * 0.5, off: rnd(z + 5) * 1e4, q: rnd(z + 6) });
       }
       const kayakPose = (K, now) => {
         const L = K.len[K.len.length - 1], s = ((now / 1000 * K.v + K.off) % L + L) % L; let i = 1; while (i < K.len.length - 1 && K.len[i] < s) i++;
         const a = K.pts[i - 1], b = K.pts[i], f = (s - K.len[i - 1]) / ((K.len[i] - K.len[i - 1]) || 1);
-        return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, h: Math.atan2(b[1] - a[1], b[0] - a[0]), moving: true, kind: K.kind, c: K.c, len: K.kind === 'kn' ? 5.2 : 4.6, paddle: now / 1000 * 2.4 + K.off };
+        return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, h: Math.atan2(b[1] - a[1], b[0] - a[0]), moving: true, kind: K.kind, c: K.c, len: { kn: 5.2, sp: 3.5, jt: 4 }[K.kind] ?? 4.6, paddle: K.kind === 'jt' ? undefined : now / 1000 * (K.kind === 'sp' ? 1.6 : 2.4) + K.off };
       };
 
       // lidé na plážích (plaze[].lezaci): leží na dekách, sedí, chodí k vodě a zpět, děti; slunečníky. Místa pevně podle čísla pláže
@@ -717,7 +726,11 @@
                 const fx = Math.cos(b.h), fy = Math.sin(b.h), z0 = gz(b.x, b.y), sn = Math.sin(b.paddle), cs = Math.cos(b.paddle), qq = Math.max(1, Math.round(sx * 1.2));
                 const P = (s, t, hh) => { const p = toImg(b.x + fx * s - fy * t, b.y + fy * s + fx * t, z0 + hh); return [Math.round(ox + p[0] * sx), Math.round(oy + p[1] * sx)]; };
                 ctx.strokeStyle = '#3a2f26'; ctx.fillStyle = '#2a2c31'; ctx.lineWidth = Math.max(1, sx * 0.8);
-                for (const s of b.kind === 'kn' ? [1.3, -1.3] : [-0.1]) {
+                if (b.kind === 'sp') {                       // paddleboard: jedno dlouhé pádlo, po šesti tazích na druhou stranu
+                  const sd = Math.sin(b.paddle / 12) < 0 ? -1 : 1, a = P(0.15, sd * 0.3, 1.5), e = P(0.1 - 0.6 * cs, sd * 0.55, 0.05 + 0.3 * Math.max(0, sn));
+                  ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(e[0], e[1]); ctx.stroke(); ctx.fillRect(e[0] - qq, e[1] - qq / 2, 2 * qq, qq);
+                }
+                for (const s of { kn: [1.3, -1.3], sp: [] }[b.kind] ?? [-0.1]) {
                   const sd = s > 0 ? 1 : -1, ends = b.kind === 'kn' ? [P(s + 0.1, sd * 0.35, 1.05), P(s - 0.5 * cs, sd * 0.75, 0.05 + 0.3 * Math.max(0, sn))] : [P(s + 0.3 * cs, 1.1, 0.75 + 0.45 * sn), P(s - 0.3 * cs, -1.1, 0.75 - 0.45 * sn)];
                   ctx.beginPath(); ctx.moveTo(ends[0][0], ends[0][1]); ctx.lineTo(ends[1][0], ends[1][1]); ctx.stroke();
                   for (const e of b.kind === 'kn' ? [ends[1]] : ends) ctx.fillRect(e[0] - qq, e[1] - qq / 2, 2 * qq, qq);
