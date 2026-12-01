@@ -4,7 +4,8 @@ const { krok, nalet, body, PADAK, H0, AUTO } = new Function(src.slice(src.indexO
 const DZ = [100, -50], dt = 0.05, nic = { left: false, right: false, up: false, down: false, skok: false };
 const uhel = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // seskok s jednoduchým pilotem: skočí `za` m za křížem po směru náletu, padák otevře po `pad` s, pak letí na kříž
-// (s nadržením proti větru; u kříže ve větru čelem proti němu a brzdou couvá, bez větru brzdí přímo na kříž); vrací stav po dopadu a události
+// (míří vzduchem na g − W, kde g je chtěná rychlost nad zemí ke kříži, u kříže pomalá; brzdí, když stačí pomalý let);
+// vrací stav po dopadu a události
 function seskok(W, { za = 0, pad = 3, ridit = true } = {}) {
   const s = nalet(DZ, W), ev = [];
   let tp = 0;

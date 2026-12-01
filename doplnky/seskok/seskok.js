@@ -59,8 +59,8 @@
   Izomapa.registerPlugin(ID, {
     onInit(api) {
       const L = api.getPluginData('letiste'), lib = api.getLib('minihra');
-      if (!L?.dz || !lib) return;
-      const toImg = api.toImg, gz = api.gz, cam = api.getCam(), DZ = api.latLonToWorld(L.dz[0], L.dz[1]);
+      if (!lib) return;
+      const toImg = api.toImg, gz = api.gz, cam = api.getCam(), DZ = L?.dz ? api.latLonToWorld(L.dz[0], L.dz[1]) : null;   // bez dz hra není dostupná
       let WD = [0.7071, -0.7071], windSt = 1, SW = [1, 0];   // jako plachetnice: WD = kam vítr fouká ve světě, síla 1 ≈ 3 m/s, SW na obrazovce
       const setWind = (w) => {
         if (!w || !Number.isFinite(w.strength) || !Number.isFinite(w.dx) || !Number.isFinite(w.dy)) return;
@@ -76,14 +76,10 @@
         klavesy: { left: 'zatáčka', right: 'zatáčka', up: 'plný výkon', down: 'brzda', action: 'skok / padák' },
         zebricek: { fmt: (v) => `${v} b` },
         popis: () => { const b = hra.best(); return `Seskok padákem na kříž letiště, vítr tě unáší. Ilustrační hra.${b ? ` Rekord ${b} b.` : ''}`; },
-        kdy: 'Jen ve dne, bez deště, sněhu a mlhy.',
-        dostupna: () => { const e = api.getEnvironment(); return e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
+        kdy: DZ ? 'Jen ve dne, bez deště, sněhu a mlhy.' : 'Potřebuje místo seskoků (dz) v doplňku letiste.',
+        dostupna: () => { const e = api.getEnvironment(); return !!DZ && e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
         souhrn: () => (vysl ? `${vysl.b} b., rekord ${hra.best()} b.` : ''),
-        onStart() {
-          novy();
-          const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y) + H0 * VH * 0.6);
-          api.panTo(ix, iy, cam.w * cam.mpp / 420, false);   // ~0,45 m na pixel obrazovky jako kluzák
-        },
+        onStart() { s = null; vysl = null; },          // nálet se postaví v prvním snímku, až je známý skutečný vítr
         onStop() { s = null; },
       });
 
@@ -133,10 +129,14 @@
 
       // země: krok hry, kroužky 50 a 100 m (67 a 33 b.), kříž a stín padáku nebo letadla
       unsubW = api.onFrame((ctx, view) => {
-        if (!hra.active || !s) return;
+        if (!hra.active) return;
         const dt = Math.min(0.1, view.dt || 0), skok = hra.pressed('action');
         setWind(view.wind);
-        if (s.faze === 'dole') { if (skok) novy(); } else {
+        if (!s) {
+          novy();
+          const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y) + H0 * VH * 0.6);
+          api.panTo(ix, iy, cam.w * cam.mpp / 420, false);   // ~0,45 m na pixel obrazovky jako kluzák
+        } else if (s.faze === 'dole') { if (skok) novy(); } else {
           const ev = krok(s, { ...hra.keys, skok }, dt, vitr(), DZ);
           if (ev === 'prelet') s.msg = ['Přelet! An-2 to zkusí znovu.', performance.now() + 2500];
           if (ev === 'zalozni') s.msg = ['Záložní padák! Body se půlí.', performance.now() + 3000];
