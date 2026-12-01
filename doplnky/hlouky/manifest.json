@@ -1,0 +1,8 @@
+{
+  "id": "hlouky",
+  "name": "Hloučky lidí",
+  "version": "1.0.0",
+  "description": "U oblíbených míst (zmrzlinárna, bufet) stojí ilustrační fronta a hlouček lidí, část se zmrzlinou, u nich opřená kola; počet podle ročního období, dne v týdnu a hodiny (pražský čas, všichni vidí totéž), za deště a v noci skoro nikdo.",
+  "hook": "overlay_hook.py",
+  "scripts": ["hlouky.js"]
+}

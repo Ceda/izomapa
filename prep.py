@@ -416,6 +416,10 @@ for _, r in inf.iterrows():
         fill(r.geom, C['parking'], block=True)
         tg = dict(r.source_tags) if r.get('source_tags') is not None else {}
         parkings += [(r.id, p, tg) for p in polys(r.geom.intersection(AREA))]
+for k_, q_ in enumerate(UP.get('parkoviste', [])):        # ruční parkoviště (assets/upresneni.json), stání a auta jako z dat
+    g_ = Polygon([to_local(lo, la) for la, lo in q_['q']])
+    fill(g_, C['parking'], block=True)
+    parkings += [(f'parkoviste-{k_}', p, dict(q_.get('tags', {}))) for p in polys(g_.intersection(AREA))]
 for _, r in inf.iterrows():                             # autobusové nádraží: asfalt bez stání, nástupiště dlážděná
     if r['class'] == 'bus_station' and r.geom.geom_type in ('Polygon', 'MultiPolygon'): fill(r.geom, C['parking'], block=True)
 for _, r in inf.iterrows():
