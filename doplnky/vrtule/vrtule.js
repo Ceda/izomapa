@@ -77,7 +77,18 @@
 
           const fx = Math.cos(v.yaw), fy = Math.sin(v.yaw);
           const rx = -fy, ry = fx;
-          const P = (fl, rt, up) => toScr(v.x + fx * fl + rx * rt, v.y + fy * fl + ry * rt, hubZ + up);
+          const W = (fl, rt, up) => [v.x + fx * fl + rx * rt, v.y + fy * fl + ry * rt, hubZ + up];
+          const P = (fl, rt, up) => { const q = W(fl, rt, up); return toScr(q[0], q[1], q[2]); };
+          // Projekce 3D bodu (fl, rt, up) po paprsku od slunce (-SUN) na terén (1 iterace kvůli sklonu svahu)
+          const shPt = (fl, rt, up) => {
+            const q = W(fl, rt, up);
+            let t = Math.max(0, (q[2] - baseZ) / SUN[2]);
+            let sx0 = q[0] - SUN[0] * t, sy0 = q[1] - SUN[1] * t;
+            let sz0 = gz(sx0, sy0);
+            t = Math.max(0, (q[2] - sz0) / SUN[2]);
+            sx0 = q[0] - SUN[0] * t; sy0 = q[1] - SUN[1] * t;
+            return toScr(sx0, sy0, gz(sx0, sy0));
+          };
           const rotorInFront = (fx * CAM_DIR[0] + fy * CAM_DIR[1]) >= -0.05;
 
           const drawPoly = (pts, col, stroke) => {
@@ -97,26 +108,53 @@
           };
 
           const edgeCol = `rgba(60,68,78,${(0.45 * (1 - 0.5 * night)).toFixed(2)})`;
+          const shAlpha = weather === 'fog' ? 0 : (weather === 'rain' || weather === 'snow' ? 0.14 : 0.28) * Math.max(0, 1 - night * 1.35);
 
-          // Samostatný kónický tubus + stín na terénu (když město nemá vlastní statický 3D tubus v dlaždicích)
+          // Animovaný stín gondoly a všech 3 rotujících lopatek na terénu (přesně navazuje na stín tubusu ze SUN v render.html)
           const [bx, by] = toScr(v.x, v.y, baseZ);
           const [tx, ty] = toScr(v.x, v.y, baseZ + v.h);
-          if (v.tubus !== false) {
-            if (night < 0.75) {
-              // Stín sloupu po směru od slunce (-SUN)
-              const kSh = v.h / SUN[2];
-              const shX = v.x - SUN[0] * kSh, shY = v.y - SUN[1] * kSh;
-              const [sx1, sy1] = toScr(shX, shY, gz(shX, shY));
+          if (shAlpha > 0.02) {
+            const shCol = `rgba(18,26,34,${shAlpha.toFixed(2)})`;
+            if (v.tubus !== false) {
+              const [shTopX, shTopY] = shPt(0, 0, -0.9);
               ctx.save();
-              ctx.strokeStyle = `rgba(24,32,42,${(0.22 * (1 - night)).toFixed(2)})`;
+              ctx.strokeStyle = shCol;
               ctx.lineWidth = Math.max(1.5, (2.4 / 0.2) * sx);
               ctx.lineCap = 'round';
               ctx.beginPath();
               ctx.moveTo(bx, by);
-              ctx.lineTo(sx1, sy1);
+              ctx.lineTo(shTopX, shTopY);
               ctx.stroke();
               ctx.restore();
             }
+            // Stín gondoly
+            drawPoly([shPt(-3.2, -1.35, 0.2), shPt(2.2, -1.35, 0.2), shPt(2.2, 1.35, 0.2), shPt(-3.2, 1.35, 0.2)], shCol);
+            // Stíny 3 rotujících listů (v jedné cestě kvůli nulovému zdvojení průhlednosti v náboji)
+            const R = v.r, bF = 2.7;
+            ctx.beginPath();
+            for (let i = 0; i < 3; i++) {
+              const a = v.phase + i * (Math.PI * 2 / 3);
+              const ca = Math.cos(a), sa = Math.sin(a), tr = -sa, tu = ca;
+              const pts = [
+                shPt(bF, ca * 0.6 - tr * 0.65, sa * 0.6 - tu * 0.65),
+                shPt(bF, ca * (R * 0.25) - tr * 1.25, sa * (R * 0.25) - tu * 1.25),
+                shPt(bF, ca * R - tr * 0.26, sa * R - tu * 0.26),
+                shPt(bF, ca * R + tr * 0.26, sa * R + tu * 0.26),
+                shPt(bF, ca * (R * 0.25) + tr * 0.70, sa * (R * 0.25) + tu * 0.70),
+                shPt(bF, ca * 0.6 + tr * 0.65, sa * 0.6 + tu * 0.65),
+              ];
+              for (let j = 0; j < pts.length; j++) {
+                if (j) ctx.lineTo(pts[j][0], pts[j][1]);
+                else ctx.moveTo(pts[j][0], pts[j][1]);
+              }
+              ctx.closePath();
+            }
+            ctx.fillStyle = shCol;
+            ctx.fill();
+          }
+
+          // Samostatný kónický tubus (když město nemá vlastní statický 3D tubus v dlaždicích)
+          if (v.tubus !== false) {
             // Kónický tubus (2 odstíny pro válcové stínování + otočný límec nahoře)
             const rBot = Math.max(1.6, (2.1 / 0.2) * sx);
             const rTop = Math.max(1.0, (1.1 / 0.2) * sx);
