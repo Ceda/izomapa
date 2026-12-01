@@ -86,7 +86,7 @@
         rad = jizdniRad(D.okruh, D.kf, lib.k);
         if (!rad) { hra.stop(); return; }
         st = { s: rad[0].s, v: 0, t: rad[0].odj, i: 1, faze: 'jede', cek: 0, body: 0, kolo: 1, ve: 3 + Math.floor(Math.random() * 6), vys: 0, nas: 0 };
-        hra.hint(`Odjezd ${hodiny(D.t0 + st.t)} z: ${nazev(rad[0])}. ↑ plyn, ↓ brzda, na zastávce zastav. Esc konec.`);
+        hra.hint(`Odjezd ${hodiny(D.t0 + st.t)} z: ${nazev(rad[0])}. Plyn a brzda drž, na zastávce zastav. Esc konec.`);
         const [x, y] = lib.at(st.s), [ix, iy] = toImg(x, y, gz(x, y));
         api.panTo(ix, iy, api.getView().zoom * ZOOM / view.sx, false);   // zblízka: ~2,2 px obrazovky na pixel mapy
       }
@@ -110,6 +110,23 @@
         onStart() { st = null; const l = V(); if (l) l.skryt = true; },
         onStop() { st = null; const l = V(); if (l) l.skryt = false; },
       });
+
+      // pult: dva velké pedály vedle sebe (držet = plyn / brzda), místo obecné mřížky šipek
+      const css = document.createElement('style');
+      css.textContent = `.vlk-pult{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 14px;touch-action:none}
+.vlk-pult .px-btn{min-width:118px;height:56px;font-size:1rem;touch-action:none}.vlk-pult .px-btn.on{filter:brightness(1.3)}
+.vlk-pult .minihra-kl{flex-basis:100%;display:flex;justify-content:center;gap:2px 14px;padding:0}`;
+      document.head.append(css);
+      const pult = document.createElement('div'); pult.className = 'vlk-pult';
+      for (const [txt, k] of [['▼ Brzda', 'down'], ['▲ Plyn', 'up']]) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'px-btn'; b.textContent = txt;
+        const pust = () => { hra.drz(k, false); b.classList.remove('on'); };
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); hra.drz(k, true); b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch {} });
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, pust);
+        b.addEventListener('contextmenu', (e) => e.preventDefault());
+        pult.append(b);
+      }
+      hra.ovladani(pult);
 
       // pixelová šipka dolů (žlutá s obrysem) nad další zastávkou, k = velikost bodu v px
       const sipka = (ctx, X, Y, k) => {

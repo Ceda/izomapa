@@ -126,6 +126,17 @@
         },
         onStop() { if (G && !G.konec && G.body) hra.vysledek(G.body); G = null; unsubClick?.(); unsubClick = null; },
       });
+      // pult: místo mřížky šipek jen pokyn (hraje se klikem do mapy) a po konci kola tlačítko Nové kolo
+      const css = document.createElement('style');
+      css.textContent = `.plv-pult{display:flex;justify-content:center;align-items:center;min-height:56px}.plv-pult .px-btn{min-width:140px;height:52px;font-size:1rem}
+.plv-pult .minihra-kl{display:none}.plv-tip{font:500 .95rem var(--display)}`;
+      document.head.append(css);
+      const pult = document.createElement('div'), tip = document.createElement('span'), znovu = document.createElement('button');
+      pult.className = 'plv-pult'; tip.className = 'plv-tip'; tip.textContent = '👆 Klikni v mapě na plavce';
+      znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = 'Nové kolo'; znovu.hidden = true;
+      znovu.addEventListener('click', () => { if (G?.konec && G.t - G.konecT > 1) kolo(); });
+      pult.append(tip, znovu); hra.ovladani(pult);
+      const ukazPult = (konec) => { if (znovu.hidden === konec) { znovu.hidden = !konec; tip.hidden = konec; } };
       let hint = '';
       const napis = (t) => { if (t !== hint) hra.hint(hint = t); };   // nápověda je aria-live: měnit jen při změně, ne každý snímek
       const kolo = () => { G = novaHra(Date.now() % 2147483647, P.A, P.V, P.x, P.y); G.fx = []; G.drawn = []; napis(NAP); };
@@ -161,6 +172,7 @@
           G.konecT = G.t; hra.best(G.body); if (G.body) hra.vysledek(G.body);
           napis(`${G.konec} Body ${G.body}. Klikni nebo mezerník = nové kolo, Esc konec.`);
         } else if (!G.konec) napis(G.plavci.some((s) => s.st === 'topi') ? 'Někdo se topí! Klikni na něj.' : NAP);
+        ukazPult(!!G.konec);
         hra.hud(`Body ${G.body} · zachráněno ${G.zachr} · ${cas(G.konec ? G.konecT : G.t)}`);
 
         // ---- kreslení (body po 10 cm jako plavci v doplňku lode, zvětšené, ať jsou na kliknutí)
