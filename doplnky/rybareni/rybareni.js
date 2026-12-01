@@ -263,12 +263,17 @@
             if (api.getEnvironment().realTime) tf = HOUR[+PRG.format(new Date()) % 24];
             G.st = 'ceka'; G.t = 0; G.T = cekani(Math.random(), view.season, tf) / (winter ? 1 : sance(G.cil.x, G.cil.y, hejnaTed())); G.kr.push([G.cil.x, G.cil.y, now]);
           }
+        } else if ((G.st === 'ceka' || G.st === 'kluje') && !winter && (K.up || K.down)) {
+          // navíjení bez ryby: splávek se blíží (~1,5 m/s), ryba pustí; úplně navinuto = konec nahození
+          G.cil.L -= 1.5 * dt; G.cil.x = P.x + d[0] * G.cil.L; G.cil.y = P.y + d[1] * G.cil.L; G.st = 'ceka'; G.t = 0; G.navij = true;
+          if (G.cil.L < 2) { G.st = 'mir'; G.navij = false; G.L = Math.max(5, G.L); G.msg = 'Navinul jsi naprázdno.'; }
         } else if (G.st === 'ceka') {
-          if (eN) { G.st = 'mir'; G.t = 0; G.msg = 'Navinul jsi naprázdno.'; }   // ne mezerníkem: ten hráč mačká, aby zasekl
+          if (G.navij) { G.navij = false; G.T = cekani(Math.random(), view.season, 0.8) / sance(G.cil.x, G.cil.y, hejnaTed()); }   // po navíjení znovu podle místa splávku
+          if (eN && winter) { G.st = 'mir'; G.t = 0; G.msg = 'Navinul jsi naprázdno.'; }   // ne mezerníkem: ten hráč mačká, aby zasekl
           else if (G.t >= G.T) { G.st = 'kluje'; G.t = 0; G.T = kluje(Math.random()); }
         } else if (G.st === 'kluje') {
           if (press) { G.st = 'konec'; G.t = 0; G.msg = 'Moc brzy, ryba se lekla. Zasekni, až splávek zmizí pod vodou.'; }
-          else if (eN) { G.st = 'mir'; G.t = 0; G.msg = 'Navinul jsi naprázdno.'; }
+          else if (eN && winter) { G.st = 'mir'; G.t = 0; G.msg = 'Navinul jsi naprázdno.'; }
           else { if (Math.random() < dt * 2.5) G.kr.push([G.cil.x, G.cil.y, now]); if (G.t >= G.T) { G.st = 'zaber'; G.t = 0; G.kr.push([G.cil.x, G.cil.y, now]); } }
         } else if (G.st === 'zaber') {
           if (press && zasek('zaber', G.t)) {
@@ -439,7 +444,7 @@
           : now - G.t0 < 4 ? (winter ? 'Ilustrační rybaření na ledu: mezerník spustí nástrahu do díry a zasekne, ↑ nebo mezerník navíjí, Esc konec'
           : 'Ilustrační rybaření: ryby berou hlavně u hejn (šplouchání), ←→ směr, ↑↓ délka, mezerník nahodí a zasekne, ↑ nebo mezerník navíjí, Esc konec')
           : G.st === 'mir' ? (G.msg ? G.msg + ' ' : '') + (winter ? 'Mezerník spustí nástrahu do díry.' : `Nahození ${Math.round(G.cil.L)} m${G.cil.ok ? '' : ', tam je souš'}.`)
-            : G.st === 'hod' || G.st === 'ceka' ? 'Čekáš na záběr, zasekni, až splávek zmizí (↓ navine zpět).'
+            : G.st === 'hod' || G.st === 'ceka' ? (G.navij ? 'Navíjíš splávek k sobě. ' : 'Čekáš na záběr, zasekni, až splávek zmizí. ') + (winter ? '(↓ navine zpět)' : '(↑↓ drž = navíjet)')
               : G.st === 'kluje' ? 'Ryba okusuje… ještě ne!'
                 : G.st === 'zaber' ? 'ZÁBĚR! Zasekni!'
                   : G.st === 'boj' ? (G.s.nap > 0.75 ? 'Povol, vlasec to nevydrží!' : 'Zdoláváš: drž mezerník nebo ↑, ale s přestávkami.')
