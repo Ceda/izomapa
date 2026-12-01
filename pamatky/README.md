@@ -63,9 +63,9 @@ pamatky/render_mapa.sh                                # 7. render čtverců se s
    (**? Jak to funguje**) a varuje nahoře, když `claude` chybí nebo není přihlášený. Jiná cesta k programu:
    `IZO_CLAUDE=/cesta/ke/claude npm run pamatky`. Model vybíráš v hlavičce dashboardu (výchozí = model nastavený v `claude`,
    jinak Opus, Sonnet nebo Haiku; Sonnet šetří limit). Modelář běží s rolí `.claude/agents/modelar.md` jen s nastavením repa
-   (`--setting-sources project`, povolení z `~/.claude` nedědí) v režimu, který bez ptaní zamítne vše kromě čtení repa
-   (bez `.env` a `.dev.vars`), zápisu `pamatky/<slug>.js` a vlastních podkladů, náhledu modelu a dohledání fotek;
-   necommituje, nenasazuje a neschvaluje. Náhled modelu se renderuje v prohlížeči bez přístupu mimo tento počítač. Výpis každého běhu je v `podklady-soukrome/pamatky/<slug>/beh.log`.
+   (`--setting-sources project`, povolení z `~/.claude` nedědí) v režimu, který bez ptaní zamítne vše kromě čtení souborů repa
+   (bez `.env` a `.dev.vars`; mimo repo nečte), zápisu `pamatky/<slug>.js` a vlastních podkladů, náhledu modelu a dohledání fotek;
+   necommituje, nenasazuje a neschvaluje. Náhled modelu se renderuje v prohlížeči, který zahodí požadavky mimo tento počítač (i WebSockety a vyskakovací okna) a nemá service workery ani WebRTC. Výpis každého běhu je v `podklady-soukrome/pamatky/<slug>/beh.log`.
 7. **Do mapy** (`render_mapa.sh`): ze schválených udělá `pamatky/schvalene.json`, doplní vršky modelů pro obrys při
    najetí myší, připraví a vyrenderuje celé čtverce, kterých se schválené modely týkají (i sousedy přes šev), a obnoví
    dlaždice, náhled a klikací vrstvu. Nic nenasazuje. Jen vybrané čtverce: `CTVERCE="0,0 1,0" pamatky/render_mapa.sh`.

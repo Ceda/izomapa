@@ -28,10 +28,10 @@ function falesny(R, { model = 'ok', zaznam = [] } = {}) {
       if (jeModel) {
         const s = /Stavba: ([a-z0-9-]+)/.exec(args[args.indexOf('-p') + 1])[1];
         p.stdout.emit('data', JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: `${R}/pamatky/${s}.js` } }] } }) + '\n');
-        if (model === 'ok') fs.writeFileSync(path.join(R, `pamatky/${s}.js`), 'export default () => {}');
+        if (model === 'ok' || model === 'pad') fs.writeFileSync(path.join(R, `pamatky/${s}.js`), 'export default () => {}');
         bezi--;
       }
-      p.emit('close', 0);
+      p.emit('close', jeModel && model === 'pad' ? 1 : 0);
     }, 5);
     return p;
   };
@@ -54,7 +54,7 @@ const pol = (F, s) => F.stav().polozky.find((x) => x.slug === s);
   assert.equal(pol(F, 'kino').akci, 1); assert.equal(pol(F, 'kino').posledni, 'píše kino.js');
   const m = z.find((x) => x.cmd.endsWith('claude'));
   const at = m.args[m.args.indexOf('--allowedTools') + 1];
-  assert.equal(at, 'Read,Glob,Grep,Edit(pamatky/kino.js),Write(pamatky/kino.js),Edit(podklady-soukrome/pamatky/kino/**),Write(podklady-soukrome/pamatky/kino/**),Bash(node pamatky/nahled.mjs kino:*),Bash(.venv/bin/python pamatky/podklady_fotky.py kino:*)');
+  assert.equal(at, 'Read(./**),Glob(./**),Grep(./**),Edit(pamatky/kino.js),Write(pamatky/kino.js),Edit(podklady-soukrome/pamatky/kino/**),Write(podklady-soukrome/pamatky/kino/**),Bash(node pamatky/nahled.mjs kino:*),Bash(.venv/bin/python pamatky/podklady_fotky.py kino:*)');
   assert.equal(m.args[m.args.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.ok(z.every((x) => !x.opt?.shell), 'bez shellu'); assert.ok(z.every((x) => x.opt?.cwd === R));
   assert.ok(fs.readFileSync(path.join(R, 'podklady-soukrome/pamatky/kino/beh.log'), 'utf8').includes('model'));
@@ -112,6 +112,17 @@ const pol = (F, s) => F.stav().polozky.find((x) => x.slug === s);
   await F.pridej({ slug: 'a' }); F.spust(); await dokud(() => pol(F, 'a').krok === 'model');
   F.zastav('a'); await dokud(() => pol(F, 'a').stav === 'chyba');
   assert.match(pol(F, 'a').chyba, /zastaveno/);
+}
+// modelář spadl po zápisu rozpracovaného .js: Zkusit znovu model nepřeskočí a komentář zůstane
+{
+  const R = novyKoren(), z = [], sp = falesny(R, { model: 'pad', zaznam: z }), F = new Fronta({ root: R, spawn: sp });
+  const modely = () => z.filter((x) => x.cmd.endsWith('claude'));
+  await F.pridej({ slug: 'a' }); F.spust(); await dokud(() => pol(F, 'a').stav === 'chyba');
+  F.zarad('a'); await dokud(() => pol(F, 'a').stav !== 'ceka' && pol(F, 'a').stav !== 'bezi');
+  assert.equal(modely().length, 2, 'Zkusit znovu po pádu modeláře spustí model znovu');
+  F.zarad('a', 'užší'); await dokud(() => modely().length === 3 && pol(F, 'a').stav === 'chyba');
+  F.zarad('a'); await dokud(() => modely().length === 4 && pol(F, 'a').stav === 'chyba');
+  assert.ok(modely()[3].args[modely()[3].args.indexOf('-p') + 1].includes('užší'), 'komentář z Předělat se neztratí');
 }
 // souběh: modelaru 1 = nikdy dva modely naráz
 {

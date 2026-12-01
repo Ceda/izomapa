@@ -1,16 +1,20 @@
-// dashboard památek: nové endpointy serveru (stav, adresy, kandidáti, fronta, výpis) na dočasném kořeni, model = /usr/bin/false
+// dashboard památek: nové endpointy serveru (stav, adresy, kandidáti, fronta, výpis) na dočasném kořeni, model = falešný claude
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import net from 'node:net';
 
 const R = fs.mkdtempSync(path.join(os.tmpdir(), 'pams-'));
 const w = (f, d) => { fs.mkdirSync(path.dirname(path.join(R, f)), { recursive: true }); fs.writeFileSync(path.join(R, f), JSON.stringify(d)); };
 w('pamatky/seznam.json', ['a']); w('pamatky/a.json', { nazev: 'Áčko' });
 w('pamatky/kandidati.json', [{ slug: 'a', nazev: 'Áčko' }, { slug: 'b', nazev: 'Béčko', adresa: 'Ulice 2', druh: 'osm', oids: ['x'] }]);
-w('site/search.json', [['Ulice 1', 'c0_0', 1, 2, 5], ['Kostel', 'c0_0', 1, 2, null], ['Ulice 1', 'c0_0', 1, 2, 6]]);
+w('site/search.json', [['Ulice 1', 'c0_0', 1, 2, 5], ['Kostel', 'c0_0', 1, 2, null], ['Radnice', 'c0_0', 1, 2, 7, 'budova'], ['Ulice 1', 'c0_0', 1, 2, 6]]);
 const port = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
-const srv = spawn(process.execPath, [new URL('../nastroje/pamatky_server.mjs', import.meta.url).pathname], { env: { ...process.env, IZO_ROOT: R, PORT: String(port), IZO_CLAUDE: '/usr/bin/false' }, stdio: ['ignore', 'pipe', 'inherit'] });
-await new Promise((r) => srv.stdout.once('data', r));
+// falešný claude: nainstalovaný, ale nepřihlášený (skončí chybou); spustitelný i na Windows
+const falesny = path.join(R, process.platform === 'win32' ? 'claude.cmd' : 'claude');
+fs.writeFileSync(falesny, process.platform === 'win32' ? '@exit /b 1\r\n' : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+const srv = spawn(process.execPath, [fileURLToPath(new URL('../nastroje/pamatky_server.mjs', import.meta.url))], { env: { ...process.env, IZO_ROOT: R, PORT: String(port), IZO_CLAUDE: falesny }, stdio: ['ignore', 'pipe', 'inherit'] });
+await new Promise((r, e) => { srv.stdout.once('data', r); srv.once('exit', (k) => e(new Error(`server skončil (${k})`))); });
 const U = `http://127.0.0.1:${port}`;
 const post = (u, b, h = {}) => fetch(U + u, { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(b) });
 try {
@@ -26,7 +30,7 @@ try {
   w('podklady-soukrome/pamatky/a/x.html', 1);
   assert.equal((await fetch(U + '/a/x.html')).status, 403);
   // kontrola claude pro nápovědu: /usr/bin/false je nainstalovaný, ale nepřihlášený; bez e-mailu a účtu
-  assert.deepEqual(await (await fetch(U + '/claude.json')).json(), { nainstalovany: true, prihlaseny: false, zpusob: '', predplatne: '', prikaz: '/usr/bin/false' });
+  assert.deepEqual(await (await fetch(U + '/claude.json')).json(), { nainstalovany: true, prihlaseny: false, zpusob: '', predplatne: '', prikaz: falesny });
   assert.equal((await fetch(U + '/log/..%2Fx')).status, 400);
   assert.deepEqual(await (await post('/pridat', { slug: 'a' })).json(), { slug: 'a' });
   assert.equal((await post('/fronta', { akce: 'spust' })).status, 200);
