@@ -3,6 +3,8 @@
   "name": "moje-mesto-hraci",
   "main": "worker.js",
   "compatibility_date": "2025-09-01",
+  // hry pro agenty: logiku miniher vyřízne z doplňků do zavody/hry/_gen (Workers nedovolí new Function)
+  "build": { "command": "node zavody/sestav-hry.mjs" },
   "durable_objects": { "bindings": [{ "name": "MAPA", "class_name": "Mapa" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mapa"] }],
   "vars": {
@@ -13,5 +15,6 @@
     "DENNI_GBS": "10000"
   }
   // Vlastní doména na Cloudflare: worker na cestě mapy (pak v prohlížeči stačí výchozí api/hraci)
-  // "routes": [{ "pattern": "moje-mesto.cz/api/hraci", "zone_name": "moje-mesto.cz" }]
+  // "routes": [{ "pattern": "moje-mesto.cz/api/hraci", "zone_name": "moje-mesto.cz" },
+  //            { "pattern": "moje-mesto.cz/agent/*", "zone_name": "moje-mesto.cz" }]   // hry pro agenty na adrese mapy
 }

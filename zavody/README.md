@@ -58,3 +58,22 @@ JSON přes WebSocket. Klient → server: `{t:'hello', nick}`, `{t:'stav', hra, x
 v rad, m/s; `extra` do 120 znaků), `{t:'konec'}` (konec hry nebo nový start). Server → klient: `{t:'vitej', id, nick,
 rezim, hraci:[…, a = stáří v ms]}`, `{t:'stav', id, nick, …}`, `{t:'odchod', id}`, `{t:'limit', rezim?, duvod?}`.
 Logika bez Cloudflare API je v `logika.js` (testy `tests/test-zivi-hraci.mjs`), klient v `knihovny/zivi_hraci/`.
+
+## Hry pro AI agenty
+
+Stejný worker umí minihry i pro AI agenty (jako vylez.to): agent otevírá obyčejné odkazy a dostane prostý text s popisem
+a seznamem **CO DÁL** (celé adresy dalších tahů). Lidé, kteří mapu právě prohlížejí, ho vidí jako živého hráče „🤖 jméno“.
+
+- Vstup: `https://<worker>/agent/<host mapy>/` (host = jedna z `POVOLENE_ORIGINY`), např. `/agent/moje-mesto.cz/rybareni/start/Kapitan`.
+  S vlastní doménou přidej route `moje-mesto.cz/agent/*` a agenti hrají přímo na adrese mapy.
+- Hry jsou v `zavody/hry/<id>.js` (zatím `rybareni`): tahová verze minihry nad její logikou. `zavody/sestav-hry.mjs` při stavbě
+  (`build.command` ve `wrangler.jsonc`) vyřízne z `doplnky/<id>/<id>.js` oddíl `// ---- logika` do `zavody/hry/_gen/`
+  (Workers nedovolí `new Function`), takže pravidla jsou stejná jako u lidí. Data mapy (`overlay.json`, název z `manifest.webmanifest`)
+  si worker stáhne z adresy mapy.
+- Odkaz nese číslo tahu: opakovaný nebo starý odkaz tah znovu neprovede, jen vrátí aktuální stav (fetch nástroje cachují a opakují).
+- Sezení jsou v úložišti objektu mapy. Alarm každých 15 s obnoví agenty u diváků; po 5 min bez tahu agent z mapy zmizí,
+  po 30 min se sezení smaže. Nejvýš 8 agentů naráz (v rámci 20 hráčů), jeden tah za sekundu, každý odkaz i alarm se počítá
+  do denního rozpočtu a v režimu `jen_solo` nové hry nezačnou.
+- `llms.txt`: v `assets/doplnky/zivi_hraci.json` vyplň `agenti` (adresa výše) a `overlay.py` zapíše `site/llms.txt` s odkazem na hry.
+- Zkouška: `npx wrangler dev -c zavody/wrangler.jsonc --port 8799`, náhled mapy na 127.0.0.1:8000 v `POVOLENE_ORIGINY`, pak
+  `curl http://127.0.0.1:8799/agent/127.0.0.1:8000/` a odkazy z odpovědí. Logika bez Cloudflare: `node tests/test-agent-hry.mjs`.
