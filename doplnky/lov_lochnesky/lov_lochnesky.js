@@ -56,6 +56,7 @@
     onInit(api) {
       if (!api.getPluginData('lode')?.voda || !api.getLib('minihra')) return;   // bez doplňku lode s vodou se hra neukáže
       const L = () => api.getLib('lode'), toImg = api.toImg, gz = api.gz;
+      const zivi = api.getLib('zivi_hraci');               // živí hráči (doplněk zivi_hraci), bez něj sólo
       let s = null, cache = null, hudTxt = '';
       const kolo = () => { const tyd = tyden(Date.now()); if (cache?.tyd !== tyd && L()?.voda) cache = { tyd, R: rozvrh(tyd, L().voda) }; return cache?.R; };
       if (new URLSearchParams(location.search).get('hra') === ID) window.izoLochneska = () => s;   // zkoušení: stav hry v konzoli
@@ -70,7 +71,7 @@
         dostupna: () => { const e = api.getEnvironment(); return e.season !== 'winter' && e.night < 0.3 && !!kolo(); },
         souhrn: () => (s && !s.konec ? `Body ${s.body}, rekord ${hra.best(s.body)}.` : ''),   // dohrané kolo ukázalo souhrn samo
         onStart() { s = null; hudTxt = ''; const lib = L(); if (lib) lib.bezPrisery = true; },
-        onStop() { s = null; const lib = L(); if (lib) lib.bezPrisery = false; },
+        onStop() { s = null; zivi?.konec(); const lib = L(); if (lib) lib.bezPrisery = false; },
       });
 
       // panel: body a rekord, řada vynoření (hotová, právě teď, čekající), polaroidy posledních fotek, nové kolo
@@ -176,8 +177,10 @@
           const n = s.R.filter((e) => e.druh === 'nes').length;
           s.konec = `Konec kola (${tydTxt(s.tyd)}): ${s.fot}/${n} fotek, ${s.body} b, rekord ${hra.best(s.body)}. Mezerník nebo Nové kolo = znovu.`;
           if (s.body > 0) hra.vysledek(s.body, { tabulka: `lochneska-${s.tyd}`, nadpis: tydTxt(s.tyd), tez: ['lochneska'] });
+          zivi?.konec();
         }
         if (!s) return;
+        if (zivi && !s.konec) { const n = s.R.length; zivi.posli({ hra: ID, x: s.R.reduce((a, e) => a + e.x, 0) / n, y: s.R.reduce((a, e) => a + e.y, 0) / n, smer: 0, v: 0 }); }   // ostatním: fotograf uprostřed zóny vynoření
         hra.pressed('action');                                // mezerník během kola nic nedělá
         const hpx = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]), bp = hpx * 0.25 * sx, panT = panelTop(view);
         const E = !s.konec && s.R.find((e) => t >= e.t && t < e.t + e.d);

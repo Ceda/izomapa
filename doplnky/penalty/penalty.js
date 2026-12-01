@@ -44,6 +44,7 @@
       const D = api.getPluginData(ID);
       if (!D || !(D.hriste || []).length) return;
       const toImg = api.toImg, gz = api.gz;
+      const zivi = api.getLib('zivi_hraci');               // živí hráči (doplněk zivi_hraci), bez něj sólo
       api.addTrees?.(D.stromy);                              // stromy u hřišť (data čtverců mají jen stromy u cest)
       let B = null, dres = null, faze = '', cil = 0, lvl = 1, sila = 0, tNab = -1, t0 = 0, K = null, kopu = 0, golu = 0, vys = [], hudTxt = '', hlaska = '';
       const serie = () => { kopu = golu = 0; vys = []; faze = 'miri'; sila = 0; tNab = -1; hlaska = ''; };
@@ -57,7 +58,7 @@
         kdy: 'Jen ve dne mimo zimu, bez deště, sněhu a mlhy.',
         dostupna: () => { const e = api.getEnvironment(); return e.season !== 'winter' && e.night < 0.5 && !['rain', 'snow', 'fog'].includes(e.weather); },
         onStart() {
-          hudTxt = '';
+          hudTxt = ''; zivi?.konec();                     // jiné hřiště: ostatním zmizí ze starého
           const v = api.getView();                           // nejbližší hřiště ke středu obrazovky
           const p = D.hriste.reduce((a, q) => { const m = toImg(q[0], q[1], 0); const d = Math.hypot(m[0] - v.x, m[1] - v.y); return d < a[0] ? [d, q] : a; }, [Infinity, null])[1];
           // brána, na kterou je zepředu vidět: pokutová značka je na obrazovce níž než brána (jinak by míč letěl do zadní sítě z dlaždic)
@@ -68,7 +69,7 @@
           api.panTo(m[0], m[1], 8 * api.getCam().w / Math.max(innerWidth, 760), true);   // na úzkém displeji oddálit, ať je vidět kopáč i brána
           serie(); cil = 0; lvl = 1; K = null;
         },
-        onStop() { faze = ''; B = null; },
+        onStop() { faze = ''; B = null; zivi?.konec(); },
       });
       const hud = (t) => { if (t !== hudTxt) hra.hud(hudTxt = t); };
       // ovládání na displeji: branka s křížkem (klepnutí nebo tažení míří, ukazuje i míření ze šipek), ukazatel síly, Kopnout
@@ -140,8 +141,9 @@
           hud(`${hlaska} · góly ${golu}/${kopu}`);
         } else if (faze === 'po' && t - t0 > 1.8) {
           if (kopu < 5) { faze = 'miri'; sila = 0; hlaska = ''; }
-          else { faze = 'konec'; hlaska = `${golu}/5`; hud(`Konec: ${golu} z 5 · rekord ${hra.best(golu)} · mezerník = nová série`); hra.vysledek(golu); }
+          else { faze = 'konec'; hlaska = `${golu}/5`; hud(`Konec: ${golu} z 5 · rekord ${hra.best(golu)} · mezerník = nová série`); hra.vysledek(golu); zivi?.konec(); }
         } else if (faze === 'konec' && stisk('action')) serie();
+        if (faze !== 'konec') { const [x, y] = W3(0, -11); zivi?.posli({ hra: ID, x, y, smer: Math.atan2(B.o[1], B.o[0]), v: 0 }); }   // ostatním: kopáč na pokutové značce
         ukazPult();
 
         // ---- poloha míče, kopáče a brankáře (s podél brány, d za čárou brány, z nad terénem)
