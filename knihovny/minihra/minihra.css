@@ -36,19 +36,21 @@
   .minihra-hint { order: 2; margin-top: -8px; padding: 3px 8px; background: var(--panel); border: 2px solid var(--edge); border-top: 0; text-align: left; }
 }
 /* nabídka her (dialog jako nápověda) */
-dialog.minihra-menu ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.minihra-polozka { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 2px solid var(--edge, #3a4762); }
-.minihra-polozka div { flex: 1; display: grid; gap: 2px; font-size: .85rem; }
+dialog.minihra-menu ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.minihra-polozka { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px; border: 2px solid var(--edge, #3a4762); text-align: center; }
+.minihra-polozka .minihra-ikona { font-size: 1.8rem; line-height: 1; }
 .minihra-polozka b { font-family: var(--display); font-weight: 500; color: var(--lamp, #f2c66d); font-size: .95rem; }
-.minihra-polozka .minihra-kdy { color: var(--muted, #a9b3c4); font-style: italic; }
-.minihra-polozka .px-btn { flex: none; min-width: 72px; }
+.minihra-polozka .minihra-kdy { color: var(--muted, #a9b3c4); font-style: italic; font-size: .75rem; }
+.minihra-polozka.nejde .minihra-ikona, .minihra-polozka.nejde b { opacity: .5; filter: grayscale(1); }
+.minihra-tl { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
 .minihra-polozka .px-btn:disabled { opacity: .45; cursor: default; }
 .minihra-souhrn { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; max-width: min(520px, calc(100% - 32px));
   padding: 10px 14px; background: var(--panel, #1d2639); color: var(--ink, #e8edf5); border: 2px solid var(--edge, #3a4762); font-size: .9rem; cursor: pointer; }
 .minihra-souhrn[hidden] { display: none; }
 /* žebříček */
 .minihra-zb-btn { min-width: 0; padding: 0 8px; }
-.minihra-polozka { flex-wrap: wrap; } .minihra-polozka div { flex: 1 1 55%; }
+.minihra-zb-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; } .minihra-zb-tabs:empty { display: none; }
+.minihra-zb-tabs .on { outline: 2px solid var(--lamp, #f2c66d); }
 .minihra-zb-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 .minihra-zb-form input { flex: 1; min-width: 140px; font: inherit; padding: 6px 8px; background: var(--bg, #141a28); color: var(--ink, #eef1e6); border: 2px solid var(--edge, #3a4762); }
 .minihra-zb-msg { flex-basis: 100%; font-size: .8rem; color: var(--lamp, #f2c66d); }

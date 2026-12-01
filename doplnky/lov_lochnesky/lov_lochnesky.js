@@ -62,7 +62,7 @@
       const tydTxt = (tyd) => `týden ${+tyd.split('-w')[1]}`;
 
       const hra = api.getLib('minihra').create(api, {
-        id: ID, ikona: '📸', nazev: 'Lov na Lochnesku', klavesy: { action: 'nové kolo' },
+        id: ID, ikona: '📸', nazev: 'Lov na Lochnesku',
         napoveda: 'Ilustrační hra se smyšlenou postavou: klikni nebo ťukni na Lochnesku, dokud je nad vodou. Kachny a pneumatiky nefoť. Esc konec.',
         zebricek: { fmt: (v) => `${v} b`, get tabulky() { const t = tyden(Date.now()); return [[`lochneska-${t}`, tydTxt(t)], ['lochneska', 'celkově']]; } },
         popis: () => { const b = hra.best(); return `Vyfoť Lochnesku, než se ponoří. Každý týden nové kolo, stejné pro všechny.${b ? ` Rekord ${b} b.` : ''}`; },
@@ -73,13 +73,30 @@
         onStop() { s = null; const lib = L(); if (lib) lib.bezPrisery = false; },
       });
 
-      // panel: polaroidy posledních fotek a tlačítko nového kola
-      const pult = document.createElement('div'), fotky = document.createElement('div'), znovu = document.createElement('button');
-      pult.style.cssText = 'display:flex;justify-content:center;align-items:center;gap:12px;min-height:84px';
-      fotky.style.cssText = 'display:flex;gap:8px'; fotky.setAttribute('aria-label', 'Fotky');
-      znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Nové kolo'; znovu.hidden = true;
+      // panel: body a rekord, řada vynoření (hotová, právě teď, čekající), polaroidy posledních fotek, nové kolo
+      const div = (css) => { const d = document.createElement('div'); d.style.cssText = css; return d; };
+      const pult = div('display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 18px;min-height:84px;padding:6px;background:var(--panel, #1d2639)');   // na telefonu jinak průhledný nad mapou
+      const skore = div('display:grid;text-align:center;min-width:72px'), bodyEl = div('font:500 1.8rem/1 var(--display, system-ui);color:var(--lamp, #f2c66d)'), rekEl = div('font-size:.75rem;color:var(--muted, #a9b3c4)');
+      const rada = div('display:flex;gap:4px;max-width:220px;flex-wrap:wrap'), fotky = div('display:flex;gap:8px;min-height:76px;align-items:center');
+      const znovu = document.createElement('button');
+      skore.append(bodyEl, rekEl); rada.setAttribute('aria-hidden', 'true'); fotky.setAttribute('aria-label', 'Fotky');
+      znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Nové kolo'; znovu.title = 'Nové kolo (mezerník)'; znovu.hidden = true;
       znovu.addEventListener('click', () => { if (s?.konec) s = null; });
-      pult.append(fotky, znovu); hra.ovladani(pult);
+      pult.append(skore, rada, fotky, znovu); hra.ovladani(pult);
+      const prazdne = () => fotky.replaceChildren(...[0, 1, 2].map(() => div('width:72px;height:72px;border:2px dashed var(--edge, #3a4762);display:grid;place-items:center;font-size:1.4rem;opacity:.5'))
+        .map((d) => (d.textContent = '📷', d)));
+      let radaKlic = '';
+      // tečka za vynoření: zelená = vyfocená Lochneska, červená = zmeškaná nebo vyfocený klam, žlutá = právě teď, šedá = proběhlý klam
+      function kresliRadu(t, E) {
+        const klic = `${E ? s.R.indexOf(E) : -1}|${s.R.filter((e) => t >= e.t + e.d).length}|${s.hit.size}|${s.body}`;
+        if (klic === radaKlic) return; radaKlic = klic;
+        bodyEl.textContent = s.body; rekEl.textContent = `bodů · rekord ${hra.best(s.body) || 0}`;
+        rada.replaceChildren(...s.R.map((e) => {
+          const hit = s.hit.has(e), pryc = t >= e.t + e.d, barva = e === E ? '#ffd23a' : !pryc ? 'transparent'
+            : e.druh === 'nes' ? (hit ? '#5cbf6a' : '#d0574a') : hit ? '#d0574a' : '#6b7486';
+          return div(`width:14px;height:14px;border:2px solid ${e === E ? '#ffd23a' : 'var(--edge, #3a4762)'};background:${barva}`);
+        }));
+      }
       // polaroid: výřez kolem příšery z plátna animací na modré vodě, bílý rámeček s popiskem
       function polaroid(ctx, X, Y, r, text) {
         const c = document.createElement('canvas'), g = c.getContext('2d'), T = ctx.getTransform();
@@ -90,7 +107,7 @@
         cap.style.cssText = 'font:600 .7rem var(--display, system-ui);color:#1b1c22;text-align:center'; cap.textContent = text;
         c.style.cssText = 'display:block;image-rendering:pixelated'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Fotka Lochnesky');
         f.append(c, cap); fotky.prepend(f);
-        while (fotky.children.length > 3) fotky.lastChild.remove();
+        while (fotky.children.length > 3) fotky.lastChild.remove();   // vyfocené odsunou prázdné rámečky
       }
 
       // kamera: celá zóna kola nad panelem hry; Lochneska aspoň ~0,7 px obrazovky na článek (25 cm), jinak ji lode nekreslí
@@ -105,7 +122,7 @@
       const panelTop = (view) => Math.min(view.ch, (pult.closest('.minihra-panel') || pult).getBoundingClientRect().top || view.ch);
       const zacni = (view) => {
         s = { tyd: cache.tyd, R: kolo(), t0: Date.now(), body: 0, fot: 0, hit: new Set(), msg: null, blesk: 0, hl: null, cvak: null, scr: null, konec: null };
-        fotky.replaceChildren(); kamera(view);
+        prazdne(); radaKlic = ''; kamera(view);
       };
       const hlaska = (t, ms = 2200) => { s.msg = [t, Date.now() + ms]; };
 
@@ -197,9 +214,10 @@
         if (s.konec) txt = s.konec;
         else {
           const i = s.R.filter((e) => t >= e.t).length, msg = s.msg && now < s.msg[1] ? s.msg[0] + ' · ' : '';
-          txt = `${msg}${tydTxt(s.tyd)} · vynoření ${Math.max(1, i)}/${s.R.length} · Body ${s.body}`;
+          txt = `${msg}${tydTxt(s.tyd)} · vynoření ${Math.max(1, i)}/${s.R.length}`;
         }
         if (txt !== hudTxt) hra.hud(hudTxt = txt);
+        kresliRadu(t, E);
         if (znovu.hidden === !!s.konec) znovu.hidden = !s.konec;
       }, { layer: 'world' });
     },

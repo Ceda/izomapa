@@ -13,21 +13,24 @@
   const hry = []; let menu = null, menuBtn = null;
   function seznam() {
     const ul = menu.querySelector('ul'); ul.replaceChildren();
-    for (const { hra, o } of hry) {
-      const ok = !o.dostupna || o.dostupna(), li = el('li', 'minihra-polozka'), b = el('button', 'px-btn', hra.active ? 'Konec' : 'Hrát');
-      const t = el('div'), popis = typeof o.popis === 'function' ? o.popis() : o.popis;
-      t.append(el('b', '', `${o.ikona} ${o.nazev}`));
-      if (popis) t.append(el('span', '', popis));
-      if (!ok) t.append(el('span', 'minihra-kdy', o.kdy || 'Teď se hrát nedá.'));
-      b.type = 'button'; b.disabled = !ok && !hra.active; b.setAttribute('aria-label', `${hra.active ? 'Konec' : 'Hrát'}: ${o.nazev}`);
+    // dlaždice v mřížce: hratelné první, popis v bublině (title), u nehratelných kdy se hraje
+    const vse = hry.map((x) => ({ ...x, ok: x.hra.active || !x.o.dostupna || x.o.dostupna() }));
+    for (const { hra, o, ok } of [...vse.filter((x) => x.ok), ...vse.filter((x) => !x.ok)]) {
+      const li = el('li', 'minihra-polozka' + (ok ? '' : ' nejde')), b = el('button', 'px-btn', hra.active ? 'Konec' : 'Hrát');
+      const popis = typeof o.popis === 'function' ? o.popis() : o.popis, tl = el('div', 'minihra-tl');
+      li.append(el('span', 'minihra-ikona', o.ikona), el('b', '', o.nazev));
+      if (popis) li.title = popis;
+      if (!ok) li.append(el('span', 'minihra-kdy', o.kdy || 'Teď se hrát nedá.'));
+      b.type = 'button'; b.disabled = !ok; b.setAttribute('aria-label', `${hra.active ? 'Konec' : 'Hrát'}: ${o.nazev}`);
       b.addEventListener('click', () => { menu.close(); hra.active ? hra.stop() : hra.start(); });
-      li.append(t, b);
-      // tabulky: [[id, popisek]] = víc žebříčků jedné hry (např. podle lodi), jinak jeden
-      if (zbOk !== false && o.zebricek) for (const [tab, pop] of o.zebricek.tabulky || [[o.zebricek.tabulka || o.id, '']]) {
-        const z = el('button', 'px-btn minihra-zb-btn', `🏆${pop ? ' ' + pop : ''}`); z.type = 'button'; z.title = z.ariaLabel = `Žebříček: ${o.nazev}${pop ? ' – ' + pop : ''}`;
-        z.addEventListener('click', () => zebricek(o, { ...o.zebricek, tabulka: tab, nadpis: pop })); li.append(z);
+      if (ok) tl.append(b);
+      // jedno 🏆 na hru; víc tabulek (o.zebricek.tabulky = [[id, popisek]]) přepínají záložky v žebříčku
+      if (zbOk !== false && o.zebricek) {
+        const [tab, pop] = (o.zebricek.tabulky || [[o.zebricek.tabulka || o.id, '']])[0];
+        const z = el('button', 'px-btn minihra-zb-btn', '🏆'); z.type = 'button'; z.title = z.ariaLabel = `Žebříček: ${o.nazev}`;
+        z.addEventListener('click', () => zebricek(o, { ...o.zebricek, tabulka: tab, nadpis: pop })); tl.append(z);
       }
-      ul.append(li);
+      li.append(tl); ul.append(li);
     }
   }
   // anonymní statistika mapy (web/js/58-statistika.js), bez ní se událost ničeho nedotkne
@@ -42,11 +45,15 @@
     if (!zbDlg) {
       zbDlg = el('dialog', 'help minihra-zebricek'); const zavri = el('button', 'px-btn close', '×');
       zavri.type = 'button'; zavri.setAttribute('aria-label', 'Zavřít'); zavri.addEventListener('click', () => zbDlg.close());
-      zbDlg.append(zavri, el('h2'), el('p', 'minihra-zb-vysl'), el('form', 'minihra-zb-form'), el('ol', 'minihra-zb-top'), el('p', 'muted', 'Výsledky počítá prohlížeč, žebříček je pro zábavu.'));
+      zbDlg.append(zavri, el('h2'), el('p', 'minihra-zb-vysl'), el('form', 'minihra-zb-form'), el('div', 'minihra-zb-tabs'), el('ol', 'minihra-zb-top'), el('p', 'muted', 'Výsledky počítá prohlížeč, žebříček je pro zábavu.'));
       zbDlg.addEventListener('click', (e) => { if (e.target === zbDlg) zbDlg.close(); });
       document.body.append(zbDlg);
     }
-    const [, h, vysl, form, ol] = zbDlg.children, poradi = nizsi ? 'asc' : 'desc';
+    const [, h, vysl, form, tabs, ol] = zbDlg.children, poradi = nizsi ? 'asc' : 'desc';
+    tabs.replaceChildren(...(o.zebricek?.tabulky?.length > 1 ? o.zebricek.tabulky : []).map(([t, p]) => {
+      const z = el('button', 'px-btn' + (t === tabulka ? ' on' : ''), p); z.type = 'button'; z.setAttribute('aria-pressed', t === tabulka);
+      z.addEventListener('click', () => zebricek(o, { ...o.zebricek, tabulka: t, nadpis: p })); return z;
+    }));
     h.textContent = `🏆 ${o.nazev}${nadpis ? ' – ' + nadpis : ''}`; vysl.textContent = skore == null ? '' : `Tvůj výsledek: ${text || fmt(skore)}`;
     const vypis = (top, ja) => {
       ol.replaceChildren(...top.map((r) => { const li = el('li', '', `${r.jmeno} – ${fmt(r.skore)}`); if (r.jmeno === ja) li.className = 'ja'; return li; }));
