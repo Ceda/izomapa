@@ -1,0 +1,8 @@
+{
+  "id": "predpoved",
+  "name": "Předpověď počasí",
+  "description": "Tlačítko v liště s ikonou a teplotou; okno s počasím teď, příštími 18 h po 3 h a 16 dny (Open-Meteo, CC BY 4.0).",
+  "hook": "overlay_hook.py",
+  "scripts": ["predpoved.js"],
+  "styles": ["predpoved.css"]
+}

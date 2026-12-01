@@ -1,0 +1,17 @@
+.pred-btn { display: flex; flex-direction: column; align-items: center; line-height: 1.1; font-size: .7rem; min-width: 44px; }
+.pred-btn .pred-ik { font-size: 1rem; }
+.pred-btn .pred-t { font-weight: 700; white-space: nowrap; }
+dialog.pred-dlg .pred-ted { display: flex; align-items: center; gap: 12px; margin: 6px 0 12px; }
+dialog.pred-dlg .pred-velka { font-size: 2.6rem; }
+dialog.pred-dlg .pred-teplota { font-size: 2rem; font-weight: 700; white-space: nowrap; }
+dialog.pred-dlg .pred-ted b { font-size: 1.1rem; }
+dialog.pred-dlg .pred-hod { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 12px; }
+dialog.pred-dlg .pred-box { border: 2px solid color-mix(in srgb, var(--muted) 45%, transparent); text-align: center; padding: 6px 2px; font-size: .85rem; }
+dialog.pred-dlg .pred-box .pred-ik { font-size: 1.2rem; }
+dialog.pred-dlg .pred-pct { color: #6aa8ff; }
+dialog.pred-dlg table.pred-dny { width: 100%; border-collapse: collapse; font-size: .9rem; }
+dialog.pred-dlg table.pred-dny th { color: var(--muted); font-weight: 400; text-align: left; padding: 4px; }
+dialog.pred-dlg table.pred-dny td { padding: 6px 4px; border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
+dialog.pred-dlg table.pred-dny .r { text-align: right; }
+dialog.pred-dlg .pred-dal { width: 100%; margin-top: 10px; }
+@media (max-width: 480px) { dialog.pred-dlg .pred-hod { grid-template-columns: repeat(3, 1fr); } }
