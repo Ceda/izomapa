@@ -41,6 +41,8 @@ Pro jízdu tam a zpět do slepé ulice (přístaviště, hotel) dej zastávku do
   a v zatáčkách se lomí. Jedou kousek vpravo od osy silnice.
 - Každý vůz zvlášť zakryjí domy a stromy před ním (`Izomapa.drawOccluded`).
 - Po kliknutí se ukáže název, popis a odkaz na provozovatele.
+- Pro minihru `rizeni_vlacku` zveřejní `Izomapa.getLib('vlacek')`: `at(s)`, `L`, `k`, `kresli(ctx, view, s)` a `skryt`
+  (`true` = ilustrační vláček se nekreslí). Data mají navíc `okruh` (zastávky `[index, m po okruhu]`), `vmax` (m/s) a `stani`.
 
 ## Doksy – Staré Splavy (data v ukázce)
 

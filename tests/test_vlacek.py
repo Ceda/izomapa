@@ -65,6 +65,8 @@ class TestVlacek(unittest.TestCase):
         self.assertEqual([t for t, _ in kf], sorted(t for t, _ in kf))
         self.assertAlmostEqual(kf[-1][1], out['L'], delta=1)          # zpáteční jízda končí na konci okruhu
         self.assertEqual(len(out['trasa']), 4)                         # A, B, C, A bez bodu mimo silnici
+        self.assertEqual(out['okruh'], [[0, 0.0], [1, 1000.0], [2, 2000.0], [0, 4000.0]])   # zastávky okruhu pro minihru
+        self.assertEqual((out['vmax'], out['stani']), (6.94, 30.0))
 
     def test_spatny_pocet_casu(self):
         raw = data()

@@ -1,0 +1,10 @@
+{
+  "id": "rizeni_vlacku",
+  "name": "Řídit vláček",
+  "version": "1.0.0",
+  "description": "Minihra: hráč řídí výletní vláček z doplňku vlacek po jeho okruhu (plyn a brzda, setrvačnost), na zastávkách zastaví a drží jízdní řád; body za dochvilnost, projetí zastávky ubírá. Jen když vláček jezdí, ilustrační hra.",
+  "libs": ["minihra"],
+  "scripts": [
+    "rizeni_vlacku.js"
+  ]
+}
