@@ -1,0 +1,17 @@
+{
+  // Zkopíruj jako zavody/wrangler.jsonc (je v .gitignore), doplň vlastní název a adresu mapy. Nasazení: npx wrangler deploy -c zavody/wrangler.jsonc
+  "name": "moje-mesto-hraci",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "durable_objects": { "bindings": [{ "name": "MAPA", "class_name": "Mapa" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mapa"] }],
+  "vars": {
+    // adresy map (Origin), které se smí připojit, čárkami; host je zároveň jméno objektu mapy
+    "POVOLENE_ORIGINY": "https://moje-mesto.cz,http://localhost:8000,http://127.0.0.1:8000",
+    // denní pojistka jednoho objektu (Free plán: 100 000 požadavků a 13 000 GB-s Durable Objects na celý účet za den)
+    "DENNI_POZADAVKY": "50000",
+    "DENNI_GBS": "10000"
+  }
+  // Vlastní doména na Cloudflare: worker na cestě mapy (pak v prohlížeči stačí výchozí api/hraci)
+  // "routes": [{ "pattern": "moje-mesto.cz/api/hraci", "zone_name": "moje-mesto.cz" }]
+}

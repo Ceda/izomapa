@@ -8,6 +8,7 @@ import { onRequest as radar } from '../functions/api/radar.js';
 import { onRequest as koupani } from '../functions/api/koupani.js';
 import { onRequest as stat } from '../functions/api/stat.js';
 import { onRequest as zebricek } from '../functions/api/zebricek.js';
+import { onRequest as hraci } from '../functions/api/hraci.js';
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
 // IPv6 jako celá /64 (jedna domácnost / jeden telefon), jinak by střídání adres v ní obešlo limit; IPv4 i ::ffff:1.2.3.4 celé
@@ -97,6 +98,7 @@ export default {
     if (p === '/api/koupani') return koupani({ request: req });
     if (p === '/api/stat') return stat({ request: req, env });
     if (p === '/api/zebricek') return zebricek({ request: req, env });
+    if (p === '/api/hraci') return hraci({ request: req, env });
     if (p === '/api/report' && req.method === 'POST') return report(req, env);
     if (p.startsWith('/api/admin/') || p === '/admin' || p === '/admin.html') {
       if (!isAdmin(req, env)) return new Response('Přihlášení do administrace', { status: 401, headers: { 'www-authenticate': 'Basic realm="izomapa admin", charset="UTF-8"' } });
