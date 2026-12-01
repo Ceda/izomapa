@@ -288,6 +288,7 @@
       const CIZI_LOD = ['#6c3a9a', '#56307c', '#8a4cc4'];
       zivi?.registrujKresleni(ID, (ctx, view, h) => {
         const e = h.extra || {}, led = e.m === 'led', lod = e.m === 'lodka', z = gz(h.x, h.y), zp = lod ? z + 0.15 : z;
+        if (led !== (api.getEnvironment().season === 'winter')) return;   // rybář na ledu jen v zimním pohledu, z loďky a břehu jen mimo zimu
         const ves = lod && h.v > 0.2, a = lod && Number.isFinite(e.h) ? e.h : h.smer, d = [Math.cos(h.smer), Math.sin(h.smer)];
         if (lod) lodka(ctx, view, { x: h.x, y: h.y, h: a }, z, ves ? Math.sin(view.now / 1000 * 5) : 0, ves, CIZI_LOD);
         api.drawPerson(h.x, h.y, zp, 7, ves ? { dx: -Math.cos(a), dy: -Math.sin(a), vesta: ['#8a4cc4', '#3d4a3a'] } : { dx: d[0], dy: d[1], vesta: ['#8a4cc4', '#3d4a3a'] }, view);

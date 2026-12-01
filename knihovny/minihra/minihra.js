@@ -195,5 +195,9 @@
     return hra;
   }
 
-  Izomapa.registerLib('minihra', { create, ikona: (id) => hry.find((h) => h.o.id === id)?.o.ikona });
+  Izomapa.registerLib('minihra', {
+    create, ikona: (id) => hry.find((h) => h.o.id === id)?.o.ikona,
+    // jde hra teď hrát v pohledu tohohle návštěvníka (období, denní doba, počasí)? neznámá hra = ano
+    dostupna: (id) => { const o = hry.find((h) => h.o.id === id)?.o; return !o?.dostupna || !!o.dostupna(); },
+  });
 })();

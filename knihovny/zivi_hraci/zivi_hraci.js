@@ -88,7 +88,9 @@
     if (pryc) { zmena(true); if (!hraci.size) return; }
     const m1 = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * view.sx;   // 1 m výšky v px obrazovky
     if (m1 < 1) return;                                    // moc oddálená mapa: hráč by byl tečka
+    const mh = Izomapa.getLib('minihra'), jde = {};          // cizí hru jen tam, kde by ji šlo hrát i tady (lední jachta ne v letním pohledu)
     for (const h of hraci.values()) {
+      if (mh?.dostupna && !(jde[h.hra] ??= mh.dostupna(h.hra))) continue;
       const [x, y] = poloha(h, now), z = gz(x, y), p = toImg(x, y, z), X = view.ox + p[0] * view.sx, Y = view.oy + p[1] * view.sx;
       if (X < -200 || Y < -200 || X > view.cw + 200 || Y > view.ch + 1000) continue;   // dole víc: kluzák a parašutista jsou vysoko nad svým bodem na zemi
       let vys = 2;                                         // kresliCizi vrátí výšku v m, nad kterou se píše jméno
