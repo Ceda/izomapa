@@ -1,13 +1,14 @@
 # vlastní modely památek: výběr a napárování památky na budovy z dat a rámec modelu
 #   .venv/bin/python pamatky/sestav.py --novy slug1 slug2 …    založí pamatky/<slug>.json z pamatky/kandidati.json (pamatky/kandidati.py)
 #   .venv/bin/python pamatky/sestav.py --novy --top 10        prvních 10 kandidátů podle viditelnosti (jen se stavbou, bez drobných)
+#   .venv/bin/python pamatky/sestav.py --adresa "Náměstí 1" [--nazev "Pošta"]  založí stavbu podle adresy (dashboard)
 #        volitelně --skupina "Náměstí" (skupina v dashboardu, jinak „1. výběr“)
 #   .venv/bin/python pamatky/sestav.py                         všechny památky ze seznam.json znovu
 #   .venv/bin/python pamatky/sestav.py radnice                 jen jedna (po změně "oids" v pamatky/radnice.json)
 # Do pamatky/<slug>.json doplní: bod (světové x, y = souřadnice čtverce 0,0), ctverec, budovy [{oid, ring}] (světové),
 # ram {x, y, a, L, W} (opsaný obdélník všech budov, a = úhel delší strany v radiánech), z (výška terénu v bodě, přibližně).
 # render.html pak budovy scény, jejichž vnitřní bod leží v některém "ring", nekreslí obecně, ale zavolá pamatky/<slug>.js.
-import json, math, os, sys, tempfile
+import glob, json, math, os, re, sys, tempfile, unicodedata
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT); sys.path.insert(0, ROOT)
 import geo
@@ -56,6 +57,32 @@ def novy(chci, top, skupina):
     return nove
 
 
+def slugify(t):
+    t = unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', '-', t).strip('-')[:40].strip('-') or 'stavba'
+
+
+def novy_z_adresy(adresa, nazev, skupina):
+    """stavba podle adresy z info_src.json všech postavených čtverců (dashboard památek); vrátí slug"""
+    hit = {}
+    for f in sorted(glob.glob('build/info_src.json') + glob.glob('build/c*/info_src.json')):
+        for b in json.load(open(f, encoding='utf-8'))['buildings']:
+            if adresa in (b.get('addr') or []): hit[b['oid']] = b
+    if not hit: sys.exit(f'adresa {adresa!r} nenalezena v budovách mapy')
+    if len(hit) > 1: sys.exit(f'adresa {adresa!r} je u {len(hit)} budov, vyber stavbu z kandidátů')
+    (oid, b), = hit.items()
+    S = seznam()
+    for s in S:
+        f = f'{D}/{s}.json'
+        if os.path.exists(f) and oid in json.load(open(f, encoding='utf-8')).get('oids', []): sys.exit(f'budova už je jako {s}')
+    zaklad = slugify(nazev or adresa); slug, n = zaklad, 2
+    while slug in S or os.path.exists(f'{D}/{slug}.json'): slug = f'{zaklad[:37]}-{n}'; n += 1
+    zapis(f'{D}/{slug}.json', {'nazev': nazev or adresa, 'skupina': skupina, 'druh': 'adresa', 'adresa': adresa,
+                               'lat': b['lat'], 'lon': b['lon'], 'typ': [], 'oids': [oid]})
+    zapis(f'{D}/seznam.json', S + [slug])
+    return slug
+
+
 def sestav(slug):
     f = f'{D}/{slug}.json'; d = json.load(open(f, encoding='utf-8'))
     gx, gy = geo.to_local(d['lon'], d['lat']); gx, gy = float(gx), float(gy)
@@ -91,7 +118,12 @@ if __name__ == '__main__':
     if '--skupina' in a: i = a.index('--skupina'); sk = a[i + 1]; del a[i:i + 2]
     top = 0
     if '--top' in a: i = a.index('--top'); top = int(a[i + 1]); del a[i:i + 2]
-    if '--novy' in a:
+    if '--adresa' in a:
+        i = a.index('--adresa'); adr = a[i + 1]; del a[i:i + 2]
+        nz = None
+        if '--nazev' in a: i = a.index('--nazev'); nz = a[i + 1]; del a[i:i + 2]
+        s = novy_z_adresy(adr, nz, sk); sestav(s); print(f'slug: {s}')
+    elif '--novy' in a:
         a.remove('--novy')
         for s in novy(a, top, sk): sestav(s)
     else:
