@@ -1,0 +1,9 @@
+{
+  "id": "pruvodce",
+  "name": "Průvodce mapou",
+  "version": "1.0.0",
+  "description": "Krátká prohlídka mapy pro nové návštěvníky: kamera přeletí po zastávkách, panel ukáže text a tlačítka Zpět, Dál a Konec, zastávka může přepnout roční období nebo denní dobu (na konci se vrátí původní). Při první návštěvě nabídne prohlídku cedulkou.",
+  "hook": "overlay_hook.py",
+  "scripts": ["pruvodce.js"],
+  "styles": ["pruvodce.css"]
+}

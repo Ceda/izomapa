@@ -1,0 +1,21 @@
+/* Průvodce mapou: tlačítko u panelu, nabídka a panel prohlídky dole uprostřed */
+.pruvodce-btn { width: 22px; height: 52px; min-height: 0; padding: 0; display: grid; place-items: center; font-size: 1rem; border-left: 0; }
+.pruvodce-panel, .pruvodce-nabidka { position: fixed; z-index: 31; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+  width: min(440px, calc(100vw - 32px)); box-sizing: border-box; padding: 12px 14px; background: var(--panel); color: var(--ink);
+  border: 2px solid var(--edge); box-shadow: 4px 4px 0 rgba(0, 0, 0, .4); font-family: var(--body); }
+.pruvodce-panel[hidden] { display: none; }
+.pruvodce-hlava { display: flex; justify-content: space-between; align-items: center; }
+.pruvodce-krok { color: var(--muted); font-family: var(--display); font-size: .8rem; }
+.pruvodce-x { min-height: 0; width: 30px; height: 30px; padding: 0; }
+.pruvodce-panel h2 { margin: 4px 0 6px; font-family: var(--display); font-size: 1.05rem; color: var(--lamp); }
+.pruvodce-panel p { margin: 0 0 12px; line-height: 1.45; font-size: .92rem; }
+.pruvodce-tlac { display: flex; justify-content: space-between; gap: 8px; }
+.pruvodce-tlac .px-btn:disabled { opacity: .4; cursor: default; }
+.pruvodce-dal { background: var(--tile, #c9583b); color: #fff; }
+.pruvodce-nabidka { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pruvodce-nabidka p { flex: 1 1 100%; margin: 0 0 4px; }
+@media (max-width: 720px) {
+  .pruvodce-btn { width: 32px; height: 48px; border: 2px solid var(--edge); border-right: 0; }
+  .pruvodce-panel, .pruvodce-nabidka { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+  .pruvodce-panel p { font-size: .88rem; }
+}
