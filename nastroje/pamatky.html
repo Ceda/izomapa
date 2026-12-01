@@ -37,7 +37,7 @@
   h2 { font-size: 17px; margin: 0 0 4px; display: flex; gap: 8px; align-items: baseline; }
   h2 .n { color: var(--muted); font-size: 14px; }
   .help { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
-  details.sk > summary { cursor: pointer; list-style: none; } details.sk > summary::before { content: "▸ "; font-family: var(--display); } details.sk[open] > summary::before { content: "▾ "; }
+  details.sk > summary { cursor: pointer; list-style: none; } details.sk > summary::before { content: "▸ "; font-family: var(--display); } details.sk[open] > summary::before { content: "▾ "; } details.sk > summary h2 { display: inline-flex; }
   .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
   .card { background: var(--panel); border: 2px solid var(--edge); box-shadow: var(--shadow); padding: 12px; min-width: 0; }
   .card.small { padding: 8px 12px; }
@@ -54,8 +54,13 @@
   .cmp input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; padding: 0; border: 0; }
   .cmp:focus-within .cara { background: #fff; }
   .cmp .big { position: absolute; right: 6px; bottom: 6px; z-index: 2; font-size: 12px; padding: 2px 8px; }
-  .side { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
-  .side img, .refs img { width: 100%; display: block; background: var(--night); border: 2px solid var(--edge); cursor: zoom-in; image-rendering: pixelated; }
+  /* otočný pohled na model: 4 snímky ze stran, tlačítka, tažení, šipky */
+  .toc { position: relative; margin-top: 6px; border: 2px solid var(--edge); background: var(--night); user-select: none; touch-action: pan-y; cursor: grab; outline: none; }
+  .toc:focus-visible { border-color: var(--lamp); } .toc.tah { cursor: grabbing; }
+  .toc img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; display: block; image-rendering: pixelated; pointer-events: none; }
+  .toc .bar { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; gap: 6px; align-items: center; }
+  .toc .bar .btn { padding: 2px 10px; } .toc .smer { font: 13px var(--display); background: rgba(0,0,0,.55); padding: 1px 8px; flex: 1; text-align: center; }
+  .refs img { width: 100%; display: block; background: var(--night); border: 2px solid var(--edge); cursor: zoom-in; image-rendering: pixelated; }
   .refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin-top: 6px; } .refs img { height: 90px; object-fit: cover; cursor: pointer; image-rendering: auto; }
   figure { margin: 0; min-width: 0; } figcaption { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   details.more { margin-top: 6px; } details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
@@ -76,9 +81,8 @@
   .err { color: #ff9b85; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .empty { color: var(--muted); font-size: 13px; border: 2px dashed var(--edge); padding: 10px; }
   #lb { position: fixed; inset: 0; background: rgba(10,14,22,.92); display: none; z-index: 10; padding: 16px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
-  #lb.on { display: flex; } #lb .cmp, #lb > img { width: min(96vw, calc(80vh * 4 / 3)); max-height: 80vh; }
-  #lb > img { object-fit: contain; image-rendering: pixelated; border: 2px solid var(--edge); }
-  @media (max-width: 560px) { header { position: static; } section.sk, details.sk { scroll-margin-top: 8px; } .side { grid-template-columns: 1fr 1fr; } .step small { display: none; } h1 { font-size: 17px; } }
+  #lb.on { display: flex; } #lb .cmp, #lb .toc { width: min(96vw, calc(80vh * 4 / 3)); max-height: 80vh; }
+  @media (max-width: 560px) { header { position: static; } section.sk, details.sk { scroll-margin-top: 8px; } .step small { display: none; } h1 { font-size: 17px; } }
 </style>
 </head>
 <body>
@@ -142,6 +146,27 @@ function srovnani(e, velky) {
   return d;
 }
 
+// otočný pohled: kamera obíhá stavbu po směru hodinových ručiček (JZ → SZ → SV → JV), JZ = pohled mapy
+const STRANY = [['jz', 'od jihozápadu (jako mapa)'], ['sz', 'od severozápadu'], ['sv', 'od severovýchodu'], ['jv', 'od jihovýchodu']];
+function tocit(e, velky, start = 0) {
+  const d = document.createElement('div'); d.className = 'toc'; d.tabIndex = 0;
+  d.setAttribute('aria-label', 'Model ze stran: otáčej tlačítky, tažením nebo šipkami');
+  d.innerHTML = `<img alt=""><div class="bar"><button class="btn" type="button" data-o="-1" aria-label="Otočit doleva">◀</button><span class="smer"></span><button class="btn" type="button" data-o="1" aria-label="Otočit doprava">▶</button>${velky ? '' : '<button class="btn" type="button" data-o="big">⤢</button>'}</div>`;
+  let i = start;
+  const ukaz = () => { const [k, l] = STRANY[i]; $('img', d).src = img(e, k); $('img', d).alt = `Model ${l}`; $('.smer', d).textContent = `${k.toUpperCase()} · ${l}`; };
+  const toc = (o) => { i = (i + o + 4) % 4; ukaz(); };
+  STRANY.forEach(([k]) => { new Image().src = img(e, k); });   // přednačíst, ať otáčení nebliká
+  d.querySelectorAll('[data-o]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); b.dataset.o === 'big' ? otevri(e, i) : toc(+b.dataset.o); }; });
+  d.onkeydown = (ev) => { if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); toc(ev.key === 'ArrowLeft' ? -1 : 1); } };
+  // tažení: každých 60 px jeden krok; klik bez tažení otevře velký náhled
+  let x0 = null, tahl = false;
+  d.onpointerdown = (ev) => { if (ev.target.closest('button')) return; x0 = ev.clientX; tahl = false; d.setPointerCapture(ev.pointerId); d.classList.add('tah'); };
+  d.onpointermove = (ev) => { if (x0 === null) return; const dx = ev.clientX - x0; if (Math.abs(dx) >= 60) { toc(dx > 0 ? -1 : 1); x0 = ev.clientX; tahl = true; } };
+  d.onpointerup = () => { if (x0 !== null && !tahl && !velky) otevri(e, i); x0 = null; d.classList.remove('tah'); };
+  d.onpointercancel = () => { x0 = null; d.classList.remove('tah'); };
+  ukaz(); return d;
+}
+
 function kartaFronty(e) {
   const f = e.fronta, c = document.createElement('article'); c.className = 'card'; c.dataset.slug = e.slug;
   const krok = (k) => {
@@ -174,11 +199,11 @@ function karta(e) {
       <span class="meta">${st.trojuhelniku ? `${st.trojuhelniku.toLocaleString('cs')} △` : ''}</span></div>
     <div class="meta">${e.adresa ? `${esc(e.adresa)} · ` : ''}${e.uskp ? `<a href="${kat(e)}" target="_blank" rel="noopener">ÚSKP ${esc(e.uskp)}</a> · ` : ''}${e.wikidata ? `<a href="https://www.wikidata.org/wiki/${esc(e.wikidata)}" target="_blank" rel="noopener">Wikidata</a> · ` : ''}${e.lat ? `<a href="${osm(e)}" target="_blank" rel="noopener">OSM</a> · <a href="${mapy(e)}" target="_blank" rel="noopener" title="Jen k prohlédnutí, neobkreslovat">Mapy.cz 3D</a> · <a href="${izo(e)}" target="_blank" rel="noopener">na mapě</a>` : ''}</div>
     <div class="slot"></div>
-    ${plna ? `<div class="side">${[['jz', 'JZ (jako mapa)'], ['jv', 'JV'], ['sz', 'SZ'], ['sv', 'SV']].map(([k, l]) => `<figure><img loading="lazy" src="${img(e, k)}" data-k="${k}" alt="Model od ${l}"><figcaption>${l}</figcaption></figure>`).join('')}</div>` : ''}
+    ${plna ? '<div class="slot2"></div>' : ''}
     ${plna && (e.fotky || []).length ? `<details class="more"><summary>Fotky (${e.fotky.length})</summary><div class="refs">${e.fotky.map((f) => `<figure><a href="${esc(f.commons)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(f.soubor)}" alt=""></a><figcaption>${esc(f.autor)} · ${esc(f.licence)}</figcaption></figure>`).join('')}</div></details>` : ''}
     ${e.model ? `<details class="more"><summary>Poznámky modeláře</summary><pre>${esc(e.model)}</pre></details>` : ''}
     <div class="act"></div>`;
-  if (plna) { $('.slot', c).append(srovnani(e)); c.querySelectorAll('.side img').forEach((x) => { x.onclick = () => otevri(e, x.dataset.k); }); }
+  if (plna) { $('.slot', c).append(srovnani(e)); $('.slot2', c).append(tocit(e)); }
   const act = $('.act', c);
   if (['schvalit', 'predelat', 'render', 'mapa'].includes(e.sekce) && e.stats) {
     act.innerHTML = `<button class="btn go" data-s="ok" aria-pressed="${r.stav === 'ok'}">✓ Schválit</button>
@@ -203,9 +228,9 @@ function karta(e) {
 // velký náhled: před/po, nebo jeden pohled modelu
 function otevri(e, k) {
   const lbin = $('#lbin'); lbin.innerHTML = '';
-  if (k) { const i = document.createElement('img'); i.src = img(e, k); i.alt = ''; lbin.append(i); } else lbin.append(srovnani(e, true));
-  $('#lbc').textContent = `${e.nazev}${k ? ` · model ${k.toUpperCase()}` : ' · táhni nebo šipky, mezerník přepne'}`;
-  $('#lb').classList.add('on'); $('#lb input')?.focus();
+  lbin.append(k == null ? srovnani(e, true) : tocit(e, true, k));
+  $('#lbc').textContent = `${e.nazev} · ${k == null ? 'před a po: táhni nebo šipky, mezerník přepne' : 'model ze stran: táhni, ◀ ▶ nebo šipky'}`;
+  $('#lb').classList.add('on'); ($('#lb input') || $('#lb .toc'))?.focus();
 }
 const zavri = () => $('#lb').classList.remove('on');
 $('#lbx').onclick = zavri; $('#lb').onclick = (ev) => { if (ev.target.id === 'lb') zavri(); };
