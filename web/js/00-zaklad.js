@@ -56,6 +56,11 @@
   const state = { season: 'summer', night: 0, weather: 'clear', sel: null, hover: null, wip: false };
   const hashTokens = (location.hash || '').slice(1).split('@')[0].split('-');
   const SEASON_TOKEN = { jaro: 'spring', leto: 'summer', podzim: 'autumn', zima: 'winter' };
+  // bez období v odkazu se mapa otevře v ročním období podle dnešního (pražského) data
+  if (!hashTokens.some((t) => SEASON_TOKEN[t])) {
+    const m = +new Intl.DateTimeFormat('en', { month: 'numeric', timeZone: 'Europe/Prague' }).format(new Date());
+    state.season = m === 12 || m < 3 ? 'winter' : m < 6 ? 'spring' : m < 9 ? 'summer' : 'autumn';
+  }
   for (const t of hashTokens) { if (SEASON_TOKEN[t]) state.season = SEASON_TOKEN[t]; if (t === 'noc') state.night = 1; if (t === 'soumrak') state.night = 0.42; if (t === 'vse') state.wip = true; }
   if (state.season === 'winter') state.weather = 'snow';
   // vzhled v odkazu (#zima-noc@lat,lon,km): sdílení ho má vždy, adresní řádek jen když ho člověk zvolil sám nebo přišel z odkazu

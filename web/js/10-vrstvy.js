@@ -348,8 +348,12 @@
     state.night = Math.round(nightFromSun(sunAlt(new Date())) * 100) / 100; $('night').value = Math.round(state.night * 100); applyTime();
   }
   $('realTime').addEventListener('change', (e) => { saveRT(e.target.checked); tickReal(); writeHash(); });
-  // výchozí stav: léto, den, skutečný čas vypnutý (zapne si ho každý sám, volba se pak pamatuje)
-  try { if (localStorage.getItem('izo-realtime') === '1' && !hashTokens.includes('noc') && !hashTokens.includes('soumrak')) { $('realTime').checked = true; } } catch {}
+  // výchozí stav: denní doba podle skutečného času (vypnutí si prohlížeč pamatuje); odkaz se vzhledem si drží svůj
+  let rtOff = false; try { rtOff = localStorage.getItem('izo-realtime') === '0'; } catch {}
+  if (!rtOff && !hashTokens.some((t) => SEASON_TOKEN[t] || t === 'noc' || t === 'soumrak')) {
+    $('realTime').checked = true;
+    state.night = Math.round(nightFromSun(sunAlt(new Date())) * 100) / 100; $('night').value = Math.round(state.night * 100);   // hned, ať mapa neblikne ze dne do noci
+  }
   setInterval(tickReal, 60000);
   $('mTime').addEventListener('click', () => { lookPinned = true; state.night = state.night < 0.25 ? 0.42 : state.night < 0.7 ? 1 : 0; $('realTime').checked = false; saveRT(false); $('night').value = Math.round(state.night * 100); applyTime(); });
 
