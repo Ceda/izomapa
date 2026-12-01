@@ -73,6 +73,8 @@ def postav(raw: dict[str, Any], graf: Any, to_xy: Callable, to_ll: Callable) -> 
         'zastavky': [{'nazev': z['nazev'], 'lat': z['lat'], 'lon': z['lon']} for z in zast],
         'trasa': [[round(float(a), 6), round(float(b), 6)] for a, b in (to_ll(x, y) for x, y in line)],
         'L': round(L, 1), 't0': t0, 'P': P,
+        # pro minihru rizeni_vlacku: zastávky okruhu [index, vzdálenost po okruhu m], rychlost_max m/s a stání s
+        'okruh': [[i, round(float(x), 1)] for i, x in zip(okruh, dists)], 'vmax': round(vmax, 2), 'stani': stani,
         'kf': [[round(t - t0, 1), round(s, 1)] for t, s in kf],
     }
 

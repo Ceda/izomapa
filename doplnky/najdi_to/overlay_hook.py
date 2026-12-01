@@ -43,6 +43,17 @@ def _project_camera(cam_raw: Any, ctx: dict[str, Any]) -> dict[str, Any] | None:
     return out
 
 
+def _project_postava(raw: Any, project_xy) -> dict[str, Any] | None:
+    """Postava, která se každý týden schová na jiném místě: místa [lat, lon] -> pixely mapy (výběr týdne dělá prohlížeč)."""
+    if not isinstance(raw, dict) or not isinstance(raw.get('sprite'), list):
+        return None
+    mista = [{'xy': list(project_xy(float(m['lat']), float(m['lon']))), 'napoveda': m.get('napoveda', ''), 'text': m.get('text', '')}
+             for m in raw.get('mista') or [] if isinstance(m, dict) and 'lat' in m and 'lon' in m]
+    if not mista:
+        return None
+    return {**{k: raw[k] for k in ('nazev', 'uvod', 'ikona', 'barvy') if k in raw}, 'sprite': [str(r) for r in raw['sprite']], 'mista': mista}
+
+
 def _resolve_data_file(ctx: dict[str, Any]) -> Path | None:
     """Najde datový soubor doplňku v pořadí: assets/doplnky/najdi_to.json -> assets/najdi_to.json -> najdi_to.json."""
     candidates = [
@@ -65,7 +76,8 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         return False
 
     raw = json.loads(data_file.read_text(encoding='utf-8'))
-    if raw.get('enabled', True) is False or not raw.get('levels'):
+    postava = _project_postava(raw.get('postava'), ctx['project_xy'])
+    if raw.get('enabled', True) is False or not (raw.get('levels') or postava):
         return False
 
     mpp = float(ctx['cam'].get('mpp') or 0.2)
@@ -75,7 +87,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     public_levels: list[dict[str, Any]] = []
     secret_levels: list[dict[str, Any]] = []
 
-    for lvl in raw['levels']:
+    for lvl in raw.get('levels') or []:
         cam_proj = _project_camera(lvl.get('camera'), ctx)
         pub_qs: list[dict[str, Any]] = []
         sec_qs: list[dict[str, Any]] = []
@@ -156,6 +168,8 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         'difficulties': raw.get('difficulties', {}),
         'levels': public_levels,
     }
+    if postava:
+        out['postava'] = postava
     if raw.get('leaderboard_url') or cfg.get('leaderboard_url'):
         out['leaderboard_url'] = cfg.get('leaderboard_url') or raw.get('leaderboard_url')
     elif mode != 'server' and raw.get('api_url'):

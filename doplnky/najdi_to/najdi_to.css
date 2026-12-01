@@ -96,3 +96,8 @@
     box-shadow: -3px 3px 0 rgba(0, 0, 0, .35);
   }
 }
+/* Najdi postavu: zelená lišta s nápovědou (nad toastem) */
+.najdi-postava-bar { position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 130px);
+  width: max-content; max-width: calc(100vw - 32px); overflow-wrap: anywhere; pointer-events: none;
+  background: var(--grass); color: #1b2333; border: 2px solid #1b2333; padding: 8px 14px; font-size: .9rem; font-weight: bold; box-shadow: 4px 4px 0 rgba(0, 0, 0, .35); }
+.najdi-postava-bar[hidden] { display: none; }

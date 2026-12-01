@@ -27,6 +27,7 @@ hra.hint('Zasekni!');          // změní řádek nápovědy (start ho vrátí n
 hra.ovladani(el);              // vlastní ovládání (kormidlo, páka) místo šipek; hra.drz('left', true) drží klávesu
 hra.best(body);                // rekord (vyšší je lepší), bez čísla jen přečte (0 = zatím žádný)
 hra.best(sekundy, { nizsi: true });   // rekord, kde je lepší nižší hodnota (čas závodu); bez rekordu vrátí null
+hra.vysledek(body, { tabulka: 'lochneska-2026-w49', tez: ['lochneska'] });   // žebříček; tez = po zápisu totéž i do dalších tabulek
 ```
 
 Vyzkoušet: `?hra=<id>` hru po načtení spustí sama; když zrovna není dostupná, zkouší to každou sekundu, nejvýš asi 10 s.

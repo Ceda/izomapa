@@ -106,11 +106,17 @@
       for (let i = 0; i < Math.max(0, Math.min(6, D.vagony ?? 3)); i++) parts.push(['W', LOCO + GAP + WAG / 2 + i * (WAG + GAP), WAG]);
       const layerOn = (id) => { const e = document.getElementById(id); return !e || e.checked; };   // vrstva Doprava v panelu
       let drawn = [];
+      // pro minihru rizeni_vlacku: okruh, kreslení soupravy s čelem ve vzdálenosti s; skryt = true ilustrační vláček nejezdí
+      const lib = { at, L, k, skryt: false, kresli: (ctx, view, s) => { if (view.sx > 0.12) draw(ctx, view, s); } };
+      api.registerLib(ID, lib);
       unsubFrame = api.onFrame((ctx, view) => {
         drawn = [];
-        if (view.sx <= 0.12 || view.night > 0.45 || view.weather === 'rain' || view.weather === 'snow' || !layerOn('l-traffic')) return;
+        if (lib.skryt || view.sx <= 0.12 || view.night > 0.45 || view.weather === 'rain' || view.weather === 'snow' || !layerOn('l-traffic')) return;
         if (!(D.obdobi || ['summer']).includes(view.season)) return;
-        const s = sNow(), { sx, ox, oy } = view;
+        draw(ctx, view, sNow());
+      }, { layer: 'world' });
+      function draw(ctx, view, s) {
+        const { sx, ox, oy } = view;
         const [hx, hy] = at(s);
         if (!view.vis(...toImg(hx, hy, gz(hx, hy)), 120)) return;
         const items = parts.map(([kind, off, len]) => {
@@ -125,7 +131,7 @@
           else ctx.drawImage(spr.c, Math.round(ox + (it.ix + spr.x0) * sx), Math.round(oy + (it.iy + spr.y0) * sx), Math.round(spr.c.width * sx), Math.round(spr.c.height * sx));
           drawn.push([ox + it.ix * sx, oy + (it.iy - 6) * sx]);
         }
-      }, { layer: 'world' });
+      }
 
       const closePop = () => { if (pop) { pop.remove(); pop = null; } };
       unsubClick = api.onMapClick((e) => {

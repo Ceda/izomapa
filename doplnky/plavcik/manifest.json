@@ -1,0 +1,10 @@
+{
+  "id": "plavcik",
+  "name": "Plavčík",
+  "version": "1.0.0",
+  "description": "Minihra: hráč jako plavčík hlídá pláž z doplňku lode, kliknutím hodí kruh nebo pošle člun k topícímu se plavci a píšťalkou vrací plavce zpoza bójek (ilustrační, jen v létě ve dne a za soumraku).",
+  "libs": ["minihra", "profanity"],
+  "scripts": [
+    "plavcik.js"
+  ]
+}

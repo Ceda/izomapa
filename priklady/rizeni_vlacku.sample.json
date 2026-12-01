@@ -1,0 +1,3 @@
+{
+  "_pozn": "Minihra Řídit vláček (ilustrační hra). Zapnutí: zkopíruj do assets/doplnky/rizeni_vlacku.json (stačí {}). Potřebuje zapnutý doplněk vlacek (assets/doplnky/vlacek.json) a nový overlay.py (okruh zastávek v datech vláčku). Hraje se, kdy vláček jezdí: ve zvoleném období, ve dne, ne v dešti ani ve sněhu. Vyzkoušení: ?hra=rizeni_vlacku v adrese mapy."
+}

@@ -5,7 +5,7 @@
   "description": "Hledací minihra na izometrické mapě s úrovněmi, obtížnostmi, certifikátem a anti-cheat HMAC backendem.",
   "hook": "overlay_hook.py",
   "libs": ["profanity", "server_client"],
-  "scripts": ["najdi_to.js"],
+  "scripts": ["najdi_to.js", "postava.js"],
   "styles": ["najdi_to.css"],
   "defaults": {
     "mode": "client",
