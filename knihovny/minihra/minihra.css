@@ -41,6 +41,8 @@ dialog.minihra-menu ul { list-style: none; padding: 0; margin: 0; display: grid;
 .minihra-polozka .minihra-ikona { font-size: 1.8rem; line-height: 1; }
 .minihra-polozka b { font-family: var(--display); font-weight: 500; color: var(--lamp, #f2c66d); font-size: .95rem; }
 .minihra-polozka .minihra-kdy { color: var(--muted, #a9b3c4); font-style: italic; font-size: .75rem; }
+.minihra-polozka .minihra-zivi { color: #7fd88a; font-size: .75rem; cursor: pointer; }
+.minihra-polozka .minihra-zivi a, .minihra-polozka .minihra-zivi button { font-size: inherit; }
 .minihra-polozka.nejde .minihra-ikona, .minihra-polozka.nejde b { opacity: .5; filter: grayscale(1); }
 .minihra-tl { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
 .minihra-polozka .px-btn:disabled { opacity: .45; cursor: default; }

@@ -61,5 +61,6 @@ output/
 *.sqlite
 .vercel/
 hlaseni/wrangler.jsonc
+zavody/wrangler.jsonc
 wrangler.toml
 !hlaseni/migrations/*.sql

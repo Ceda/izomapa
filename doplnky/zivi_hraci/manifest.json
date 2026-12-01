@@ -1,0 +1,10 @@
+{
+  "id": "zivi_hraci",
+  "name": "Živí hráči",
+  "version": "1.0.0",
+  "description": "Kdo hraje minihru, je vidět ostatním na téže mapě (server zavody/, Cloudflare Durable Object). Bez serveru hry běží sólo.",
+  "hook": "overlay_hook.py",
+  "libs": ["zivi_hraci", "profanity"],
+  "scripts": [],
+  "styles": []
+}

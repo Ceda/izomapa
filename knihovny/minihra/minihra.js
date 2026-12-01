@@ -19,6 +19,7 @@
       const li = el('li', 'minihra-polozka' + (ok ? '' : ' nejde')), b = el('button', 'px-btn', hra.active ? 'Konec' : 'Hrát');
       const popis = typeof o.popis === 'function' ? o.popis() : o.popis, tl = el('div', 'minihra-tl');
       li.append(el('span', 'minihra-ikona', o.ikona), el('b', '', o.nazev));
+      li.dataset.hra = o.id;                             // knihovna zivi_hraci sem doplní, kdo hru právě hraje
       if (popis) li.title = popis;
       if (!ok) li.append(el('span', 'minihra-kdy', o.kdy || 'Teď se hrát nedá.'));
       b.type = 'button'; b.disabled = !ok; b.setAttribute('aria-label', `${hra.active ? 'Konec' : 'Hrát'}: ${o.nazev}`);
@@ -97,7 +98,7 @@
       menu.append(zavri, h, el('ul'), el('p', 'muted', 'Ilustrační hry na mapě: ovládání šipkami a mezerníkem, na telefonu tlačítky. Esc hru ukončí.'));
       menu.addEventListener('click', (e) => { if (e.target === menu) menu.close(); });   // klik na pozadí zavře
       document.body.append(menu);
-      menuBtn.addEventListener('click', () => { seznam(); menu.showModal(); });
+      menuBtn.addEventListener('click', () => { seznam(); menu.showModal(); dispatchEvent(new CustomEvent('izo-minihry-menu', { detail: { menu } })); });   // zivi_hraci se připojí až teď
     }
     hry.push({ hra, o });
   }
@@ -194,5 +195,5 @@
     return hra;
   }
 
-  Izomapa.registerLib('minihra', { create });
+  Izomapa.registerLib('minihra', { create, ikona: (id) => hry.find((h) => h.o.id === id)?.o.ikona });
 })();
