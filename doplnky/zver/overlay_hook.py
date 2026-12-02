@@ -15,7 +15,6 @@ import numpy as np
 BUNKA = 10.0         # m, mřížka okraje
 ODSTUP = 40.0        # m od budov a silnic
 OD_STAD = 150.0      # m od stád z upresneni.json (krávy, koně, srnky v oboře)
-STROMY_R = 25.0      # m, stromy kolem stanoviště pro zakrytí
 
 
 def okraj(les: np.ndarray, volno: np.ndarray) -> np.ndarray:
@@ -50,6 +49,24 @@ def bez_bodu(volno, X, Y, body, r: float = OD_STAD):
     for zx, zy in body:
         volno = volno & (np.hypot(X - zx, Y - zy) > r)
     return volno
+
+
+def stromy_zakryti(S, T, ox: float = 0.0, oy: float = 0.0) -> list[list[float]]:
+    """[x, y, výška, jehličnan] stromů, které můžou zakrýt zvíře stanoviště: dráha zvířete (±45 m podél okraje, −15 až 45 m
+    ven) protažená 50 m ke kameře (jihozápad; vyšší koruna než ~30 m paprsek nepřekryje). T = stromy scény (místní m čtverce)."""
+    import shapely
+    if not S or not T:
+        return []
+    zony = []
+    for x, y, ux, uy in S:
+        vx, vy = -uy, ux                                         # podél okraje
+        roh = [(x + a * vx + b * ux, y + a * vy + b * uy) for a, b in ((-45, -15), (45, -15), (45, 45), (-45, 45))]
+        zony.append(shapely.MultiPoint(roh + [(px - 35.4, py - 35.4) for px, py in roh]).convex_hull)
+    g = shapely.union_all(zony)
+    A = np.array([[t[0] + ox, t[1] + oy] for t in T])
+    m = shapely.contains_xy(g, A[:, 0], A[:, 1])
+    return [[round(float(t[0] + ox), 1), round(float(t[1] + oy), 1), round(float(t[3]), 1), 1 if t[4] else 0]
+            for t, ok in zip(T, m) if ok]
 
 
 def _rastr(polys, x0, y0, n, bunka, to_xy):
@@ -115,6 +132,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         sc, (ox, oy) = json.loads(fs.read_text(encoding='utf-8')), geo.chunk_center(c)
         H = geo.HALF; n = int(round(2 * H / BUNKA)); x0, y0 = ox - H, oy - H
         T = [t for t in sc['trees'] if abs(t[0]) <= H and abs(t[1]) <= H]
+        TZ = [t for t in sc['trees'] if abs(t[0]) <= H + geo.MARGIN and abs(t[1]) <= H + geo.MARGIN]   # zakrytí i přes šev
         cnt = np.zeros((n, n), int); lesb = np.zeros((n, n), int)
         for t in T:
             s, r = int((t[0] + H) // BUNKA), int((t[1] + H) // BUNKA)
@@ -144,9 +162,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         volno = bez_bodu(volno, X, Y, zakaz)
         S = stanoviste(les, volno, x0, y0, BUNKA, rozestup)
         if not S: continue
-        P = np.array([s[:2] for s in S])
-        tr = [[round(t[0] + ox, 2), round(t[1] + oy, 2), round(t[2], 1), t[3], t[4], t[5] if len(t) > 5 else 0, *t[6:7]]
-              for t in T if (len(t) < 6 or t[5] != 2) and np.hypot(P[:, 0] - t[0] - ox, P[:, 1] - t[1] - oy).min() < STROMY_R]
+        tr = stromy_zakryti(S, [t for t in TZ if len(t) < 6 or t[5] != 2], ox, oy)
         txt = json.dumps({'s': S, 't': tr}, separators=(',', ':'))
         cil.mkdir(parents=True, exist_ok=True)
         (cil / f'{c[0]}_{c[1]}.json').write_text(txt, encoding='utf-8')
@@ -174,4 +190,7 @@ if __name__ == '__main__':                     # samokontrola: okraj a výběr s
     assert len(stanoviste(les, volno, 0.0, 0.0, 10.0, 200.0)) == 2, 'rozestup 200 m'
     X, Y = np.meshgrid(np.arange(40) * 10 + 5.0, np.arange(40) * 10 + 5.0)
     assert all(s[1] > 300 for s in stanoviste(les, bez_bodu(volno, X, Y, [(200.0, 150.0)]), 0.0, 0.0, 10.0, 120.0)), 'skryt 150 m'
+    S1 = [[100.0, 100.0, 1.0, 0.0]]                       # louka na východ: strom jihozápadně od dráhy ano, severovýchodně ne
+    Z = stromy_zakryti(S1, [[120.0, 40.0, 0, 15, 0], [150.0, 160.0, 0, 15, 0], [400.0, 400.0, 0, 15, 0]])
+    assert [z[:2] for z in Z] == [[120.0, 40.0]], Z
     print('zver ok')

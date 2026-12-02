@@ -98,16 +98,24 @@
       const D = api.getPluginData(ID);
       if (!D || !D.ctverce) return;
       const toImg = api.toImg, gz = api.gz, half = api.getCam().half || 1150, CT = new Map(), drawn = [];
-      let unsub = null, unsubClick = null, pop = null, kdy = 0, posl = null;
+      let unsub = null, unsubClick = null, pop = null, kdy = 0, posl = null, tma = [-1, 0];
+      const ZAK = new Map();                               // zakrytí zvířete (stanoviště_k) na 2 s, ne každý snímek
       const nacti = (k) => {                               // soubor čtverce jednou; nejvýš 9 v paměti (nejstarší pryč)
         CT.set(k, null);
         fetch(`doplnky/${ID}/${k}.json?${D.ctverce[k]}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
           if (!d || !CT.has(k)) return;
+          const T = d.t.map(([x, y, h, j]) => [x, y, gz(x, y), h, j]);     // [x, y, z, výška, jehličnan] jako stromy čtverce
           // stromy jen pro vlastní test zakrytí: přes addTrees by tisíce korun okraje lesa zdražily ořez všem vrstvám (+7 ms/snímek)
           CT.set(k, d.s.map((s) => ({ s, i: Math.round(s[0]) * 73 + Math.round(s[1]) * 31, z: gz(s[0], s[1]),
-            t: d.t.filter((q) => Math.hypot(q[0] - s[0], q[1] - s[1]) < 60) })));
+            t: T.filter((q) => Math.hypot(q[0] - s[0], q[1] - s[1]) < 110) })));
         }).catch(() => {});
         while (CT.size > 9) CT.delete(CT.keys().next().value);
+      };
+      const skryte = (q, k, x, y, z, now) => {
+        const key = q.i * 8 + k, c = ZAK.get(key);
+        if (c && now - c[0] < 2000) return c[1];
+        const v = zakryte(q.t, x, y, z) || api.occluded(x, y, z + 0.5);
+        ZAK.set(key, [now, v]); return v;
       };
       const hlidej = () => {                               // čtverce do 300 m od středu pohledu (vzdálenost k jejich okraji)
         const v = api.getView(), [cx, cy] = api.imgToWorld(v.x, v.y);
@@ -123,7 +131,8 @@
         if (u < 0.3) return;
         const now = Date.now(), t = now / 1000, okno = Math.floor(t / OKNO);
         if (now - kdy > 1000) { kdy = now; hlidej(); }
-        const o = { night: view.night, season: view.season, weather: view.weather, eco: view.eco, hustota: D.hustota ?? 1, druhy: D.druhy, test: TEST };
+        if (tma[0] !== okno) { tma = [okno, view.night]; ZAK.clear(); }   // tma zmrazená na okno: za šera se zvíře uprostřed okna nepřelosuje
+        const o = { night: tma[1], season: view.season, weather: view.weather, eco: view.eco, hustota: D.hustota ?? 1, druhy: D.druhy, test: TEST };
         const P = palette(view.night), S = view.season === 'winter' ? 'sz' : 'sr', list = [], stopy = [];
         posl = { stanoviste: 0, obsazena: 0 };
         for (const st of CT.values()) for (const q of st || []) {
@@ -135,7 +144,7 @@
           posl.obsazena++;
           poza(q.s, ob, t).forEach(([x, y, a, faze], k) => {
             const z = gz(x, y), ip = toImg(x, y, z);
-            if (!view.vis(ip[0], ip[1], 40) || zakryte(q.t, x, y, z) || api.occluded(x, y, z + 0.5)) return;
+            if (!view.vis(ip[0], ip[1], 40) || skryte(q, k, x, y, z, now)) return;
             const b = toImg(x + Math.cos(a), y + Math.sin(a), z), f = postava(ob, k, faze, t);
             list.push([ip, f, b[0] >= ip[0] ? 1 : -1, f.replace(/P$/, '')]);
             if (view.season === 'winter' && faze === 'jde') stopy.push([q.s, ob, k]);
