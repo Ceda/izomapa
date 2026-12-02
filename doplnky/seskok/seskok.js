@@ -169,7 +169,7 @@
         vTxt.textContent = s && s.vz < -0.4 ? `stoupá ${Math.round(-s.vz)} m/s` : `klesá ${s ? Math.round(s.vz) : 0} m/s`; kTxt.textContent = `vpřed ${s ? Math.round(Math.hypot(s.vx, s.vy) * 3.6) : 0} km/h`;
         vys.setAttribute('aria-label', `Výškoměr ${z} m`);
         akce.textContent = f === 'letadlo' ? '🪂 Skočit' : f === 'pad' ? 'Otevřít padák' : f === 'dole' ? '↺ Další seskok' : '';
-        akce.hidden = f === 'padak'; tL.style.opacity = tR.style.opacity = f === 'padak' ? '1' : '0.45';
+        akce.hidden = f === 'padak'; tL.style.filter = tR.style.filter = f === 'padak' ? '' : 'brightness(.6)';   // opacity prosvítala terénem: pravá řidička vypadala bledší než levá
       }
 
       const SPR = new Map();

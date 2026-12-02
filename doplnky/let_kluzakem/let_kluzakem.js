@@ -184,7 +184,7 @@
       const rucka = vario.querySelector('g'), cisla = div('display:grid;gap:4px;padding:5px 7px;background:#1b2233;border:2px solid #6b7488;font:500 .8rem var(--display, monospace);color:#d9dde5;white-space:nowrap');
       const vzTxt = document.createElement('b'), hTxt = document.createElement('span');
       cisla.append(vzTxt, hTxt);
-      const znovu = document.createElement('button'); znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Nový let'; znovu.hidden = true; znovu.style.whiteSpace = 'nowrap';
+      const znovu = document.createElement('button'); znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Nový let'; znovu.hidden = true; znovu.style.cssText = 'white-space:nowrap;min-height:56px;min-width:96px';   // prst: aspoň 44 px
       znovu.addEventListener('click', () => { hra.drz('action', true); hra.drz('action', false); });
       pult.append(pad, vario, cisla, znovu); hra.ovladani(pult);
 

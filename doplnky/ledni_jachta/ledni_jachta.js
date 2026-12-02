@@ -200,7 +200,7 @@
 .pj-tl,.pj-ot{display:contents!important}.pj-tl[hidden],.pj-ot[hidden]{display:none!important}
 .pj-pult .px-btn.pj-b{height:48px!important;min-width:44px;padding:0 4px!important}
 .pj-prit,.pj-povol{grid-column:span 7}.pj-lis{grid-column:span 4;width:auto!important;align-self:center}.pj-dalsi{grid-column:span 6}
-.pj-vyber{grid-column:1/-1}.pj-znovu{grid-column:1/-1}
+.pj-vyber{grid-column:1/-1}.pj-znovu{grid-column:1/-1;min-height:48px}
 }`; pult.append(pjCss);   // telefon: dvě řady, tlačítka aspoň 44 px (inline styly přebíjí !important)
       pult.append(vit, paka, rych, tl, znovu); hra.ovladani(pult);
       if (pult.lastChild.classList.contains('minihra-kl')) pult.lastChild.style.cssText = 'flex-basis:100%;grid-auto-flow:column;justify-content:center;gap:14px;padding:0';   // popisky kláves jedním řádkem pod ovládáním (na mobilu je CSS skryje)
