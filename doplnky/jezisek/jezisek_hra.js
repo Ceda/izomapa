@@ -88,10 +88,30 @@
     ok.setAttribute('role', 'img'); ok.title = 'Okno domu z dopisu: kouká někdo?';
     const sklo = div('position:absolute;inset:3px;background:#3a3550;transition:background .3s'), dite = div('position:absolute;left:18px;bottom:3px;width:18px;height:30px;background:#141018;border-radius:9px 9px 2px 2px;display:none');
     const svic = div('position:absolute;left:25px;bottom:3px;width:5px;height:9px;background:#f3ead8'), plam = div('position:absolute;left:25px;bottom:12px;width:5px;height:6px;background:#ffb93a;border-radius:50% 50% 40% 40%;box-shadow:0 0 6px #ffd66e');
-    const kompas = svg('svg', { width: 40, height: 40, viewBox: '-20 -20 40 40', 'aria-hidden': 'true' });   // šipka k cíli (otáčí se celé svg)
-    kompas.style.cssText = 'position:absolute;left:7px;top:19px;filter:drop-shadow(0 0 3px #c8962a)';
-    kompas.append(svg('polygon', { points: '16,0 -10,-11 -4,0 -10,11', fill: '#ffd66e', stroke: '#6b4a10', 'stroke-width': 1.5 }));
-    ok.append(sklo, dite, svic, plam, kompas);
+    ok.append(sklo, dite, svic, plam);
+    // radar jako u letadel: daleko ukazuje ulici, do 150 m dům; měřítko logaritmické (střed 0, okraj 3 km); do 40 m ho vystřídá okno
+    const rad = document.createElement('canvas'); rad.width = rad.height = 128; rad.style.cssText = 'width:64px;height:64px;margin:10px 0;flex:none;border-radius:50%';   // 2× kvůli ostrosti
+    rad.setAttribute('role', 'img'); const rc = rad.getContext('2d');
+    const radR = (d) => 38 * Math.min(1, Math.log1p(d / 25) / Math.log1p(3000 / 25));
+    const oknoRadar = div('display:grid;place-items:center;width:64px;height:84px'); oknoRadar.append(rad, ok);
+    let blip = null;   // [x, y, jas] tečka cíle, obnoví ji až paprsek
+    const kresliRadar = (now, uhel, d, cilDum) => {
+      const sw = (now / 1400 * 2 * Math.PI) % (2 * Math.PI), pr = rad._sw ?? sw; rad._sw = sw;
+      const prosel = (a) => { const x = ((a - pr) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI), y = ((sw - pr) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); return x <= y; };
+      if (!blip || prosel(uhel)) blip = [Math.cos(uhel) * radR(d), Math.sin(uhel) * radR(d), 1];
+      else blip[2] = Math.max(0.25, blip[2] - 0.012);
+      rc.setTransform(128 / 84, 0, 0, 128 / 84, 64, 64); rc.clearRect(-42, -42, 84, 84);
+      rc.fillStyle = '#0d2418'; rc.beginPath(); rc.arc(0, 0, 41, 0, 7); rc.fill();
+      rc.strokeStyle = '#2f6b45'; rc.lineWidth = 1;
+      for (const m of [100, 500]) { rc.beginPath(); rc.arc(0, 0, radR(m), 0, 7); rc.stroke(); }
+      rc.beginPath(); rc.moveTo(-40, 0); rc.lineTo(40, 0); rc.moveTo(0, -40); rc.lineTo(0, 40); rc.stroke();
+      const g = rc.createConicGradient ? rc.createConicGradient(sw - 0.9, 0, 0) : null;   // vlečka paprsku
+      if (g) { g.addColorStop(0, 'rgba(90,230,140,0)'); g.addColorStop(0.143, 'rgba(90,230,140,.35)'); g.addColorStop(0.144, 'rgba(90,230,140,0)'); rc.fillStyle = g; rc.beginPath(); rc.arc(0, 0, 40, 0, 7); rc.fill(); }
+      rc.strokeStyle = '#7dffae'; rc.beginPath(); rc.moveTo(0, 0); rc.lineTo(Math.cos(sw) * 40, Math.sin(sw) * 40); rc.stroke();
+      rc.fillStyle = `rgba(${cilDum ? '255,214,110' : '255,150,90'},${blip[2]})`; rc.beginPath(); rc.arc(blip[0], blip[1], cilDum ? 4 : 3.5, 0, 7); rc.fill();
+      rc.fillStyle = '#fffbe0'; rc.fillRect(-1.5, -1.5, 3, 3);   // jiskra uprostřed
+      rc.strokeStyle = '#6b7488'; rc.lineWidth = 2; rc.beginPath(); rc.arc(0, 0, 41, 0, 7); rc.stroke();
+    };
     const tl = document.createElement('button'); tl.type = 'button'; tl.className = 'px-btn'; tl.style.cssText = 'min-width:96px;height:84px;font-size:1rem;padding:0 6px;touch-action:none';
     tl.textContent = '🔔 Nadělit';
     tl.addEventListener('pointerdown', (e) => { e.preventDefault(); if (st?.konec) { st = null; return; } hra.drz('action', true); try { tl.setPointerCapture(e.pointerId); } catch {} });
@@ -107,7 +127,7 @@
     tb.addEventListener('contextmenu', (e) => e.preventDefault());
     const shift = (dole) => (e) => { if (e.key === 'Shift') turboKl = dole && hra.active; };
     window.addEventListener('keydown', shift(true)); window.addEventListener('keyup', shift(false)); window.addEventListener('blur', () => { turboKl = false; });
-    sloupec(pad, 'let'); sloupec(tb, 'Shift'); sloupec(hod, 'do večeře'); const okTxt = sloupec(ok, ''), tlTxt = sloupec(tl, 'drž u domu 1 s');
+    sloupec(pad, 'let'); sloupec(tb, 'Shift'); sloupec(hod, 'do večeře'); const okTxt = sloupec(oknoRadar, ''), tlTxt = sloupec(tl, 'drž u domu 1 s');
     hra.ovladani(pult);
     const kl = pult.querySelector('.minihra-kl');   // popisky kláves: jeden řádek pod přístroji
     // display z CSS knihovny (na mobilu se popisky kláves skryjí)
@@ -127,8 +147,9 @@
       const K = hra.keys, x = pid === null ? +K.right - +K.left : kx, y = pid === null ? +K.down - +K.up : ky;
       const t = `translate(${Math.round(x * 29)}px,${Math.round(y * 29)}px)`;
       if (t !== kStr) knob.style.transform = kStr = t;
-      const ks = st.konec || dd <= 40 ? '' : `rotate(${Math.round(uhel * 18 / Math.PI) * 10}deg)`;   // po 10°, DOM jen při změně
-      if (ks !== kmStr) { kmStr = ks; kompas.style.display = ks ? '' : 'none'; if (ks) kompas.style.transform = ks; }
+      const radarem = !st.konec && dd > 40;
+      if (radarem !== kmStr) { kmStr = radarem; rad.style.display = radarem ? '' : 'none'; ok.style.display = radarem ? 'none' : ''; }
+      if (radarem) kresliRadar(performance.now(), uhel, dd <= 150 ? dd : dUl, dd <= 150);
       const e = Math.round(st.turbo * 50) / 50;
       if (e !== tbE) { tbE = e; tbBar.style.transform = `scaleX(${e})`; tbBar.style.background = e < 0.25 ? '#e8574a' : '#ffd66e'; }
       if (st.zene !== tbZ) { tbZ = st.zene; tb.style.boxShadow = tbZ ? '0 0 12px #ffd66e' : ''; }
