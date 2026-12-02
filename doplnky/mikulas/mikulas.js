@@ -64,6 +64,22 @@
   const NAME = { mikulas: 'Mikuláš', andel: 'Anděl', cert: 'Čert' };
   const CLEN = [['mikulas', 0, 0], ['andel', -1.6, 0.8], ['cert', -3.1, -0.7], ['cert', -4.6, 0.6]];   // [postava, za Mikulášem m, do strany m]
 
+  const SPR = new Map();
+  const sprite = (f, dir, krok, sw, P, u) => {           // postava jako plátno v pixelech obrazovky, s tmavým obrysem; cache podle vzhledu
+    const key = `${f}|${dir}|${krok}|${sw}|${palF}|${u.toFixed(2)}`;
+    let c = SPR.get(key);
+    if (c) return c;
+    if (SPR.size > 300) SPR.clear();
+    const F = f === 'cert' ? [...NOHY[krok], ...FIG.cert] : FIG[f], X = Math.round(8 * u) + 1, Y = Math.round(23 * u) + 1;
+    c = document.createElement('canvas'); c.width = Math.ceil(16 * u) + 2; c.height = Math.ceil(24 * u) + 2;
+    const g = c.getContext('2d');
+    const Q = (x, y, w, h) => [Math.round(X + (dir > 0 ? x : -x - w) * u), Math.round(Y + y * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u))];
+    g.fillStyle = 'rgba(20,18,22,0.85)'; for (const [x, y, w, h] of F) { const r = Q(x, y, w, h); g.fillRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2); }
+    for (const [x, y, w, h, cl] of F) { g.fillStyle = P[cl]; g.fillRect(...Q(x, y, w, h)); }
+    if (f === 'cert') { g.fillStyle = P.h; for (let j = 1; j <= 5; j++) g.fillRect(...Q(3 + j * 0.45 + sw * 0.75 * j / 5, -9 + j * 0.9, 0.5, 0.5)); }   // řetěz
+    SPR.set(key, c); return c;
+  };
+
   Izomapa.registerPlugin(ID, {
     onInit(api) {
       const D = api.getPluginData(ID);
@@ -111,29 +127,24 @@
               const q = poloha(g, gi, t, za - j * 0.8), S = scr(q.x + nx * bok, q.y + ny * bok, gz(q.x, q.y));
               ctx.fillStyle = `rgba(110,120,140,${0.45 - j * 0.07})`; ctx.fillRect(Math.round(S[0]), Math.round(S[1]), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.5)));
             }
-            if (skryte(x, y, z)) return;
+            if (api.occluded(x, y, z + 0.2) && api.occluded(x, y, z + 2)) return;   // celá za domem nebo stromem: nekreslit ani neklikat
             const S = scr(x, y, z), b = scr(x + Math.cos(p.a), y + Math.sin(p.a), z);
-            list.push({ S, f, dir: smer || (b[0] >= S[0] ? 1 : -1), jde: !lead.stoji, k: gi * 8 + k, g });
+            list.push({ S, x, y, z, f, dir: smer || (b[0] >= S[0] ? 1 : -1), jde: !lead.stoji, k: gi * 8 + k, g });
           });
         });
         list.sort((a, b) => a.S[1] - b.S[1]);
-        for (const o of list) {
-          const krok = Math.floor(t * 2.2 + o.k) % 2;
+        for (const o of list) {                          // postava do malého plátna, jádro z něj vystřihne, co je před ní (koruny, domy), jako u aut
+          const krok = Math.floor(t * 2.2 + o.k) % 2, sw = o.f === 'cert' ? Math.round(Math.sin(t * 4 + o.k) * 2) : 0;
           const hop = o.f === 'cert' ? Math.abs(Math.sin(t * (o.jde ? 5 : 3) + o.k)) * (o.jde ? 1.4 : 0.8) : o.jde ? krok * 0.4 : 0;
-          const X = Math.round(o.S[0]), Y = Math.round(o.S[1] - hop * u), F = o.f === 'cert' ? [...NOHY[o.jde ? krok : 0], ...FIG.cert] : FIG[o.f];
-          const Q = (x, y, w, h) => [Math.round(X + (o.dir > 0 ? x : -x - w) * u), Math.round(Y + y * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u))];
-          ctx.fillStyle = 'rgba(20,18,22,0.85)'; for (const [x, y, w, h] of F) { const r = Q(x, y, w, h); ctx.fillRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2); }
-          for (const [x, y, w, h, c] of F) { ctx.fillStyle = P[c]; ctx.fillRect(...Q(x, y, w, h)); }
-          if (o.f === 'cert') {                             // řetěz z ruky, houpe se
-            ctx.fillStyle = P.h; const sw = Math.sin(t * 4 + o.k) * 1.5;
-            for (let j = 1; j <= 5; j++) { const r = Q(3 + j * 0.45 + sw * j / 5, -9 + j * 0.9, 0.5, 0.5); ctx.fillRect(r[0], r[1], r[2], r[3]); }
-          }
-          if (o.f === 'andel' && noc > 0.2) {               // lucerna svítí
-            const L = Q(3.2, -6.5, 0, 0), r = 22 * u, gr = ctx.createRadialGradient(L[0], L[1], 0, L[0], L[1], r);
+          const img = sprite(o.f, o.dir, o.f === 'cert' && o.jde ? krok : 0, sw, P, u);
+          const X = Math.round(o.S[0]), Y = Math.round(o.S[1] - hop * u), x0 = X - Math.round(8 * u) - 1, y0 = Y - Math.round(23 * u) - 1;
+          api.drawOccluded(img, (x0 - ox) / sx, (y0 - oy) / sx, img.width / sx, img.height / sx, o.x, o.y, o.z, view);
+          if (o.f === 'andel' && noc > 0.2 && !skryte(o.x, o.y, o.z)) {   // lucerna svítí
+            const lx = X + o.dir * 3.2 * u, ly = Y - 6.5 * u, r = 22 * u, gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, r);
             gr.addColorStop(0, `rgba(255,214,140,${0.45 * noc})`); gr.addColorStop(1, 'rgba(255,214,140,0)');
-            ctx.fillStyle = gr; ctx.fillRect(L[0] - r, L[1] - r, 2 * r, 2 * r);
+            ctx.fillStyle = gr; ctx.fillRect(lx - r, ly - r, 2 * r, 2 * r);
           }
-          const bx = Q(-6.5, -22, 13, 22); drawn.push([bx[0], bx[1], bx[2], bx[3], o.f, o.g.n]);
+          drawn.push([X - 6.5 * u, Y - 22 * u, 13 * u, 22 * u, o.f, o.g.n]);
         }
       }, { layer: 'world' });
       if (TEST) window.izoMikulas = () => ({ aktivni: akt, skupiny: (G || []).map((g) => `${g.n} ${Math.round(g.L)} m`), drawn: drawn.map((d) => d[4]),
