@@ -37,11 +37,30 @@ jen Máchovu jezeru.
 Všechno živé, co se děje na mapě (lodě, lidé, stroje, nehody, zvířata, hry), je **ilustrační provoz**, ne skutečné
 polohy ani návštěvnost. Fakta v příbězích míst si před šířením ověřte.
 
-| Zámek Doksy | Jezero a pláž |
-| --- | --- |
-| ![Zámek Doksy v detailu](priklady/machovo/zamek.webp) | ![Lodě a pláž na jezeře](priklady/machovo/jezero.webp) |
+## Z mapy
 
-![Doksy v noci](priklady/machovo/noc.webp)
+**Minihry** – každá má vlastní ovládací pult (kormidlo a otěž plachty, naviják, knipl a variometr…), hráči se vidí
+navzájem se jménem nad sebou.
+
+| Závod plachetnic | Rybaření |
+| --- | --- |
+| ![Závod plachetnic: větrný rukáv, otěž plachty, rychloměr](priklady/machovo/hra-plachetnice.webp) | ![Rybaření z břehu: míření, délka nahození](priklady/machovo/hra-rybareni.webp) |
+| **Plavčík** | **Penalty** |
+| ![Plavčík hlídá pláž, bójky a koupající se lidé](priklady/machovo/hra-plavcik.webp) | ![Penalty na hřišti: brankář, míření, síla kopu](priklady/machovo/hra-penalty.webp) |
+
+**Lodě, lidé a život** – ilustrační provoz podle ročního období, dne v týdnu a hodiny, všichni návštěvníci vidí totéž.
+
+| Lodě na jezeře | Fronta u zmrzlinárny |
+| --- | --- |
+| ![Parníky, šlapadla, kajaky a plachetnice na jezeře](priklady/machovo/lode-jezero.webp) | ![Hlouček lidí a kola u Zmrzliny U Leknínu](priklady/machovo/lide-zmrzlina.webp) |
+| **Zápas na hřišti** | **Pastvina** |
+| ![Fotbalisté na hřišti u rybníka](priklady/machovo/lide-fotbal.webp) | ![Krávy a koně na pastvině](priklady/machovo/zvirata-pastvina.webp) |
+
+**Památky a noc**
+
+| Zámek Doksy | Doksy v noci |
+| --- | --- |
+| ![Zámek Doksy v detailu](priklady/machovo/zamek.webp) | ![Doksy v noci s rozsvícenými okny a lampami](priklady/machovo/noc.webp) |
 
 ## Jak to postavit
 
