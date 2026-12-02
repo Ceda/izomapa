@@ -6,9 +6,9 @@
 //                                   {t:'stav', id, nick, hra, x, y, smer, v, extra} | {t:'odchod', id} | {t:'limit', rezim?, duvod?}
 import { DurableObject } from 'cloudflare:workers';
 import { MAX_HRACU, MAX_SPOJENI, STARY, nick, zprava, stav, skok, token, zapocti, rezim, limity, mapaZOriginu } from './logika.js';
-import { HRY, NECINNY, obsazeno, ZIVOT, OBNOVA, cesta, originMapy, zacni, hraj, text, rozcestnik } from './agent.js';
+import { HRY, NECINNY, obsazeno, ZIVOT, OBNOVA, cesta, originMapy, zacni, hraj, text, rozcestnik, html } from './agent.js';
 
-const TXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' };
+const TXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', vary: 'Accept' };
 const odpoved = (t, status = 200) => new Response(t, { status, headers: TXT });
 
 export class Mapa extends DurableObject {
@@ -166,7 +166,9 @@ export default {
       const P = cesta(u.pathname);
       if (!P || !originMapy(env, P.mapa)) return odpoved('Neznámá mapa. Adresa her je /agent/<host mapy>/\n', 404);
       if (req.method !== 'GET' && req.method !== 'HEAD') return odpoved('jen GET', 405);
-      return env.MAPA.get(env.MAPA.idFromName(P.mapa)).fetch(req);
+      const r = await env.MAPA.get(env.MAPA.idFromName(P.mapa)).fetch(req);
+      if (!(req.headers.get('accept') || '').includes('text/html')) return r;
+      return new Response(html(await r.text()), { status: r.status, headers: { ...TXT, 'content-type': 'text/html; charset=utf-8', vary: 'Accept' } });
     }
     const mapa = mapaZOriginu(env, req.headers.get('origin'));
     if (!mapa) return new Response('cizí origin', { status: 403 });

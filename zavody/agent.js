@@ -28,6 +28,13 @@ export function obsazeno(ag, jmeno, now) {
   return { plno: zivi.length - stare.length >= MAX_AGENTU, stare };
 }
 
+// stejný text jako HTML (pro Accept: text/html): nástroj ChatGPT sleduje jen skutečné odkazy <a href>, ne adresy v prostém textu
+export function html(t) {
+  const esc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const telo = t.split(/(https?:\/\/\S+)/).map((c, i) => (i % 2 && !/[<>"]/.test(c) ? `<a href="${esc(c)}">${esc(c)}</a>` : esc(c))).join('');
+  return `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>${esc(t.split('\n')[0])}</title></head><body><pre style="white-space:pre-wrap">${telo}</pre></body></html>`;
+}
+
 // mapa z cesty = host jedné z POVOLENE_ORIGINY (jako mapaZOriginu u WebSocketu); vrátí origin mapy (https přednost) nebo null
 export function originMapy(env, mapa) {
   const ok = String(env.POVOLENE_ORIGINY || '').split(',').map((s) => s.trim()).filter(Boolean);
