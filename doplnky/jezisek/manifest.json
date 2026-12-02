@@ -1,0 +1,9 @@
+{
+  "id": "jezisek",
+  "name": "Ježíšek",
+  "version": "1.0.0",
+  "description": "Na Štědrý den večer létá nad obcí zlatá jiskra, rozsvěcí okna a zvoní zvoneček; v adventu minihra Ježíškova nadílka (kód hry se stáhne až při hraní). Ilustrační, poloha podle hodin.",
+  "hook": "overlay_hook.py",
+  "scripts": ["jezisek.js"],
+  "libs": ["minihra", "aktuality"]
+}
