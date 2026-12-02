@@ -94,7 +94,7 @@
     tl.addEventListener('pointerdown', (e) => { e.preventDefault(); if (st?.konec) { st = null; return; } hra.drz('action', true); try { tl.setPointerCapture(e.pointerId); } catch {} });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) tl.addEventListener(ev, () => hra.drz('action', false));
     tl.addEventListener('contextmenu', (e) => e.preventDefault());
-    // superpohon: držet (Shift nebo tlačítko) = 2,5× rychleji, energie na 4 s, dobije se za 8 s
+    // superpohon: držet (Shift nebo tlačítko) = 2,5× rychleji, energie na 12 s, dobije se za 6 s
     let turboKl = false, turboTl = false;
     const tb = document.createElement('button'); tb.type = 'button'; tb.className = 'px-btn'; tb.style.cssText = 'position:relative;width:64px;height:84px;font-size:.75rem;touch-action:none;overflow:hidden;padding:0';
     const tbBar = div('position:absolute;left:0;bottom:0;height:6px;width:100%;background:#ffd66e;transform-origin:left'), tbTxt = div('position:relative;display:grid;gap:2px'); tbTxt.append(div('font-size:1.4rem', '🚀'), div('', 'Turbo'));
@@ -168,7 +168,7 @@
         const jx = pid === null ? +K.right - +K.left : kx, jy = pid === null ? +K.down - +K.up : ky, m = Math.min(1, Math.hypot(jx, jy));
         let vx = 0, vy = 0;
         const turbo = (turboKl || turboTl) && st.turbo > 0 && m > 0.15;
-        st.turbo = Math.max(0, Math.min(1, st.turbo + (turbo ? -dt / 4 : dt / 8))); st.zene = turbo;
+        st.turbo = Math.max(0, Math.min(1, st.turbo + (turbo ? -dt / 12 : dt / 6))); st.zene = turbo;
         if (m > 0.15) { const [wx, wy] = smerSveta(jx, jy), v = (pid === null ? 10 : 6 + 8 * m) * (turbo ? 2.5 : 1); vx = wx * v; vy = wy * v; }
         st.vx += (vx - st.vx) * Math.min(1, dt * 4); st.vy += (vy - st.vy) * Math.min(1, dt * 4);   // jiskra se rozjíždí a brzdí plynule
         st.x += st.vx * dt; st.y += st.vy * dt;
