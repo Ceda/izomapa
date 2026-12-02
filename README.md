@@ -47,6 +47,10 @@ navzájem se jménem nad sebou.
 | ![Závod plachetnic: větrný rukáv, otěž plachty, rychloměr](priklady/machovo/hra-plachetnice.webp) | ![Rybaření z břehu: míření, délka nahození](priklady/machovo/hra-rybareni.webp) |
 | **Plavčík** | **Penalty** |
 | ![Plavčík hlídá pláž, bójky a koupající se lidé](priklady/machovo/hra-plavcik.webp) | ![Penalty na hřišti: brankář, míření, síla kopu](priklady/machovo/hra-penalty.webp) |
+| **Let kluzákem** | **Lední jachta (v zimě)** |
+| ![Let kluzákem nad Doksy: knipl, variometr, stoupavý proud](priklady/machovo/hra-kluzak.webp) | ![Závod lední jachty na zamrzlém jezeře](priklady/machovo/hra-ledni-jachta.webp) |
+| **Bruslař (v zimě)** | |
+| ![Bruslení po zamrzlém jezeře](priklady/machovo/hra-bruslar.webp) | |
 
 **Lodě, lidé a život** – ilustrační provoz podle ročního období, dne v týdnu a hodiny, všichni návštěvníci vidí totéž.
 
@@ -55,6 +59,12 @@ navzájem se jménem nad sebou.
 | ![Parníky, šlapadla, kajaky a plachetnice na jezeře](priklady/machovo/lode-jezero.webp) | ![Hlouček lidí a kola u Zmrzliny U Leknínu](priklady/machovo/lide-zmrzlina.webp) |
 | **Zápas na hřišti** | **Pastvina** |
 | ![Fotbalisté na hřišti u rybníka](priklady/machovo/lide-fotbal.webp) | ![Krávy a koně na pastvině](priklady/machovo/zvirata-pastvina.webp) |
+
+**Zima** – sníh, zamrzlé jezero, vánoční strom na náměstí.
+
+| Doksy v zimě | Náměstí Republiky |
+| --- | --- |
+| ![Doksy pod sněhem](priklady/machovo/zima-doksy.webp) | ![Zasněžené náměstí s vánočním stromem](priklady/machovo/zima-namesti.webp) |
 
 **Památky a noc**
 
