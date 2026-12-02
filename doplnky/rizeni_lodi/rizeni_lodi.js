@@ -298,7 +298,7 @@
       pult.style.cssText = 'display:flex;justify-content:center;align-items:center;gap:18px;touch-action:none';
       tg.style.cssText = `display:grid;gap:2px;padding:4px;background:#1b2233;border:2px solid ${mosaz};font:500 .68rem var(--display);min-width:78px`;
       const css = document.createElement('style');   // telefon: telegraf ve dvou sloupcích s cíli 44 px, kolo vedle
-      css.textContent = '@media (max-width:640px){.lod-tg{grid-template-columns:1fr 1fr;grid-auto-rows:44px;flex:1;min-width:0;font-size:.74rem!important;gap:4px!important}.lod-tg button{padding:0 4px!important;min-height:44px!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center}.lod-tg button:nth-child(5){grid-column:1/-1}.lod-kolo{flex:0 0 auto}.lod-kolo svg{width:112px;height:112px}}';
+      css.textContent = '@media (max-width:640px){.lod-tg{grid-template-columns:repeat(3,1fr);grid-auto-rows:44px;flex:1;min-width:0;font-size:.74rem!important;gap:4px!important}.lod-tg button{padding:0 4px!important;min-height:44px!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center}.lod-tg button:nth-child(4){grid-column:span 2!important}.lod-znovu{flex:1;min-height:56px!important;font-size:1rem}.lod-kolo{flex:0 0 auto}.lod-kolo svg{width:112px;height:112px}}';
       document.head.append(css); tg.className = 'lod-tg'; kolo.className = 'lod-kolo';
       tg.setAttribute('role', 'radiogroup'); tg.setAttribute('aria-label', 'Plyn');
       const stupne = [4, 3, 2, 1, 0].map((g) => {
@@ -317,7 +317,7 @@
       const pustKolo = (e) => { if (!prsty.delete(e.pointerId)) return; for (const k of ['left', 'right']) hra.drz(k, [...prsty.values()].includes(k)); };
       kolo.addEventListener('pointerdown', (e) => { e.preventDefault(); const r = kolo.getBoundingClientRect(); const st = e.clientX < r.left + r.width / 2 ? 'left' : 'right'; prsty.set(e.pointerId, st); hra.drz(st, true); try { kolo.setPointerCapture(e.pointerId); } catch {} });
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) kolo.addEventListener(ev, pustKolo);
-      const znovu = document.createElement('button'); znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Znovu u mola'; znovu.hidden = true;
+      const znovu = document.createElement('button'); znovu.type = 'button'; znovu.className = 'px-btn lod-znovu'; znovu.textContent = '↺ Znovu u mola'; znovu.hidden = true;
       znovu.addEventListener('click', () => { if (s?.konec) { s = null; pk.action = true; } });
       pult.append(tg, kolo, znovu); hra.ovladani(pult);
       const ukazPult = () => {                            // jen při změně (každý snímek)

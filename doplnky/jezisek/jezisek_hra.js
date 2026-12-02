@@ -133,7 +133,8 @@
     tb.addEventListener('contextmenu', (e) => e.preventDefault());
     const shift = (dole) => (e) => { if (e.key === 'Shift') turboKl = dole && hra.active; };
     window.addEventListener('keydown', shift(true)); window.addEventListener('keyup', shift(false)); window.addEventListener('blur', () => { turboKl = false; });
-    sloupec(pad, 'let'); sloupec(tb, 'Shift'); sloupec(hod, 'do večeře'); const okTxt = sloupec(oknoRadar, ''), tlTxt = sloupec(tl, 'drž u domu 1 s');
+    sloupec(pad, 'let'); sloupec(tb, 'Shift').className = 'jz-klav'; sloupec(hod, 'do večeře'); const okTxt = sloupec(oknoRadar, ''), tlTxt = sloupec(tl, 'drž u domu 1 s');
+    const sty = document.createElement('style'); sty.textContent = '@media (max-width:640px){.jz-klav{visibility:hidden}}'; document.head.append(sty);   // telefon: bez popisku klávesy (Shift)
     pult.classList.add('minihra-rada'); hra.ovladani(pult);   // telefon: jedna řada, knihovna ji zmenší na šířku
     const kl = pult.querySelector('.minihra-kl');   // popisky kláves: jeden řádek pod přístroji
     // display z CSS knihovny (na mobilu se popisky kláves skryjí)

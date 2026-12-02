@@ -40,6 +40,8 @@
   .minihra-jm b { display: none; }   /* na úzkém displeji stačí ikona, místo dostane stav */
   .minihra-stav { font-size: .78rem; text-align: left; }
   .minihra-hint { order: 2; margin-top: -8px; padding: 3px 8px; background: var(--panel); border: 2px solid var(--edge); border-top: 0; text-align: left; }
+  .minihra-hint:not(.cela) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .minihra-hint[hidden] { display: none; }
 }
 /* nabídka her (dialog jako nápověda) */
 dialog.minihra-menu ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

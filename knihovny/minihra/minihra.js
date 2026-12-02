@@ -169,6 +169,7 @@
       btns.append(popis);
     }
     const hint = el('p', 'minihra-hint'); hint.setAttribute('aria-live', 'polite');   // nápověda se mění jen při událostech
+    hint.addEventListener('click', () => hint.classList.toggle('cela'));   // telefon: nápověda na dva řádky, klepnutí ukáže celou
     panel.append(top, btns, hint);
     document.body.append(panel);
 
@@ -215,7 +216,10 @@
       drz,                                                // drz(k, true/false): vlastní ovládání drží klávesu jako tlačítko
       pressed(k) { return tap.delete(k); },               // byl od posledního dotazu stisk? (krátké ťuknutí mezi snímky se neztratí)
       hud(text) { const t = text == null ? '' : String(text); if (t !== stavTxt) stav.textContent = stavTxt = t; },   // stav v liště (DOM jen při změně)
-      hint(text) { hint.textContent = text || ''; hint.hidden = !text; },
+      hint(text) {                                        // telefon nemá klávesu Esc (hru ukončí Konec)
+        const t = matchMedia('(max-width: 640px)').matches ? String(text || '').replace(/,\s*Esc konec/g, '').replace(/\s*Esc konec\.?/g, '').trim() : text;
+        hint.textContent = t || ''; hint.hidden = !t;
+      },
       // kamera za hráčem (svět v m); zoom = přiblížení jako u api.panTo, bez něj zůstane
       follow(x, y, z, zoom) { const [ix, iy] = api.toImg(x, y, z ?? api.gz(x, y)); api.panTo(ix, iy, zoom, false); },
       // zoom podle výšky: m = metry na pixel obrazovky (cíl), dt = s od minula; ke kamerě se blíží plynule (~1 s), ať nečuká ve volném pádu

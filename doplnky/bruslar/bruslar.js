@@ -93,7 +93,7 @@
       const E = (tag, css, txt) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (txt) e.textContent = txt; return e; };
       const css = E('style', '', `@media (max-width:640px){
 .brs-pult{gap:6px!important}.brs-pult .minihra-kl{display:none!important}
-.brs-pult .px-btn{min-width:48px;min-height:48px!important}.brs-pult .brs-tl .px-btn{width:72px}.brs-pult .brs-mer{width:78px!important}}`);   // telefon: cíle aspoň 48 px, jedna řada, bez popisků kláves
+.brs-pult .px-btn{min-width:48px;min-height:48px!important}.brs-pult .brs-tl .px-btn{width:72px}.brs-pult .brs-mer{width:78px!important}.brs-pult .brs-znovu{flex:1;min-height:56px!important;font-size:1rem}}`);   // telefon: cíle aspoň 48 px, jedna řada, bez popisků kláves
       document.head.append(css);
       const pult = E('div', 'display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;touch-action:none'); pult.className = 'brs-pult minihra-rada';
       const tlac = (txt, k, title, css = '') => {
@@ -112,7 +112,7 @@
       mer.className = 'brs-mer'; mer.title = 'Led pod tebou a rychlost'; mer.setAttribute('aria-live', 'polite');
       const ledT = E('b', 'font-weight:500'), ledBar = E('div', 'height:6px;background:#1b2233;border:1px solid #3a4762'), ledFill = E('div', 'height:100%;width:0;background:#8fd0ff'), rych = E('span', 'color:var(--muted,#a9b3c4)');
       ledBar.append(ledFill); mer.append(ledT, ledBar, rych);
-      const znovu = E('button', '', '↺ Znovu'); znovu.type = 'button'; znovu.className = 'px-btn'; znovu.hidden = true;
+      const znovu = E('button', '', '↺ Znovu'); znovu.type = 'button'; znovu.className = 'px-btn brs-znovu'; znovu.hidden = true;
       znovu.addEventListener('click', () => { if (s?.konec) novy([s.konec.x, s.konec.y]); });
       pult.append(vlevo, odraz, vpravo, tl, mer, znovu); hra.ovladani(pult);
       if (pult.lastChild.classList.contains('minihra-kl')) pult.lastChild.style.cssText = 'flex-basis:100%;display:flex;justify-content:center;flex-wrap:wrap;gap:4px 14px;padding:0';   // popisky kláves řádkem pod ovládáním
