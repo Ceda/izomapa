@@ -1,11 +1,12 @@
   // ---------- karta ----------
+  const DUM = $('cardDum');                              // výřez budovy z mapy: první obrázek v pásu fotek
   function showCard({ title, text, rows, lon, lat, k, link, linkText, target, odkazy, fotky, anon }) {
     $('cardTitle').textContent = title; if (!anon) st('b', title);   // anon: budova bez jména, vybrané místo
     if (k && !(LAYERS.find((l) => l.key === k) || {}).status?.startsWith('hotovo')) { const t = document.createElement('span'); t.className = 'wip-tag'; t.textContent = 'Rozpracováno'; $('cardTitle').append(' ', t); }
     $('cardText').hidden = !text; $('cardText').textContent = text || '';
     const dl = $('cardDl'); dl.replaceChildren();
     for (const [k, v] of rows) { if (v === undefined || v === null || v === '') continue; const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); }
-    const fo = $('cardFoto'); fo.replaceChildren(); fo.hidden = !fotky?.length;   // fotky místa (mista.json "fotky")
+    const fo = $('cardFoto'); fo.replaceChildren(DUM); fo.hidden = !fotky?.length;   // fotky místa (mista.json "fotky")
     for (const f of fotky || []) {
       const a = document.createElement('a'), im = document.createElement('img'), c = document.createElement('figcaption'), fig = document.createElement('figure');
       a.href = im.src = 'mista_fotky/' + encodeURIComponent(f.soubor); a.target = '_blank'; a.rel = 'noopener';
@@ -34,7 +35,7 @@
       s.href = `https://mapy.cz/letecka?x=${lon.toFixed(6)}&y=${lat.toFixed(6)}&z=19`; s.textContent = 'Letecký snímek';
       links.append(a, s);
     }
-    for (const o of odkazy || []) { const a = document.createElement('a'); a.href = o.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = o.text; links.append(a); }
+    DUM.hidden = true; dumBest = 0;
     $('card').style.transform = '';
     $('card').hidden = false;
     $('report').hidden = !HLASENI || !geo;
@@ -85,7 +86,45 @@
       ['Adresa', (b.addr || []).join(', ')], ['Typ', nm ? b.cls : null],
     ] });
     setReport(b.oid ? 'b:' + b.oid : b.id, [title, (b.addr || [])[0]].filter(Boolean).join(', '), b.lon, b.lat);
+    dumVyrez();
   }
+  // výřez vybrané budovy do karty: obdélník kolem obrysu (hull) z plátna OpenSeadragonu, tedy přesně to, co je na mapě vidět (období, noc).
+  // shortcut: bere jen to, co je právě na obrazovce; budova napůl mimo pohled výřez nedostane, kdyby vadilo, skládat z dlaždic.
+  let dumBest = 0;                                       // největší měřítko, ve kterém už výřez máme (oddálení ho nezhorší)
+  function dumVyrez() {
+    const b = state.sel, src = viewer.drawer && viewer.drawer.canvas, cv = DUM;
+    if (!b || !src || !src.clientWidth || $('card').hidden) return;
+    const vp = viewer.viewport, p0 = vp.pixelFromPoint(new OpenSeadragon.Point(0, 0), true), p1 = vp.pixelFromPoint(new OpenSeadragon.Point(1, 0), true);
+    const sx = (p1.x - p0.x) / W, ox = p0.x, oy = p0.y;
+    if (!Number.isFinite(sx + ox + oy) || sx <= dumBest) return;
+    const xs = b.hull.map(([x]) => ox + x * sx), ys = b.hull.map(([, y]) => oy + y * sx);
+    const pad = 0.08 * (Math.max(...xs) - Math.min(...xs));   // kousek okolí kolem obdélníku budovy
+    let x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
+    const SW = src.clientWidth, SH = src.clientHeight;
+    if (x1 - x0 < 24 || x0 < 0 || y0 < 0 || x1 > SW || y1 > SH) return;   // moc malá nebo useknutá: počká na lepší pohled
+    // bez fotek přes celou šířku karty: obdélník rozšířit na poměr stran karty (dům uprostřed, přibude okolí) a posunout do obrazovky
+    const tw = DUM.parentNode.childElementCount === 1 ? $('cardDl').clientWidth : 0, maxH = 180;
+    let full = false;
+    if (tw > maxH) {
+      const A = tw / maxH, w = Math.max(x1 - x0, (y1 - y0) * A), h = w / A;
+      if (w <= SW && h <= SH) {
+        const nx = Math.min(Math.max((x0 + x1 - w) / 2, 0), SW - w), ny = Math.min(Math.max((y0 + y1 - h) / 2, 0), SH - h);
+        x0 = nx; x1 = nx + w; y0 = ny; y1 = ny + h; full = true;
+      }
+    }
+    DUM.style.width = full ? '100%' : '';
+    const r = src.width / SW, maxW = full ? tw : 360;
+    const k = Math.min(maxW / (x1 - x0), maxH / (y1 - y0), 4 / sx);   // nejvýš 4 obrazovkové px na pixel mapy (0,2 m), víc je jen rozmazané zvětšení
+    cv.width = Math.round((x1 - x0) * k); cv.height = Math.round((y1 - y0) * k);
+    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    c.drawImage(src, x0 * r, y0 * r, (x1 - x0) * r, (y1 - y0) * r, 0, 0, cv.width, cv.height);   // celý obdélník i se sousedy
+    cv.hidden = false; $('cardFoto').hidden = false; dumBest = sx;
+  }
+  // po doletu (hledání adresy) a po načtení ostřejších dlaždic výřez obnovit
+  let dumT = 0;
+  const dumPozdeji = () => { if (!state.sel) return; clearTimeout(dumT); dumT = setTimeout(() => { dumBest *= 0.999; dumVyrez(); }, 250); };
+  viewer.addHandler('animation-finish', dumPozdeji);
+  viewer.addHandler('tile-loaded', dumPozdeji);
   function showPoint(ix, iy) {
     state.sel = null;
     const [x, y] = imgToWorld(ix, iy); const [lon, lat] = lonlat(x, y);
