@@ -70,13 +70,13 @@
     });
 
     // pult: knipl (směr letu na obrazovce, víc vychýlit = rychleji), hodiny do 18:00, okno domu („kouká někdo?“), velké tlačítko 🔔 Nadělit (držet) / Znovu
+    const NS = 'http://www.w3.org/2000/svg', svg = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
     const pult = div('display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:8px 6px;touch-action:none');
     const sloupec = (el, popisek) => { const c = div('display:flex;flex-direction:column;align-items:center;gap:5px'), l = div('font:500 .62rem monospace;color:#a9b3c4;white-space:nowrap;height:12px', popisek); c.append(el, l); pult.append(c); return l; };
     const pad = div('position:relative;width:84px;height:84px;flex:none;background:#1b2233;border:2px solid #6b7488;cursor:grab;touch-action:none;'
       + 'background-image:linear-gradient(#3a4356,#3a4356),linear-gradient(#3a4356,#3a4356);background-size:2px 100%,100% 2px;background-position:center;background-repeat:no-repeat');
     const knob = div('position:absolute;left:29px;top:29px;width:22px;height:22px;background:#c8962a;border:2px solid #fff1b0;box-shadow:0 0 8px #ffd66e;pointer-events:none');
     pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Knipl'); pad.title = 'Knipl: táhni, kam má jiskra letět; čím dál, tím rychleji'; pad.append(knob);
-    const NS = 'http://www.w3.org/2000/svg', svg = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
     const hod = svg('svg', { width: 84, height: 84, viewBox: '-42 -42 84 84' });
     hod.append(svg('circle', { r: 40, fill: '#1b2233', stroke: '#6b7488', 'stroke-width': 2 }));
     for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, r1 = i % 3 ? 33 : 30; hod.append(svg('line', { x1: Math.sin(a) * r1, y1: -Math.cos(a) * r1, x2: Math.sin(a) * 36, y2: -Math.cos(a) * 36, stroke: '#6b7488', 'stroke-width': i % 3 ? 1.5 : 2.5 })); }
@@ -88,13 +88,16 @@
     ok.setAttribute('role', 'img'); ok.title = 'Okno domu z dopisu: kouká někdo?';
     const sklo = div('position:absolute;inset:3px;background:#3a3550;transition:background .3s'), dite = div('position:absolute;left:18px;bottom:3px;width:18px;height:30px;background:#141018;border-radius:9px 9px 2px 2px;display:none');
     const svic = div('position:absolute;left:25px;bottom:3px;width:5px;height:9px;background:#f3ead8'), plam = div('position:absolute;left:25px;bottom:12px;width:5px;height:6px;background:#ffb93a;border-radius:50% 50% 40% 40%;box-shadow:0 0 6px #ffd66e');
-    ok.append(sklo, dite, svic, plam);
+    const kompas = svg('svg', { width: 40, height: 40, viewBox: '-20 -20 40 40', 'aria-hidden': 'true' });   // šipka k cíli (otáčí se celé svg)
+    kompas.style.cssText = 'position:absolute;left:7px;top:19px;filter:drop-shadow(0 0 3px #c8962a)';
+    kompas.append(svg('polygon', { points: '16,0 -10,-11 -4,0 -10,11', fill: '#ffd66e', stroke: '#6b4a10', 'stroke-width': 1.5 }));
+    ok.append(sklo, dite, svic, plam, kompas);
     const tl = document.createElement('button'); tl.type = 'button'; tl.className = 'px-btn'; tl.style.cssText = 'min-width:96px;height:84px;font-size:1rem;padding:0 6px;touch-action:none';
     tl.textContent = '🔔 Nadělit';
     tl.addEventListener('pointerdown', (e) => { e.preventDefault(); if (st?.konec) { st = null; return; } hra.drz('action', true); try { tl.setPointerCapture(e.pointerId); } catch {} });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) tl.addEventListener(ev, () => hra.drz('action', false));
     tl.addEventListener('contextmenu', (e) => e.preventDefault());
-    // superpohon: držet (Shift nebo tlačítko) = 2,5× rychleji, energie na 12 s, dobije se za 6 s
+    // superpohon: držet (Shift nebo tlačítko) = 2,2× rychleji, energie na 12 s, dobije se za 6 s
     let turboKl = false, turboTl = false;
     const tb = document.createElement('button'); tb.type = 'button'; tb.className = 'px-btn'; tb.style.cssText = 'position:relative;width:64px;height:84px;font-size:.75rem;touch-action:none;overflow:hidden;padding:0';
     const tbBar = div('position:absolute;left:0;bottom:0;height:6px;width:100%;background:#ffd66e;transform-origin:left'), tbTxt = div('position:relative;display:grid;gap:2px'); tbTxt.append(div('font-size:1.4rem', '🚀'), div('', 'Turbo'));
@@ -109,7 +112,7 @@
     const kl = pult.querySelector('.minihra-kl');   // popisky kláves: jeden řádek pod přístroji
     // display z CSS knihovny (na mobilu se popisky kláves skryjí)
     if (kl) { kl.style.cssText = 'flex-basis:100%;grid-area:auto;grid-auto-flow:column;justify-content:center;gap:14px;padding:0;font-size:.72rem;color:#a9b3c4'; const t = document.createElement('span'); t.textContent = 'Shift = superpohon'; kl.append(t); }
-    let pid = null, kx = 0, ky = 0, kStr = '', pStr = '', tbE = -1, tbZ = false;
+    let pid = null, kx = 0, ky = 0, kStr = '', pStr = '', tbE = -1, tbZ = false, kmStr = null;
     const knipl = (x, y) => { kx = x; ky = y; };
     const tah = (e) => { const r = pad.getBoundingClientRect(), o = (q) => Math.max(-1, Math.min(1, q * 2 - 1)); knipl(o((e.clientX - r.left) / r.width), o((e.clientY - r.top) / r.height)); };
     function pustKnipl() { pid = null; kx = ky = 0; }
@@ -118,12 +121,14 @@
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, (e) => { if (e.pointerId === pid) { knipl(0, 0); pid = null; } });
     pad.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    const ukazPult = (dd, dUl, k) => {                  // dd = k domu, dUl = k těžišti ulice (m)
+    const ukazPult = (dd, dUl, k, uhel) => {             // uhel = směr k cíli na obrazovce (rad)                  // dd = k domu, dUl = k těžišti ulice (m)
       const blizko = dd <= 40;
       // jak blízko: daleko metry k ulici (zaokrouhleně), pak přihořívá / hoří, u domu okno                      // DOM jen při změně
       const K = hra.keys, x = pid === null ? +K.right - +K.left : kx, y = pid === null ? +K.down - +K.up : ky;
       const t = `translate(${Math.round(x * 29)}px,${Math.round(y * 29)}px)`;
       if (t !== kStr) knob.style.transform = kStr = t;
+      const ks = st.konec || dd <= 40 ? '' : `rotate(${Math.round(uhel * 18 / Math.PI) * 10}deg)`;   // po 10°, DOM jen při změně
+      if (ks !== kmStr) { kmStr = ks; kompas.style.display = ks ? '' : 'none'; if (ks) kompas.style.transform = ks; }
       const e = Math.round(st.turbo * 50) / 50;
       if (e !== tbE) { tbE = e; tbBar.style.transform = `scaleX(${e})`; tbBar.style.background = e < 0.25 ? '#e8574a' : '#ffd66e'; }
       if (st.zene !== tbZ) { tbZ = st.zene; tb.style.boxShadow = tbZ ? '0 0 12px #ffd66e' : ''; }
@@ -169,7 +174,9 @@
         let vx = 0, vy = 0;
         const turbo = (turboKl || turboTl) && st.turbo > 0 && m > 0.15;
         st.turbo = Math.max(0, Math.min(1, st.turbo + (turbo ? -dt / 12 : dt / 6))); st.zene = turbo;
-        if (m > 0.15) { const [wx, wy] = smerSveta(jx, jy), v = (pid === null ? 10 : 6 + 8 * m) * (turbo ? 2.5 : 1); vx = wx * v; vy = wy * v; }
+        if (m > 0.15) { const [wx, wy] = smerSveta(jx, jy), v0 = (pid === null ? 25 : 12 + 18 * m) * (turbo ? 2.2 : 1),
+            v = turbo || Math.hypot(st.d.dum[0] - st.x, st.d.dum[1] - st.y) > 40 ? v0 : Math.min(v0, 12);   // u domu bez turba zpomalí, ať jde zastavit
+          vx = wx * v; vy = wy * v; }
         st.vx += (vx - st.vx) * Math.min(1, dt * 4); st.vy += (vy - st.vy) * Math.min(1, dt * 4);   // jiskra se rozjíždí a brzdí plynule
         st.x += st.vx * dt; st.y += st.vy * dt;
         const d = st.d, dd = Math.hypot(d.dum[0] - st.x, d.dum[1] - st.y), k = kouka(st.ks, st.t - st.td);
@@ -228,7 +235,8 @@
       if (!st.konec) { const T = scr(st.d.stred[0], st.d.stred[1], gz(...st.d.stred)); if (dd > 40) sipka(ctx, view, ctx.canvas.width / 2, ctx.canvas.height / 2, T[0], T[1]); }
       if (st.zprT > 0) { st.zprT -= dt; if (st.zprT <= 0) st.zpr = ''; }
       hra.hud(st.konec ? `Konec · ${st.darky} 🎁 · ${st.body} b` : `${cas(st.t)} · ${st.d.ulice} · ${st.darky} 🎁 · ${st.body} b${st.zpr ? ` · ${st.zpr}` : ''}`);
-      ukazPult(dd, Math.hypot(st.d.stred[0] - st.x, st.d.stred[1] - st.y), k);
+      const cil = dd <= 150 ? st.d.dum : st.d.stred, C = scr(cil[0], cil[1], gz(cil[0], cil[1]) + VYSKA);   // daleko k ulici, do 150 m k domu
+      ukazPult(dd, Math.hypot(st.d.stred[0] - st.x, st.d.stred[1] - st.y), k, Math.atan2(C[1] - S[1], C[0] - S[0]));
     }, { layer: 'world' });
     if (/[?&]hra=jezisek\b/.test(location.search)) window.izoNadilka = () => st;   // zkoušení: stav kola (jen s ?hra=jezisek)
     return hra;
