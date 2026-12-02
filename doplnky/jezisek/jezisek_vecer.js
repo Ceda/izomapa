@@ -47,7 +47,7 @@
     ukaz(gi) { cil = gi; },
     start(api, D) {
       const toImg = api.toImg, gz = api.gz, drawn = [];
-      let G = null, skok = !TEST, unsub = null, unsubClick = null, pop = null;
+      let G = null, skok = !TEST, unsub = null, unsubClick = null, pop = null, sled = null;   // sled: {gi, t0, ix, iy} = kamera jde za jiskrou
       fetch(`doplnky/${ID}/domy.json?${D.otisk}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) G = d.g.filter((g) => g.d.length >= 2).map(priprav); }).catch(() => {});
       // okno: adresní bod leží uvnitř domu, posunout ho ke kameře (dolů na obrazovce) po 1 m (nejvýš 6 m, dál je zahrada), dokud ho dům zakrývá; zakryté okno nesvítí, po 2 s znovu
       const a0 = toImg(0, 0, 0), a1 = toImg(1, 0, 0), a2 = toImg(0, 1, 0), det = (a1[0] - a0[0]) * (a2[1] - a0[1]) - (a2[0] - a0[0]) * (a1[1] - a0[1]);
@@ -61,11 +61,15 @@
       };
       unsub = api.onFrame((ctx, view) => {
         drawn.length = 0;
-        if (!lib.akt || !G || !G.length || !layerOn('l-people')) return;
+        if (!lib.akt || !G || !G.length || !layerOn('l-people')) { sled = null; return; }
         const t = Date.now() / 1000;
-        if (!skok || cil >= 0) {                          // ?jezisek=1 nebo klik v liště: skočit na jiskru zblízka
+        if (!skok || cil >= 0) {                          // ?jezisek=1 nebo klik v liště: přiblížit na jiskru a sledovat ji
           const gi = cil >= 0 ? Math.min(cil, G.length - 1) : 0, p = poloha(G[gi], gi, t), ip = toImg(p.x, p.y, gz(p.x, p.y));
-          skok = true; cil = -1; api.panTo(ip[0], ip[1], Math.max(api.getView().zoom, api.getView().zoom * 4 / view.sx), !TEST); return;
+          skok = true; cil = -1; sled = { gi, t0: t }; api.panTo(ip[0], ip[1], Math.max(api.getView().zoom, api.getView().zoom * 4 / view.sx), !TEST); return;
+        }
+        if (sled) {                                       // první 1,5 s plynulý přelet, pak kamera přesně na jiskře
+          const p = poloha(G[sled.gi], sled.gi, t), ip = toImg(p.x, p.y, gz(p.x, p.y) + vyska(p));
+          api.panTo(ip[0], ip[1], undefined, t - sled.t0 < 1.5);
         }
         const u = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * view.sx;   // bod 10 cm jako chodci
         if (u < 0.3) return;
@@ -95,10 +99,10 @@
           ctx.fillStyle = `rgba(255,250,220,${bl})`; ctx.fillRect(Math.round(S[0] - c / 2), Math.round(S[1] - c / 2), c, c);
           ctx.fillStyle = `rgba(255,240,180,${0.6 * bl})`;   // čtyřcípý třpyt
           ctx.fillRect(Math.round(S[0] - 2.5 * c), Math.round(S[1]), 5 * c, 1); ctx.fillRect(Math.round(S[0]), Math.round(S[1] - 2.5 * c), 1, 5 * c);
-          drawn.push([S[0] - 8 * u, S[1] - 8 * u, 16 * u, 16 * u, g.n]);
+          drawn.push([S[0] - 8 * u, S[1] - 8 * u, 16 * u, 16 * u, g.n, gi]);
         });
       }, { layer: 'world' });
-      if (TEST) window.izoJezisek = () => ({ aktivni: lib.akt, casti: (G || []).map((g) => `${g.n} ${g.d.length} domů, okruh ${Math.round(g.T)} s`), drawn: drawn.length,
+      if (TEST) window.izoJezisek = () => ({ aktivni: lib.akt, casti: (G || []).map((g) => `${g.n} ${g.d.length} domů, okruh ${Math.round(g.T)} s`), drawn: drawn.length, sled: sled && sled.gi,
         jiskry: (G || []).map((g, gi) => { const p = poloha(g, gi, Date.now() / 1000); return [g.n, Math.round(p.x), Math.round(p.y), p.dum]; }) });
       const closePop = () => { if (pop) { pop.remove(); pop = null; } };
       unsubClick = api.onMapClick?.((e) => {
@@ -106,6 +110,7 @@
         const r = document.getElementById('osd')?.getBoundingClientRect(), pad = 6;
         const hit = [...drawn].reverse().find(([x, y, w, h]) => e.screenX >= x - pad && e.screenX <= x + w + pad && e.screenY >= y - pad && e.screenY <= y + h + pad);
         if (!r || !hit) return false;
+        sled = { gi: hit[5], t0: Date.now() / 1000 };       // klik na jiskru: kamera ji sleduje
         pop = document.createElement('div');
         pop.style.cssText = 'position:fixed;z-index:50;max-width:260px;padding:8px 10px;border-radius:6px;background:rgba(24,26,32,.92);color:#f2f2ee;'
           + 'font:13px/1.35 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.4)';
@@ -113,11 +118,14 @@
         else { pop.style.left = `${Math.min(r.left + e.screenX + 12, innerWidth - 272)}px`; pop.style.top = `${Math.max(8, r.top + e.screenY - 70)}px`; }
         const b = document.createElement('b'); b.textContent = `Ježíšek · ${hit[4]} · ilustrační`; pop.appendChild(b);
         const tx = document.createElement('div');
-        tx.textContent = 'Ježíška nikdo nevidí, prozradí ho jen zlatá jiskra, rozsvícené okno a zvoneček. Let i domy jsou vymyšlené, všichni návštěvníci vidí totéž.';
+        tx.textContent = 'Ježíška nikdo nevidí, prozradí ho jen zlatá jiskra, rozsvícené okno a zvoneček. Let i domy jsou vymyšlené, všichni návštěvníci vidí totéž. Kamera ho sleduje, posunutím mapy sledování ukončíš.';
         pop.appendChild(tx); document.body.appendChild(pop);
         return true;
       }, { priority: 4 });
-      lib.konec = () => { if (unsub) unsub(); if (unsubClick) unsubClick(); closePop(); };
+      // sáhne-li návštěvník na mapu (tažení, kolečko), sledování končí; klik na jiskru ho po pointerdown zapne znovu
+      const pust = () => { sled = null; }, osd = document.getElementById('osd');
+      osd?.addEventListener('pointerdown', pust); osd?.addEventListener('wheel', pust, { passive: true });
+      lib.konec = () => { osd?.removeEventListener('pointerdown', pust); osd?.removeEventListener('wheel', pust); if (unsub) unsub(); if (unsubClick) unsubClick(); closePop(); };
     },
   };
   Izomapa.registerLib('jezisek_vecer', lib);
