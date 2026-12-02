@@ -32,6 +32,14 @@ for (let s = 1; s < 40; s++) {
   assert(d.jmeno && d.darek && d.stred.length === 2);
 }
 assert.deepStrictEqual(H.dopis(U, 7), H.dopis(U, 7), 'stejný seed = stejný dopis');
+{ // další dopis blízko jiskry: z 6 ulic (2 blízko, 4 za 3–5 km) jen ty do 700 m, nebo jedna ze 4 nejbližších
+  const U2 = [0, 300, 3000, 3500, 4000, 5000].map((x, i) => ({ n: `U${i}`, c: 'X', a: [[x, 0], [x + 10, 0]] }));
+  const vidim = new Set();
+  for (let s = 0; s < 200; s++) vidim.add(H.dopis(U2, s, [0, 0]).ulice);
+  assert.ok(!vidim.has('U4') && !vidim.has('U5'), `daleké ulice: ${[...vidim]}`);
+  assert.ok(vidim.has('U0') && vidim.has('U1'), 'blízké ulice se losují');
+  assert.ok(new Set(Array.from({ length: 200 }, (_, s) => H.dopis(U2, s).ulice)).has('U5'), 'bez polohy celá mapa');
+}
 assert.deepStrictEqual([0, 90, 180, 59.9].map(H.cas), ['15:00', '16:30', '18:00', '15:59']);
 let kouka = 0, zmen = 0, pred = false;
 for (let t = 0; t < 120; t += 0.1) { const k = H.kouka(3, t); kouka += k; zmen += k !== pred; pred = k; }
