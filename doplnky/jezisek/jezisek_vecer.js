@@ -49,6 +49,16 @@
       const toImg = api.toImg, gz = api.gz, drawn = [];
       let G = null, skok = !TEST, unsub = null, unsubClick = null, pop = null;
       fetch(`doplnky/${ID}/domy.json?${D.otisk}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) G = d.g.filter((g) => g.d.length >= 2).map(priprav); }).catch(() => {});
+      // okno: adresní bod leží uvnitř domu, posunout ho ke kameře (dolů na obrazovce) po 1 m (nejvýš 6 m, dál je zahrada), dokud ho dům zakrývá; zakryté okno nesvítí, po 2 s znovu
+      const a0 = toImg(0, 0, 0), a1 = toImg(1, 0, 0), a2 = toImg(0, 1, 0), det = (a1[0] - a0[0]) * (a2[1] - a0[1]) - (a2[0] - a0[0]) * (a1[1] - a0[1]);
+      const kx = -(a2[0] - a0[0]) / det, ky = (a1[0] - a0[0]) / det, kn = Math.hypot(kx, ky), okna = new Map();
+      const okno = (k, d, t) => {
+        const o = okna.get(k);
+        if (o && (o.p || t - o.t < 2)) return o.p;
+        let w = null;
+        for (let m = 0; m <= 6 && !w; m++) { const x = d[0] + kx / kn * m, y = d[1] + ky / kn * m; if (!api.occluded(x, y, gz(x, y) + 3)) w = [x, y]; }
+        okna.set(k, { p: w, t }); return w;
+      };
       unsub = api.onFrame((ctx, view) => {
         drawn.length = 0;
         if (!lib.akt || !G || !G.length || !layerOn('l-people')) return;
@@ -65,8 +75,9 @@
           const p = poloha(g, gi, t), z = gz(p.x, p.y) + vyska(p), S = scr(p.x, p.y, z);
           if (!view.vis(S[2][0], S[2][1], 80)) return;
           if (p.dum >= 0) {                               // u domu: okno se rozzáří (náběh a dohasnutí 2 s), první 2 s zvoneček
-            const [wx, wy] = g.d[p.dum], wz = gz(wx, wy) + 3, W = scr(wx, wy, wz), f = Math.min(1, p.tw / 2, (STOJI - p.tw) / 2);
-            if (!api.occluded(wx, wy, wz)) {
+            const w = okno(gi + ':' + p.dum, g.d[p.dum], t), f = Math.min(1, p.tw / 2, (STOJI - p.tw) / 2);
+            if (w) {
+              const W = scr(w[0], w[1], gz(w[0], w[1]) + 3);
               glow(ctx, W[0], W[1], 16 * u, '255,206,120', 0.75 * f * sila);
               ctx.fillStyle = `rgba(255,236,170,${0.9 * f})`; ctx.fillRect(Math.round(W[0] - 1.2 * u), Math.round(W[1] - 1.6 * u), Math.max(2, Math.round(2.4 * u)), Math.max(2, Math.round(3.2 * u)));
               if (p.tw < 2.5) zvonek(ctx, W[0] + 4 * u, W[1] - 7 * u, u, Math.sin(p.tw * 9) * 0.5 * (1 - p.tw / 2.5));

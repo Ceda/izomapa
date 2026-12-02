@@ -22,3 +22,20 @@ assert(poloha(g, 0, 30).dum === 1 && poloha(g, 0, 30).x === 80, 'druhý dům');
 assert.deepStrictEqual(poloha(g, 0, 60 * 9 + 25), c, 'stejný čas = stejná poloha');
 assert.notDeepStrictEqual(poloha(g, 1, 25), c, 'druhá část je posunutá');
 console.log('jezisek vecer OK');
+// hra: dopis ze skutečné ulice, herní hodiny, kdo kouká z okna (deterministicky)
+const hr = fs.readFileSync('doplnky/jezisek/jezisek_hra.js', 'utf8'); new Function(hr);
+const H = new Function(hr.slice(hr.indexOf('const rng ='), hr.indexOf('// ---- hra')) + 'return { dopis, cas, kouka, body };')();
+const U = [{ n: 'Jarní', c: 'Staré Splavy', a: [[0, 0], [10, 0], [20, 0]] }, { n: 'Lesní', c: 'Doksy', a: [[100, 100], [110, 100]] }];
+for (let s = 1; s < 40; s++) {
+  const d = H.dopis(U, s), u = U.find((q) => q.n === d.ulice);
+  assert(u && u.c === d.cast && u.a.some((p) => p[0] === d.dum[0] && p[1] === d.dum[1]), `dům je adresa té ulice: ${JSON.stringify(d)}`);
+  assert(d.jmeno && d.darek && d.stred.length === 2);
+}
+assert.deepStrictEqual(H.dopis(U, 7), H.dopis(U, 7), 'stejný seed = stejný dopis');
+assert.deepStrictEqual([0, 90, 180, 59.9].map(H.cas), ['15:00', '16:30', '18:00', '15:59']);
+let kouka = 0, zmen = 0, pred = false;
+for (let t = 0; t < 120; t += 0.1) { const k = H.kouka(3, t); kouka += k; zmen += k !== pred; pred = k; }
+assert(kouka > 150 && kouka < 700 && zmen >= 16, `silueta 2–5 s, pauzy 3–8 s: ${kouka} ${zmen}`);
+assert(!H.kouka(3, 0) && !H.kouka(3, 2.9), 'na začátku nikdo nekouká aspoň 3 s');
+assert.deepStrictEqual([0, 4, 20, 40].map(H.body), [15, 14, 10, 10], 'dárek 10 b + bonus za rychlost');
+console.log('jezisek hra OK');

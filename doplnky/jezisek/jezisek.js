@@ -26,7 +26,7 @@
       const D = api.getPluginData(ID);
       if (!D || !D.otisk) return;
       const casti = D.casti || [], f0 = () => faze(ted(), D.od, D.do);
-      Izomapa.registerLib(ID, { api, D, rok: () => rokAdventu(ted()) });   // pro jezisek_hra.js a jezisek_vecer.js
+      Izomapa.registerLib(ID, { api, D, rok: () => rokAdventu(ted()), dostupna: () => HRA || f0() !== '' });   // pro jezisek_hra.js a jezisek_vecer.js
       let lib = null, nahrava = null, stav = null, spust = null;
       const nahraj = () => nahrava || (nahrava = new Promise((ok) => {
         const s = document.createElement('script'); s.src = `doplnky/${ID}/jezisek_vecer.js?${D.otisk}`;
@@ -38,7 +38,7 @@
         if (D.hra && !spust && (f || HRA)) spust = Izomapa.getLib('minihra')?.lina(api, {
           id: ID, ikona: '🎁', nazev: 'Ježíškova nadílka', skript: `doplnky/${ID}/jezisek_hra.js?${D.otisk}`,
           popis: 'Roznes dárky podle dopisů dětí, ať tě nikdo nevidí. Do 18:00 musí být hotovo.',
-          dostupna: () => HRA || f0() !== '', kdy: 'Jen v adventu (1. 12.–6. 1.).',
+          dostupna: Izomapa.getLib(ID).dostupna, kdy: 'Jen v adventu (1. 12.–6. 1.).',
           zebricek: { tabulka: `nadilka-${rokAdventu(ted())}` },
         });
         if (f === 'vecer') nahraj().then((l) => { if (l) l.akt = true; });
