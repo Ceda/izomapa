@@ -1,4 +1,5 @@
-// Doplněk „Ptáci na jezeře“: ilustrační ptáci (assets/doplnky/ptaci.json), nejde o skutečné pozorování.
+// Doplněk „Ptáci na jezeře“: ilustrační ptáci (assets/doplnky/ptaci.json), nejde o skutečné pozorování. Voda: ručně kreslené jezero
+// a rybníky z dat mapy (vody v overlay_hook.py), hloučků na každé vodě podle plochy.
 // Hloučky labutí a divokých kachen pomalu plují tam a zpět podél břehu (3–30 m od něj, po vodě); na jaře a v létě má část
 // hloučků mláďata (kachna s káčaty v řadě za sebou, pár labutí s šedými mláďaty). Volavky stojí v rákosí (body z rákosí
 // u vody, viz overlay_hook.py), každých 5 minut popojdou o pár metrů a jednou za 20 minut přeletí jinam. V zimě je jezero
@@ -62,36 +63,48 @@
   Izomapa.registerPlugin(ID, {
     onInit(api) {
       const D = api.getPluginData(ID);
-      if (!D || !D.voda) return;
+      if (!D?.vody?.length) return;
       const W = (q) => api.latLonToWorld(q[0], q[1]), toImg = api.toImg, gz = api.gz;
-      // vodní plocha z prstenců jako v doplňku lode: sudo-liché pravidlo (ostrovy jsou díry) a vzdálenost od břehu
-      const E = []; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-      for (const r0 of D.voda) { const r = r0.map(W); for (let i = 0, j = r.length - 1; i < r.length; j = i++) E.push([r[j], r[i]]); for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }
-      const inside = (x, y) => { let c = false; for (const [[xj, yj], [xi, yi]] of E) if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; return c; };
-      const dist = (x, y) => { let m = 1e9; for (const [a, b] of E) { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)); } return m; };
-      const band = (x, y, a, b) => { if (!inside(x, y)) return false; const d = dist(x, y); return d >= a && d <= b; };
-      const C = [(x0 + x1) / 2, (y0 + y1) / 2], RL = Math.hypot(x1 - x0, y1 - y0) / 2;
-      const spot = (z, a, b, h, R) => {                       // pevné místo podle čísla z: kolem h do R m, jinak kdekoli na jezeře
+      // vodní plochy (ručně kreslené jezero, rybníky z dat mapy): každá má své hrany, obdélník a plochu (m²);
+      // prstence jako v doplňku lode: sudo-liché pravidlo (ostrovy jsou díry) a vzdálenost od břehu
+      const B = D.vody.map((v) => {
+        const V = { E: [], x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, A: 0 };
+        v.forEach((r0, k) => {
+          const r = r0.map(W); let a = 0;
+          for (let i = 0, j = r.length - 1; i < r.length; j = i++) { V.E.push([r[j], r[i]]); a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; }
+          for (const [x, y] of r) { V.x0 = Math.min(V.x0, x); V.y0 = Math.min(V.y0, y); V.x1 = Math.max(V.x1, x); V.y1 = Math.max(V.y1, y); }
+          V.A += (k ? -1 : 1) * Math.abs(a) / 2;
+        });
+        return V;
+      });
+      const inside = (V, x, y) => { if (x < V.x0 || x > V.x1 || y < V.y0 || y > V.y1) return false; let c = false; for (const [[xj, yj], [xi, yi]] of V.E) if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; return c; };
+      const dist = (V, x, y) => { let m = 1e9; for (const [a, b] of V.E) { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)); } return m; };
+      const band = (V, x, y, a, b) => { if (!inside(V, x, y)) return false; const d = dist(V, x, y); return d >= a && d <= b; };
+      const C = [(B[0].x0 + B[0].x1) / 2, (B[0].y0 + B[0].y1) / 2], RL = Math.hypot(B[0].x1 - B[0].x0, B[0].y1 - B[0].y0) / 2;   // přelety nad největší (první) vodou
+      const spot = (V, z, a, b, h, R) => {                    // pevné místo podle čísla z: kolem h do R m, jinak kdekoli na vodě V
         for (let t = 0; t < 400; t++) {
-          const p = h ? [h[0] + (rnd(z + t * 2) - 0.5) * 2 * R, h[1] + (rnd(z + t * 2 + 1) - 0.5) * 2 * R] : [x0 + rnd(z + t * 2) * (x1 - x0), y0 + rnd(z + t * 2 + 1) * (y1 - y0)];
-          if (band(p[0], p[1], a, b)) return p;
+          const p = h ? [h[0] + (rnd(z + t * 2) - 0.5) * 2 * R, h[1] + (rnd(z + t * 2 + 1) - 0.5) * 2 * R] : [V.x0 + rnd(z + t * 2) * (V.x1 - V.x0), V.y0 + rnd(z + t * 2 + 1) * (V.y1 - V.y0)];
+          if (band(V, p[0], p[1], a, b)) return p;
         }
         return null;
       };
+      // počet hloučků na vodě podle plochy (m² na hlouček), nejvýš počet z konfigurace; malá voda pod `min` m² žádný
+      const nPro = (V, max, m2, min = 0) => (V.A < min ? 0 : Math.min(max, Math.max(1, Math.round(V.A / m2))));
 
       // hloučky na vodě: smyčka tam a zpět podél břehu (každý úsek ověřený po 3 m, celý 3–30 m od břehu), jako kajaky v lode.js
       const nest = (D.hnizdiste || []).map((h) => ({ druh: h.druh, p: W(h.q) }));
       const flocks = [];
-      const addFlocks = (druh, cfg, n0, nMin, nMax, v) => {
-        const homes = nest.filter((h) => h.druh === druh || (druh === 'kachny' ? h.druh === 'kachna' : h.druh === 'labut'));
-        for (let k = 0; k < (cfg?.hloucky ?? n0); k++) {
-          const z = (druh === 'labute' ? 5000 : 1000) + k * 97, h = homes.length ? homes[k % homes.length].p : null;
-          const p = spot(z, 5, 25, h, 60); if (!p) continue;
+      const addFlocks = (V, bi, druh, n, nMin, nMax, v, cfg) => {   // bi: pořadí vody, ať má každá jiné hloučky (první voda jako dřív)
+        const homes = nest.filter((h) => (h.druh === druh || (druh === 'kachny' ? h.druh === 'kachna' : h.druh === 'labut'))
+          && h.p[0] > V.x0 - 60 && h.p[0] < V.x1 + 60 && h.p[1] > V.y0 - 60 && h.p[1] < V.y1 + 60);
+        for (let k = 0; k < n; k++) {
+          const z = (druh === 'labute' ? 5000 : 1000) + k * 97 + bi * 100003, h = homes.length ? homes[k % homes.length].p : null;
+          const p = spot(V, z, 5, 25, h, 60); if (!p) continue;
           const pts = [p];
           for (let leg = 0, t = 0; leg < 6 && t < 200; t++) {
             const a = rnd(z + 300 + t * 2) * 6.283, L = 10 + rnd(z + 301 + t * 2) * 25, c = pts[pts.length - 1], q = [c[0] + Math.cos(a) * L, c[1] + Math.sin(a) * L];
             const n = Math.ceil(L / 3); let good = Math.hypot(q[0] - p[0], q[1] - p[1]) < 120;
-            for (let i = 1; good && i <= n; i++) good = band(c[0] + (q[0] - c[0]) * i / n, c[1] + (q[1] - c[1]) * i / n, 3, 30);
+            for (let i = 1; good && i <= n; i++) good = band(V, c[0] + (q[0] - c[0]) * i / n, c[1] + (q[1] - c[1]) * i / n, 3, 30);
             if (good) { pts.push(q); leg++; }
           }
           for (let i = pts.length - 2; i >= 0; i--) pts.push(pts[i]);   // tam a zpět
@@ -99,11 +112,13 @@
           const [lo, hi] = cfg?.pocet ?? [nMin, nMax], N = lo + Math.floor(rnd(z + 7) * (hi - lo + 1)), sw = druh === 'labute';
           const m = [];                                        // členové: pevný posun od středu hloučku (labutě dál od sebe)
           for (let j = 0; j < N; j++) { const a = rnd(z + 20 + j) * 6.283, r = (sw ? 2 : 0.8) + (sw ? 4 : 2.8) * Math.sqrt(rnd(z + 40 + j)); m.push({ dx: Math.cos(a) * r, dy: Math.sin(a) * r, f: sw ? 'labut' : rnd(z + 60 + j) < 0.5 ? 'kacer' : 'kachna', ph: rnd(z + 80 + j) * 6.28 }); }
-          flocks.push({ druh, z, pts, len, m, v: v * (0.8 + rnd(z + 8) * 0.4), off: rnd(z + 9) * 1e4, q: rnd(z + 10), young: rnd(z + 11) < (sw ? 0.6 : 0.5), nY: (sw ? 2 : 4) + Math.floor(rnd(z + 12) * 4) });
+          flocks.push({ V, druh, z, pts, len, m, v: v * (0.8 + rnd(z + 8) * 0.4), off: rnd(z + 9) * 1e4, q: rnd(z + 10), young: rnd(z + 11) < (sw ? 0.6 : 0.5), nY: (sw ? 2 : 4) + Math.floor(rnd(z + 12) * 4) });
         }
       };
-      addFlocks('kachny', D.kachny, 6, 3, 8, 0.25);
-      addFlocks('labute', D.labute, 3, 2, 4, 0.18);
+      B.forEach((V, bi) => {                                 // kachny na hlouček 5 ha, labutě 10 ha a jen na vodě od 1 ha
+        addFlocks(V, bi, 'kachny', nPro(V, D.kachny?.hloucky ?? 6, 5e4), 3, 8, 0.25, D.kachny);
+        addFlocks(V, bi, 'labute', nPro(V, D.labute?.hloucky ?? 3, 1e5, 1e4), 2, 4, 0.18, D.labute);
+      });
       const flockPose = (F, now, still) => {
         const L = F.len[F.len.length - 1], s = still || L < 1 ? 0 : ((now / 1000 * F.v + F.off) % L + L) % L; let i = 1; while (i < F.len.length - 1 && F.len[i] < s) i++;
         const a = F.pts[i - 1], b = F.pts[i] || a, f = (s - F.len[i - 1]) / ((F.len[i] - F.len[i - 1]) || 1);
@@ -126,18 +141,19 @@
 
       // racci na ledu (zima): hloučky na pevných místech dál od břehu, každý pták podle minuty stojí nebo sedí a otáčí se
       const gulls = [];
-      for (let k = 0; k < (D.racci?.hloucky ?? 4); k++) {
-        const z = 9000 + k * 89, p = spot(z, 25, 1e9, null, 0); if (!p) continue;
+      for (const [bi, V] of B.entries()) for (let k = 0; k < nPro(V, D.racci?.hloucky ?? 4, 2e5); k++) {   // hlouček na 20 ha
+        const z = 9000 + k * 89 + bi * 100003, p = spot(V, z, 25, 1e9, null, 0); if (!p) continue;
         const [lo, hi] = D.racci?.pocet ?? [5, 12], N = lo + Math.floor(rnd(z + 3) * (hi - lo + 1)), q = rnd(z + 4);
-        for (let j = 0; j < N; j++) { const a = rnd(z + 10 + j) * 6.283, r = 7 * Math.sqrt(rnd(z + 30 + j)), x = p[0] + Math.cos(a) * r, y = p[1] + Math.sin(a) * r; if (band(x, y, 3, 1e9)) gulls.push({ x, y, z: z + j, q }); }
+        for (let j = 0; j < N; j++) { const a = rnd(z + 10 + j) * 6.283, r = 7 * Math.sqrt(rnd(z + 30 + j)), x = p[0] + Math.cos(a) * r, y = p[1] + Math.sin(a) * r; if (band(V, x, y, 3, 1e9)) gulls.push({ x, y, z: z + j, q }); }
       }
 
       // kolonie: členové s pevnou rolí podle čísla; sedí na souši do r m od středu (mimo vodu), plavou u ní, nebo krouží nad ní
       const colonies = (D.kolonie || []).map((K, k) => {
         const c = W(K.q), r = K.r ?? 15, N = K.pocet ?? 30, z0 = 20000 + k * 151, zc = gz(c[0], c[1]) + (K.vyska ?? 0), land = [], wat = [];
+        const V = B.find((b) => c[0] > b.x0 - r - 12 && c[0] < b.x1 + r + 12 && c[1] > b.y0 - r - 12 && c[1] < b.y1 + r + 12) || B[0];   // voda kolem ostrůvku
         for (let t = 0; t < N * 60 && (land.length < N || wat.length < N); t++) {
           const a = rnd(z0 + t * 2) * 6.283, d = (r + 12) * Math.sqrt(rnd(z0 + t * 2 + 1)), x = c[0] + Math.cos(a) * d, y = c[1] + Math.sin(a) * d;
-          if (!inside(x, y)) { if (d <= r) land.push([x, y]); } else if (dist(x, y) > 1.5) wat.push([x, y]);
+          if (!inside(V, x, y)) { if (d <= r) land.push([x, y]); } else if (dist(V, x, y) > 1.5) wat.push([x, y]);
         }
         const m = [];
         for (let j = 0; j < N; j++) {
@@ -163,7 +179,7 @@
       };
 
       const drawn = [];                                      // ptáci na obrazovce v posledním snímku [x, y, š, v, název]
-      if (TEST || RTEST) window.izoPtaci = () => ({ flocks: flocks.length, gulls: gulls.length, herons: herons.length, reed: REED.length, colonies: colonies.map((K) => K.m.length),
+      if (TEST || RTEST) window.izoPtaci = () => ({ vody: B.map((V) => [Math.round(V.A / 1e4), flocks.filter((F) => F.V === V).length]), flocks: flocks.length, gulls: gulls.length, herons: herons.length, reed: REED.length, colonies: colonies.map((K) => K.m.length),
         ships: api.getLib('lode')?.parniky?.length ?? null, drawn: drawn.map((d) => d[4]) });   // test: přehled v konzoli
       const unit = (view) => Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * view.sx;   // bod 10 cm jako u chodců
       // položka: [x, y, z, postava, směr, vlnky (půl délky v bodech) nebo 0, název, kontrola zakrytí]
@@ -201,12 +217,12 @@
               const l = Math.hypot(c.hx, c.hy) || 1, bx = -c.hx / l, by = -c.hy / l;
               const adults = sw ? [[by * 1.2, -bx * 1.2], [-by * 1.2, bx * 1.2]] : [[0, 0]];
               for (const [dx, dy] of adults) add(c.x + dx, c.y + dy, z, sw ? 'labut' : 'kachna', dirF, sw ? 6 : 3, F.druh);
-              for (let j = 0; j < F.nY; j++) { const s = (sw ? 2.2 : 0.9) + j * (sw ? 1 : 0.55), wq = Math.sin(tt * 0.8 + j * 1.7) * 0.25, x = c.x + bx * s + by * wq, y = c.y + by * s - bx * wq; if (inside(x, y)) add(x, y, z, sw ? 'mlade' : 'kace', dirF, sw ? 3 : 1, F.druh); }
+              for (let j = 0; j < F.nY; j++) { const s = (sw ? 2.2 : 0.9) + j * (sw ? 1 : 0.55), wq = Math.sin(tt * 0.8 + j * 1.7) * 0.25, x = c.x + bx * s + by * wq, y = c.y + by * s - bx * wq; if (inside(F.V, x, y)) add(x, y, z, sw ? 'mlade' : 'kace', dirF, sw ? 3 : 1, F.druh); }
               continue;
             }
             for (const M of F.m) {                             // hlouček: kolébají se kolem svého místa, občas se otočí
               const k = dark ? 0.45 : 1, x = c.x + M.dx * k + (dark ? 0 : Math.sin(tt * 0.1 + M.ph) * 0.6), y = c.y + M.dy * k + (dark ? 0 : Math.cos(tt * 0.08 + M.ph) * 0.6);
-              if (!inside(x, y)) continue;
+              if (!inside(F.V, x, y)) continue;
               const dir = rnd(M.ph * 100 + Math.floor(tt / 30)) < 0.8 ? dirF : -dirF;
               add(x, y, z, dark ? M.f + 'S' : M.f, dir, dark ? 0 : sw ? 6 : 3, F.druh);
             }
