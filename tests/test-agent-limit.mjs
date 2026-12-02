@@ -1,7 +1,7 @@
 // Limit agentů na mapě: slot zabírá jen agent, který je na mapě vidět; nový start se stejným jménem ho nahradí.
 import assert from 'assert'; import { execFileSync } from 'child_process';
 execFileSync('node', ['zavody/sestav-hry.mjs']);
-const { MAX_AGENTU, NECINNY, obsazeno } = await import('../zavody/agent.js');
+const { MAX_AGENTU, NECINNY, obsazeno, rozcestnik, cesta } = await import('../zavody/agent.js');
 const now = 1e9, ag = new Map();
 const pridej = (id, jmeno, zive, cas = now) => ag.set(id, { id, jmeno, zive, cas });
 for (let k = 0; k < 20; k++) pridej('h' + k, 'ChatGPT', null);                 // opakované starty, hra skončila nebo výběr místa
@@ -13,4 +13,8 @@ assert.strictEqual(r.plno, false, 'stejné jméno svůj slot uvolní');
 assert.deepStrictEqual(r.stare.map((s) => s.id), ['v3']);
 pridej('v0', 'Bot0', { x: 0 }, now - NECINNY - 1);
 assert.strictEqual(obsazeno(ag, 'Nový', now).plno, false, 'nečinný agent slot nezabírá');
+// nástroje typu ChatGPT otevřou jen adresu, která v textu stojí doslova: start bez jména musí být hotový odkaz
+const roz = rozcestnik('https://m.cz/agent/m.cz', 'Mapa', '', 0, ['najdi_postavu']);
+assert(roz.split('\n').includes('  https://m.cz/agent/m.cz/najdi_postavu/start'), roz);
+assert.deepStrictEqual(cesta('/agent/m.cz/najdi_postavu/start'), { mapa: 'm.cz', hra: 'najdi_postavu', start: true, jmeno: '' });
 console.log('limit agentů OK');

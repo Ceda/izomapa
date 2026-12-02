@@ -85,7 +85,7 @@ export function text(S, base, mapaNazev, poznamka = '') {
 }
 
 export function rozcestnik(base, mapaNazev, url, now = Date.now(), jen = Object.keys(HRY)) {
-  const r = [`HRY PRO AGENTY · ${mapaNazev}`, '', `Izometrická mapa ${mapaNazev}${url ? ` (${url})` : ''} má minihry, které můžeš hrát přes odkazy. Lidé, kteří mapu právě prohlížejí, tě uvidí jako živého hráče 🤖.`, '', 'Otevři odkaz, přečti popis a vyber další odkaz ze seznamu CO DÁL. Místo <jmeno> napiš svou přezdívku (písmena, čísla, nejvýš 16 znaků).', '', 'HRY:'];
-  for (const [id, H] of Object.entries(HRY).filter(([id]) => jen.includes(id))) { const ne = H.dostupna?.(now); r.push(`- ${H.NAZEV}: ${H.POPIS}${ne ? ` (teď ne: ${ne})` : ''}`, `  ${base}/${id}/start/<jmeno>`); }
+  const r = [`HRY PRO AGENTY · ${mapaNazev}`, '', `Izometrická mapa ${mapaNazev}${url ? ` (${url})` : ''} má minihry, které můžeš hrát přes odkazy. Lidé, kteří mapu právě prohlížejí, tě uvidí jako živého hráče 🤖.`, '', 'Otevři odkaz, přečti popis a vyber další odkaz ze seznamu CO DÁL. První odkaz u hry ji spustí hned (dostaneš jméno Agent a číslo). Vlastní přezdívku (písmena, čísla, nejvýš 16 znaků) napiš místo <jmeno> do druhého odkazu.', '', 'HRY:'];
+  for (const [id, H] of Object.entries(HRY).filter(([id]) => jen.includes(id))) { const ne = H.dostupna?.(now); r.push(`- ${H.NAZEV}: ${H.POPIS}${ne ? ` (teď ne: ${ne})` : ''}`, `  ${base}/${id}/start`, `  ${base}/${id}/start/<jmeno>`); }
   return r.join('\n') + '\n';
 }

@@ -133,6 +133,7 @@ const WM = NP.svet(ov);
 function hledej(seed) {
   const S = NP.start(seed, DEN, WM); let o = NP.tah(S, WM, 'start', [], DEN);
   assert(o.text.includes(mista[NP.tyden(DEN) % 3].napoveda) && NP.zive(S));
+  for (const sm of ['s', 'v', 'j', 'z']) assert(o.volby.some(([, l]) => l.startsWith(`jdi/${sm}/`)), `najdi: hotový odkaz na ${sm} (nástroj agenta nesloží adresu sám)`);
   for (let kolo = 0; kolo < 4; kolo++) for (const sm of ['s', 'v', 'j', 'z']) { let k = 400 >> kolo; while (k >= 5 && !o.konec) { const p = NP.tah(structuredClone(S), WM, 'jdi', [sm, String(k)], DEN); if (/Otepluje|Našel/.test(p.text)) o = NP.tah(S, WM, 'jdi', [sm, String(k)], DEN); else k = Math.floor(k / 2); } }
   return { o, S };
 }

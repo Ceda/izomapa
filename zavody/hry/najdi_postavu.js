@@ -33,7 +33,7 @@ export function start(seed, now, W) {
 export function zive(S) { return S.nalez || S.k >= KROKU ? null : { hra: ID, x: S.x, y: S.y, smer: 0, v: 0 }; }
 
 const teplota = (d) => (d < 40 ? 'Horko! Je kousek od tebe.' : d < 100 ? 'Velmi teplo.' : d < 250 ? 'Teplo.' : d < 600 ? 'Vlažno.' : d < 1500 ? 'Zima.' : 'Mráz, jsi úplně jinde.');
-const volby = () => ({ volby: [['jít 100 m na sever', 'jdi/s/100'], ['jít 50 m na východ', 'jdi/v/50'], ['vzdát to', 'konec']], vzor: ['jdi/<s|sv|v|jv|j|jz|z|sz>/<metry 5–1000>'] });
+const volby = () => ({ volby: [['jít 100 m na sever', 'jdi/s/100'], ['jít 100 m na východ', 'jdi/v/100'], ['jít 100 m na jih', 'jdi/j/100'], ['jít 100 m na západ', 'jdi/z/100'], ['jít 25 m na sever', 'jdi/s/25'], ['jít 25 m na východ', 'jdi/v/25'], ['jít 25 m na jih', 'jdi/j/25'], ['jít 25 m na západ', 'jdi/z/25'], ['vzdát to', 'konec']], vzor: ['jdi/<s|sv|v|jv|j|jz|z|sz>/<metry 5–1000>'] });
 
 export function tah(S, W, prikaz, args, now) {
   const M = W.mista[S.i];
