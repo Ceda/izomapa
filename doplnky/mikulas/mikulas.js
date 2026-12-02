@@ -68,7 +68,7 @@
     onInit(api) {
       const D = api.getPluginData(ID);
       if (!D || !D.otisk) return;
-      const toImg = api.toImg, gz = api.gz, drawn = [], ZAK = new Map();
+      const toImg = api.toImg, gz = api.gz, drawn = [];
       let G = null, skok = false, nacteno = false, akt = TEST, kdy = 0, unsub = null, unsubClick = null, pop = null;
       const PRG = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Prague', hourCycle: 'h23', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
       const hlidej = () => {                               // jednou za minutu: je večer 5. 12.? teprve pak stáhne trasy
@@ -79,11 +79,7 @@
           fetch(`doplnky/${ID}/trasy.json?${D.otisk}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) G = d.g.map(priprav); }).catch(() => {});
         }
       };
-      const skryte = (key, x, y, z, now) => {              // zakrytí na 2 s, ne každý snímek
-        const c = ZAK.get(key);
-        if (c && now - c[0] < 2000) return c[1];
-        const v = api.occluded(x, y, z + 0.9); ZAK.set(key, [now, v]); return v;
-      };
+      const skryte = (x, y, z) => api.occluded(x, y, z + 0.2) || api.occluded(x, y, z + 1.6);   // nohy a hlava každý snímek jako chodci (na obrazovce je jich pár)
       unsub = api.onFrame((ctx, view) => {
         drawn.length = 0;
         const now = Date.now();
@@ -101,7 +97,7 @@
           const lead = poloha(g, gi, t);
           const L0 = scr(lead.x, lead.y, gz(lead.x, lead.y));
           if (!view.vis(L0[2][0], L0[2][1], 60)) return;
-          if (lead.stoji) {                                 // otevřené dveře: teplé světlo, náběh a dohasnutí 3 s
+          if (lead.stoji && !skryte(lead.x, lead.y, gz(lead.x, lead.y))) {                                 // otevřené dveře: teplé světlo, náběh a dohasnutí 3 s
             const [dx, dy] = g.d[lead.dvere], dd = Math.hypot(dx - lead.x, dy - lead.y) || 1, k = Math.min(dd, 4) / dd;   // adresní bod leží uvnitř domu: světlo jen kousek od skupiny směrem k němu
             const qx = lead.x + (dx - lead.x) * k, qy = lead.y + (dy - lead.y) * k, D0 = scr(qx, qy, gz(qx, qy) + 0.3), f = Math.min(1, lead.tw / 3, (STOJI - lead.tw) / 3);
             const r = 22 * u, gr = ctx.createRadialGradient(D0[0], D0[1], 0, D0[0], D0[1], r);
@@ -115,7 +111,7 @@
               const q = poloha(g, gi, t, za - j * 0.8), S = scr(q.x + nx * bok, q.y + ny * bok, gz(q.x, q.y));
               ctx.fillStyle = `rgba(110,120,140,${0.45 - j * 0.07})`; ctx.fillRect(Math.round(S[0]), Math.round(S[1]), Math.max(1, Math.round(u * 0.8)), Math.max(1, Math.round(u * 0.5)));
             }
-            if (skryte(gi * 8 + k, x, y, z, now)) return;
+            if (skryte(x, y, z)) return;
             const S = scr(x, y, z), b = scr(x + Math.cos(p.a), y + Math.sin(p.a), z);
             list.push({ S, f, dir: smer || (b[0] >= S[0] ? 1 : -1), jde: !lead.stoji, k: gi * 8 + k, g });
           });
