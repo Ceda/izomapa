@@ -11,7 +11,7 @@ Kontrolní body, na které se nezapomíná:
 1. Prostředí (`./setup.sh`) a katalog https://izomapa.fun/mesta/ – je už město hotové?
 2. `novy_mesto.py` → počet čtverců a odhad času; u velkého města nabídni `--max 4`.
 3. Zeptej se na rozlišení (základní / detailní), MHD, zvířata, potoky, letadla, sypače a svátky
-   (doplněk `mikulas`: 5. 12. večer chodí po obci Mikuláš s andělem a čerty). Volby zapiš do
+   (doplněk `mikulas`: 5. 12. večer chodí po obci Mikuláš s andělem a čerty; doplněk `jezisek`: 24. 12. večer zlatá jiskra nad střechami a v adventu minihra Ježíškova nadílka). Volby zapiš do
    `mesto.json`, stáda do `assets/upresneni.json` – před stavbou.
 4. Texty v `mesto.json` (rod: „Izometrická Chrastava“).
 5. `./postav.sh` na pozadí.
