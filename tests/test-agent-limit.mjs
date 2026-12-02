@@ -1,7 +1,7 @@
 // Limit agentů na mapě: slot zabírá jen agent, který je na mapě vidět; nový start se stejným jménem ho nahradí.
 import assert from 'assert'; import { execFileSync } from 'child_process';
 execFileSync('node', ['zavody/sestav-hry.mjs']);
-const { MAX_AGENTU, NECINNY, obsazeno, rozcestnik, cesta, html } = await import('../zavody/agent.js');
+const { MAX_AGENTU, NECINNY, obsazeno, rozcestnik, cesta, html, posunNa, zacni, hraj } = await import('../zavody/agent.js');
 const now = 1e9, ag = new Map();
 const pridej = (id, jmeno, zive, cas = now) => ag.set(id, { id, jmeno, zive, cas });
 for (let k = 0; k < 20; k++) pridej('h' + k, 'ChatGPT', null);                 // opakované starty, hra skončila nebo výběr místa
@@ -23,4 +23,19 @@ assert(h.includes('<a href="https://m.cz/agent/m.cz/najdi_postavu/ab12cd34.2/jdi
 assert(h.includes('&lt;b&gt;&amp;') && !h.includes('<b>'), 'text je escapovaný');
 assert(h.includes('/x/start/&lt;jmeno&gt;') && !h.includes('href="https://m.cz/agent/m.cz/x/start/'), 'šablona s <jmeno> není odkaz');
 assert(h.startsWith('<!doctype html>') && h.includes('charset="utf-8"'));
+// trénink mimo sezónu: /<hra>/leto[/<jmeno>] posune hodiny hry do léta na poledne, na mapě ho uvidí jen kdo má léto
+const { obdobi } = await import('../zavody/hry/_spolecne.js');
+const ZIMA = Date.UTC(2026, 11, 2, 21);   // prosinec, noc
+for (const [o, sez] of [['leto', 'summer'], ['jaro', 'spring'], ['podzim', 'autumn'], ['zima', 'winter']]) {
+  const t = obdobi(ZIMA + posunNa(o, ZIMA)); assert(t.season === sez && t.hod === 12, `${o}: ${JSON.stringify(t)}`);
+}
+assert.deepStrictEqual(cesta('/agent/m.cz/penalty/leto/Bot'), { mapa: 'm.cz', hra: 'penalty', start: true, jmeno: 'Bot', obdobi: 'leto' });
+assert.deepStrictEqual(cesta('/agent/m.cz/penalty/leto'), { mapa: 'm.cz', hra: 'penalty', start: true, jmeno: '', obdobi: 'leto' });
+const rz = rozcestnik('https://m.cz/agent/m.cz', 'Mapa', '', ZIMA, ['penalty', 'najdi_postavu']);
+assert(rz.split('\n').includes('  https://m.cz/agent/m.cz/penalty/leto'), rz);
+assert(!rz.includes('najdi_postavu/leto'), 'hra, která jde i teď, trénink nepotřebuje');
+const PW = { hriste: [{ p: [0, 0, 0.3, 100, 65], u: 'za městem' }] };
+const SP = zacni('penalty', 'Bot', 'abcdef123456', 1, PW, ZIMA, posunNa('leto', ZIMA));
+assert(!SP.posledni.konec && SP.cas === ZIMA && SP.sez === 'summer', `penalty v létě jde, čas nečinnosti je skutečný: ${SP.posledni.text}`);
+assert(zacni('penalty', 'Bot', 'abcdef123456', 1, PW, ZIMA).posledni.konec, 'bez tréninku v zimní noci penalty nejdou');
 console.log('limit agentů OK');

@@ -66,7 +66,7 @@
   // uloží stav; vrátí true, když přibyl hráč nebo změnil hru (překreslí se nabídka)
   function uloz(m, t) {
     if (typeof m.id !== 'string' || ![m.x, m.y].every(Number.isFinite)) return false;
-    const h = hraci.get(m.id), n = { id: m.id, nick: String(m.nick || '').slice(0, 16), hra: String(m.hra || ''), x: m.x, y: m.y, smer: +m.smer || 0, v: +m.v || 0, extra: m.extra || {}, t, ox: 0, oy: 0 };
+    const h = hraci.get(m.id), n = { id: m.id, nick: String(m.nick || '').slice(0, 16), hra: String(m.hra || ''), x: m.x, y: m.y, smer: +m.smer || 0, v: +m.v || 0, extra: m.extra || {}, sez: typeof m.sez === 'string' ? m.sez : '', t, ox: 0, oy: 0 };
     if (h && h.hra === n.hra) {
       const now = Date.now(), [px, py] = poloha(h, now), [qx, qy] = poloha(n, now);
       if (Math.hypot(px - qx, py - qy) < 50) { n.ox = px - qx; n.oy = py - qy; }
@@ -90,7 +90,9 @@
     if (m1 < 1) return;                                    // moc oddálená mapa: hráč by byl tečka
     const mh = Izomapa.getLib('minihra');                   // cizí hru jen tam, kde by ji šlo hrát i tady (lední jachta ne v letním pohledu)
     if (now - jdeT > 1000) { jde = {}; jdeT = now; }         // dostupna stačí jednou za 1 s (některé hry v ní počítají datum)
+    const sez = Izomapa.getEnvironment?.().season;
     for (const h of hraci.values()) {
+      if (h.sez && h.sez !== sez) continue;                // agent v tréninku hraje v jiném období, než má divák
       if (mh?.dostupna && !(jde[h.hra] ??= mh.dostupna(h.hra))) continue;
       const [x, y] = poloha(h, now), z = gz(x, y), p = toImg(x, y, z), X = view.ox + p[0] * view.sx, Y = view.oy + p[1] * view.sx;
       if (X < -200 || Y < -200 || X > view.cw + 200 || Y > view.ch + 1000) continue;   // dole víc: kluzák a parašutista jsou vysoko nad svým bodem na zemi
@@ -113,7 +115,7 @@
     if (!menu?.open) return;
     for (const li of menu.querySelectorAll('li[data-hra]')) {
       let sp = li.querySelector('.minihra-zivi');
-      const kdo = Izomapa.getLib('minihra')?.dostupna?.(li.dataset.hra) === false ? [] : [...hraci.values()].filter((h) => h.hra === li.dataset.hra);   // hru, která tu teď nejde, nikdo nehraje (na mapě nejsou vidět)
+      const kdo = Izomapa.getLib('minihra')?.dostupna?.(li.dataset.hra) === false ? [] : [...hraci.values()].filter((h) => h.hra === li.dataset.hra && (!h.sez || h.sez === Izomapa.getEnvironment?.().season));   // hru, která tu teď nejde, nikdo nehraje (na mapě nejsou vidět)
       if (!sp) { if (!kdo.length) continue; sp = document.createElement('span'); sp.className = 'minihra-zivi'; li.insertBefore(sp, li.querySelector('.minihra-tl')); }
       sp.replaceChildren(); sp.hidden = !kdo.length;
       if (!kdo.length) continue;

@@ -6,7 +6,7 @@
 //                                   {t:'stav', id, nick, hra, x, y, smer, v, extra} | {t:'odchod', id} | {t:'limit', rezim?, duvod?}
 import { DurableObject } from 'cloudflare:workers';
 import { MAX_HRACU, MAX_SPOJENI, STARY, nick, zprava, stav, skok, token, zapocti, rezim, limity, mapaZOriginu } from './logika.js';
-import { HRY, NECINNY, obsazeno, ZIVOT, OBNOVA, cesta, originMapy, zacni, hraj, text, rozcestnik, html } from './agent.js';
+import { HRY, NECINNY, obsazeno, ZIVOT, OBNOVA, cesta, originMapy, zacni, hraj, text, rozcestnik, html, posunNa } from './agent.js';
 
 const TXT = { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', vary: 'Accept' };
 const odpoved = (t, status = 200) => new Response(t, { status, headers: TXT });
@@ -92,7 +92,7 @@ export class Mapa extends DurableObject {
   async webSocketError(ws) { return this.webSocketClose(ws); }
 
   // ---- agenti
-  agentStav(S) { const { t, ...v } = S.zive; return { id: 'ag' + S.id.slice(0, 6), nick: '🤖 ' + S.jmeno, ...v }; }
+  agentStav(S) { const { t, ...v } = S.zive; return { id: 'ag' + S.id.slice(0, 6), nick: '🤖 ' + S.jmeno, sez: S.sez, ...v }; }   // sez: prohlížeč ho ukáže jen ve stejném období
 
   // svět hry z dat mapy (overlay.json a název z manifest.webmanifest na adrese mapy); v paměti, dokud objekt nespí
   async nactiSvet(hra) {
@@ -126,8 +126,9 @@ export class Mapa extends DurableObject {
       if (plno || this.hraci(null, now).length >= MAX_HRACU) return odpoved(`Na mapě je teď plno hráčů. Zkus to za pár minut: ${base}/${P.hra}/start/${encodeURIComponent(P.jmeno)}\n`, 503);
       for (const o of stare) { o.zive = null; this.vsem({ t: 'odchod', id: 'ag' + o.id.slice(0, 6) }); await this.ctx.storage.put('ag:' + o.id, o); }
       const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12), seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0;
-      S = zacni(P.hra, j, id, seed, svet.W, now);
-      if (P.jmeno !== j) S.pozn = `Tvoje jméno na mapě je ${j}.`;
+      S = zacni(P.hra, j, id, seed, svet.W, now, P.obdobi ? posunNa(P.obdobi, now) : 0);
+      if (P.obdobi) S.ob = P.obdobi;
+      S.pozn = [P.jmeno !== j && `Tvoje jméno na mapě je ${j}.`, P.obdobi && 'Trénink: hra běží jako v poledne v jiném ročním období. Na mapě tě uvidí jen ti, kdo mají přepnuté stejné období.'].filter(Boolean).join(' ');
     } else {
       S = this.ag.get(P.sezeni);
       if (!S || S.hra !== P.hra) return odpoved(`Tohle sezení už neexistuje (po ${NECINNY / 60000} minutách bez tahu končí). Začni znovu: ${base}/${P.hra}/start/<jmeno>\n`, 404);
@@ -137,7 +138,7 @@ export class Mapa extends DurableObject {
       if (!novy) return odpoved(text(S, base, svet.nazev, 'Tenhle odkaz už byl použitý, tady je aktuální stav:'));
     }
     // poloha pro diváky; skončená hra nebo výběr místa = z mapy pryč
-    const z = S.posledni.konec ? null : HRY[S.hra].zive(S.stav, svet.W, now), bylo = S.zive;
+    const z = S.posledni.konec ? null : HRY[S.hra].zive(S.stav, svet.W, now + (S.posun || 0)), bylo = S.zive;
     S.zive = z && this.rz !== 'jen_solo' ? stav(z, now) : null;
     if (S.zive) this.vsem({ t: 'stav', ...this.agentStav(S) });
     else if (bylo) this.vsem({ t: 'odchod', id: 'ag' + S.id.slice(0, 6) });

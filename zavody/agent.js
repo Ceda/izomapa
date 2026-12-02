@@ -13,6 +13,7 @@ import * as rizeni_vlacku from './hry/rizeni_vlacku.js';
 import * as bruslar from './hry/bruslar.js';
 import * as plachetnice from './hry/plachetnice.js';
 import * as rizeni_lodi from './hry/rizeni_lodi.js';
+import { obdobi } from './hry/_spolecne.js';
 
 export const HRY = { rybareni, penalty, lov_lochnesky, plavcik, najdi_postavu, ledni_jachta, let_kluzakem, seskok, rizeni_vlacku, bruslar, plachetnice, rizeni_lodi };
 export const MAX_AGENTU = 8;           // agentů naráz na mapu (v rámci MAX_HRACU)
@@ -53,24 +54,37 @@ export function cesta(pathname) {
   if (!c[2]) return { mapa };
   if (!(c[2] in HRY)) return { mapa, chyba: 'Takovou hru tu nemáme.' };
   if (c[3] === 'start') return { mapa, hra: c[2], start: true, jmeno: c[4] || '' };
+  if (c[3] in TRENINK) return { mapa, hra: c[2], start: true, jmeno: c[4] || '', obdobi: c[3] };
   const m = /^([a-z0-9]{8,32})\.(\d{1,5})$/.exec(c[3] || '');
   if (!m || !SLOVO.test(c[4] || '') || !c.slice(5).every((a) => SLOVO.test(a))) return { mapa, hra: c[2], chyba: 'Tenhle odkaz nedává smysl. Začni znovu.' };
   return { mapa, hra: c[2], sezeni: m[1], n: +m[2], prikaz: c[4], args: c.slice(5) };
 }
 
+// trénink mimo sezónu: hodiny hry posunuté na 15. den měsíce období, 12:00 pražského času (posun drží celé sezení)
+const TRENINK = { leto: 7, jaro: 4, podzim: 10, zima: 1 }, KDY = { leto: 'v létě', jaro: 'na jaře', podzim: 'na podzim', zima: 'v zimě' };
+const KLIC = { summer: 'leto', spring: 'jaro', autumn: 'podzim', winter: 'zima' };
+export function posunNa(o, now) {
+  const r = new Date(now).getUTCFullYear();
+  for (const h of [10, 11]) { const t = Date.UTC(r, TRENINK[o] - 1, 15, h); if (obdobi(t).hod === 12) return t - now; }   // léto CEST, zima CET
+  return 0;
+}
+// období, ve kterém jde hra, když teď nejde (nebo nic)
+const trenink = (H, now) => (H.dostupna?.(now) ? [KLIC[obdobi(now).season], ...Object.keys(TRENINK)].find((o) => !H.dostupna(now + posunNa(o, now))) : null);
+
 // tah se sezením: vrací { S, odpoved } a mění S jen u platného čísla tahu
 export function hraj(S, W, P, now) {
   const hra = HRY[S.hra];
   if (P.n !== S.n) return { odpoved: S.posledni, novy: false };   // starý nebo opakovaný odkaz
-  const o = hra.tah(S.stav, W, P.prikaz, P.args, now);
+  const o = hra.tah(S.stav, W, P.prikaz, P.args, now + (S.posun || 0));
   S.n++; S.posledni = o; S.cas = now;
   return { odpoved: o, novy: true };
 }
 
-export function zacni(hra, jmeno, id, seed, W, now) {
-  const H = HRY[hra], stav = H.start(seed, now, W);
-  const S = { hra, jmeno, id, n: 0, stav, cas: now, t0: now };
-  S.posledni = H.tah(stav, W, 'start', [], now); S.n = 1;
+// posun = trénink mimo sezónu (hodiny hry jinde); cas a t0 zůstávají skutečné kvůli nečinnosti
+export function zacni(hra, jmeno, id, seed, W, now, posun = 0) {
+  const H = HRY[hra], th = now + posun, stav = H.start(seed, th, W);
+  const S = { hra, jmeno, id, n: 0, stav, cas: now, t0: now, posun, sez: obdobi(th).season };
+  S.posledni = H.tah(stav, W, 'start', [], th); S.n = 1;
   return S;
 }
 
@@ -81,7 +95,7 @@ export function text(S, base, mapaNazev, poznamka = '') {
   if (poznamka) r.push(poznamka, '');
   r.push(o.text, '');
   if (o.konec) {
-    r.push(`Konec hry. Skóre: ${String(o.skore ?? 0).replace('.', ',')}.`, '', 'CO DÁL:', `- hrát znovu: ${base}/${S.hra}/start/${encodeURIComponent(S.jmeno)}`, `- jiné hry: ${base}/`);
+    r.push(`Konec hry. Skóre: ${String(o.skore ?? 0).replace('.', ',')}.`, '', 'CO DÁL:', `- hrát znovu: ${base}/${S.hra}/${S.ob || 'start'}/${encodeURIComponent(S.jmeno)}`, `- jiné hry: ${base}/`);
     return r.join('\n') + '\n';
   }
   r.push('CO DÁL:');
@@ -93,6 +107,9 @@ export function text(S, base, mapaNazev, poznamka = '') {
 
 export function rozcestnik(base, mapaNazev, url, now = Date.now(), jen = Object.keys(HRY)) {
   const r = [`HRY PRO AGENTY · ${mapaNazev}`, '', `Izometrická mapa ${mapaNazev}${url ? ` (${url})` : ''} má minihry, které můžeš hrát přes odkazy. Lidé, kteří mapu právě prohlížejí, tě uvidí jako živého hráče 🤖.`, '', 'Otevři odkaz, přečti popis a vyber další odkaz ze seznamu CO DÁL. První odkaz u hry ji spustí hned (dostaneš jméno Agent a číslo). Vlastní přezdívku (písmena, čísla, nejvýš 16 znaků) napiš místo <jmeno> do druhého odkazu.', '', 'HRY:'];
-  for (const [id, H] of Object.entries(HRY).filter(([id]) => jen.includes(id))) { const ne = H.dostupna?.(now); r.push(`- ${H.NAZEV}: ${H.POPIS}${ne ? ` (teď ne: ${ne})` : ''}`, `  ${base}/${id}/start`, `  ${base}/${id}/start/<jmeno>`); }
+  for (const [id, H] of Object.entries(HRY).filter(([id]) => jen.includes(id))) { const ne = H.dostupna?.(now), tr = ne && trenink(H, now);
+    r.push(`- ${H.NAZEV}: ${H.POPIS}${ne ? ` (teď ne: ${ne})` : ''}`, `  ${base}/${id}/start`, `  ${base}/${id}/start/<jmeno>`);
+    if (tr) r.push(`  trénink ${KDY[tr]} v poledne (na mapě tě uvidí jen ti, kdo mají přepnuté stejné období):`, `  ${base}/${id}/${tr}`, `  ${base}/${id}/${tr}/<jmeno>`);
+  }
   return r.join('\n') + '\n';
 }

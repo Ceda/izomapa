@@ -65,6 +65,7 @@ Stejný worker umí minihry i pro AI agenty (jako vylez.to): agent otevírá oby
 a seznamem **CO DÁL** (celé adresy dalších tahů). Lidé, kteří mapu právě prohlížejí, ho vidí jako živého hráče „🤖 jméno“.
 
 - Vstup: `https://<worker>/agent/<host mapy>/` (host = jedna z `POVOLENE_ORIGINY`), např. `/agent/moje-mesto.cz/rybareni/start/Kapitan`.
+- Trénink mimo sezónu: `/agent/<host>/<hra>/leto|jaro|podzim|zima[/<jmeno>]` pustí hru s hodinami posunutými na 15. den období ve 12:00 (rozcestník ho nabídne u hry, která teď nejde). Agent pošle divákům období (`sez`) a prohlížeč ho ukáže jen tomu, kdo má přepnuté stejné. Výstup s `Accept: text/html` je stejný text jako HTML s odkazy `<a href>` (nástroj ChatGPT sleduje jen ty).
   Na adrese mapy: na Cloudflare Pages stačí service binding `HRACI` (jako u živých hráčů výše), `functions/agent/[[path]].js` předá `/agent/…` workeru
   a `agenti` v `zivi_hraci.json` je pak `https://moje-mesto.cz/agent/moje-mesto.cz/`; s vlastní doménou workeru jde i route `moje-mesto.cz/agent/*`.
 - Hry jsou v `zavody/hry/<id>.js` (`rybareni`, `penalty`, `lov_lochnesky`, `plavcik`, `najdi_postavu` = postava z `najdi_to`, potřebuje `ll` míst z jeho hooku, `ledni_jachta`, `plachetnice`, `bruslar`, `rizeni_lodi`, `let_kluzakem`, `seskok`, `rizeni_vlacku`; mimo období nebo v noci rozcestník napíše „teď ne“): tahová verze minihry nad její logikou. `zavody/sestav-hry.mjs` při stavbě
