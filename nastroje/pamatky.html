@@ -104,6 +104,8 @@
     <button class="btn" id="napoveda-btn" type="button">? Jak to funguje</button>
     <select class="btn" id="model" aria-label="Model modeláře" title="Model, na kterém modelář (claude -p) poběží; platí pro další spuštěné stavby">
       <option value="">model: výchozí</option><option value="sonnet">model: Sonnet</option><option value="opus">model: Opus</option><option value="haiku">model: Haiku</option></select>
+    <select class="btn" id="modelaru" aria-label="Modelářů najednou" title="Kolik staveb fronta dělá souběžně; víc najednou = rychleji spotřebovaný limit předplatného">
+      <option value="1">1 modelář</option><option value="2">2 modeláři</option><option value="3">3 modeláři</option></select>
     <button class="btn" id="fronta-btn" title="Fronta spouští modeláře (claude -p) a spotřebuje limit předplatného">▶ Spustit frontu</button></div>
   <div class="msg err" id="claude-varovani"></div>
   <div class="row tiles" id="tiles"></div>
@@ -138,7 +140,7 @@
     <li>Přihlas se jednou v terminálu: <code>claude auth login</code> (předplatné Pro/Max, nebo API klíč). Ověření: <code>claude auth status</code>.</li>
     <li>Když <code>claude</code> není v PATH serveru, spusť dashboard s cestou: <code>IZO_CLAUDE=/cesta/ke/claude npm run pamatky</code>.</li>
     <li>Model vyber vpravo nahoře: <b>výchozí</b> = model, který máš nastavený v <code>claude</code> (u Max obvykle Opus), <b>Opus</b> dělá nejpečlivější modely, <b>Sonnet</b> šetří limit a na menší stavby obvykle stačí, <b>Haiku</b> je nejlevnější a na modely spíš slabý. Změna platí pro stavby, které se teprve spustí.</li>
-    <li>Víc modelářů naráz: <code>IZO_MODELARU=2 npm run pamatky</code> (nejvýš 3; víc spotřebuje limit rychleji).</li>
+    <li>Víc modelářů naráz: výběr <i>1–3 modeláři</i> nahoře (pamatuje si ho; víc spotřebuje limit rychleji). Modelují souběžně, podklady, náhled a snímky jdou dál po jedné.</li>
   </ol>
   <h2>Co modelář smí</h2>
   <ul>
@@ -159,7 +161,7 @@
 <div id="lb" role="dialog" aria-modal="true" aria-label="Velký náhled"><div id="lbin"></div><div class="row"><span class="msg" id="lbc"></span><button class="btn" id="lbx">Zavřít (Esc)</button></div></div>
 <script>
 const SEKCE = [
-  ['fronta', 'Ve frontě', 'Modelář pracuje po jedné stavbě. Fronta se po spuštění serveru nerozjede sama.'],
+  ['fronta', 'Ve frontě', 'Kolik staveb se dělá souběžně, nastavíš nahoře (1–3 modeláři). Fronta se po spuštění serveru nerozjede sama.'],
   ['schvalit', 'Ke schválení', 'Porovnej před a po (táhni, šipky, mezerník) a rozhodni.'],
   ['chyba', 'Chyba', 'Běh se nepovedl. Výpis ukáže proč; Zkusit znovu ho vrátí do fronty, Odebrat z fronty ho vyřadí (soubory zůstanou).'],
   ['predelat', 'Předělat', 'Označené k předělání. S komentářem jdou do fronty samy.'],
@@ -319,6 +321,7 @@ function lista() {
   const F = S.fronta, P = F.polozky || [], hot = P.filter((x) => x.stav === 'hotovo').length, akt = P.filter((x) => x.stav !== 'hotovo' && x.stav !== 'chyba').length;
   $('#prubeh').textContent = P.length ? `fronta: ${hot} z ${hot + akt} hotovo${F.bezi ? '' : ' · pozastaveno'}` : '';
   if (document.activeElement !== $('#model')) $('#model').value = F.model || '';
+  if (document.activeElement !== $('#modelaru')) $('#modelaru').value = String(F.modelaru || 1);
   const fb = $('#fronta-btn'); fb.textContent = F.bezi ? '⏸ Pozastavit frontu' : '▶ Spustit frontu'; fb.className = F.bezi ? 'btn' : 'btn go';
 }
 
@@ -349,6 +352,7 @@ $('#napoveda-x').onclick = () => $('#napoveda').close();
 $('#napoveda').onclick = (ev) => { if (ev.target.id === 'napoveda') ev.target.close(); };
 
 $('#model').onchange = async (e) => { await post('fronta', { akce: 'model', model: e.target.value }); obnov(); };
+$('#modelaru').onchange = async (e) => { await post('fronta', { akce: 'modelaru', modelaru: Number(e.target.value) }); obnov(); };
 $('#fronta-btn').onclick = async () => { await post('fronta', { akce: S.fronta.bezi ? 'pozastav' : 'spust' }); obnov(); };
 $('#hledat').oninput = (ev) => { hledat = ev.target.value; vykresli(); };
 { // proklik z mapy (#adresa=…&nazev=…): předvyplní formulář Přidat a vyfiltruje seznam, ať je vidět, jestli už stavba je

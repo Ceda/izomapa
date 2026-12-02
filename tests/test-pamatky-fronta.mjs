@@ -11,7 +11,7 @@ const novyKoren = () => {
   return R;
 };
 // falešný spawn: podle skriptu udělá, co by udělal skutečný (soubory), a skončí kódem
-function falesny(R, { model = 'ok', zaznam = [] } = {}) {
+function falesny(R, { model = 'ok', zaznam = [], modelMs = 5 } = {}) {
   let bezi = 0, max = 0;
   const sp = (cmd, args, opt) => {
     const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter();
@@ -32,7 +32,7 @@ function falesny(R, { model = 'ok', zaznam = [] } = {}) {
         bezi--;
       }
       p.emit('close', jeModel && model === 'pad' ? 1 : 0);
-    }, 5);
+    }, jeModel ? modelMs : 5);
     return p;
   };
   sp.max = () => max;
@@ -143,6 +143,15 @@ const pol = (F, s) => F.stav().polozky.find((x) => x.slug === s);
   for (const s of ['a', 'b', 'c']) await F.pridej({ slug: s });
   F.spust(); await dokud(() => F.stav().polozky.every((x) => x.stav === 'hotovo'));
   assert.equal(sp.max(), 1);
+}
+// počet modelářů z dashboardu: 1–3, přežije restart a má přednost před IZO_MODELARU
+{
+  const R = novyKoren(), sp = falesny(R, { modelMs: 60 }), F = new Fronta({ root: R, spawn: sp, modelaru: 1 });
+  assert.equal(F.nastavModelaru(4), false); assert.equal(F.nastavModelaru('2'), false); assert.equal(F.nastavModelaru(3), true);
+  for (const s of ['a', 'b', 'c', 'd']) await F.pridej({ slug: s });
+  F.spust(); await dokud(() => F.stav().polozky.every((x) => x.stav === 'hotovo'));
+  assert.ok(sp.max() > 1 && sp.max() <= 3, `souběžně ${sp.max()}`);
+  assert.equal(new Fronta({ root: R, spawn: falesny(R), modelaru: 1 }).stav().modelaru, 3);
 }
 assert.equal(popisUdalosti({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: '/x/podklad.md' } }] } }), 'čte podklad.md');
 assert.equal(popisUdalosti({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'node pamatky/nahled.mjs a --sam' } }] } }), 'spouští náhled');
