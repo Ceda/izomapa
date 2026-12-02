@@ -11,9 +11,15 @@
   const JMENA = [['Anička', 1], ['Tomáš', 0], ['Eliška', 1], ['Matěj', 0], ['Terezka', 1], ['Vojta', 0], ['Natálka', 1], ['Kuba', 0], ['Barunka', 1], ['Ondra', 0], ['Klárka', 1], ['Honzík', 0]];
   const DARKY = ['sáňky', 'pastelky', 'stavebnici', 'knížku o dinosaurech', 'brusle', 'plyšového medvěda', 'puzzle s vláčkem', 'flétnu', 'kouzelnickou sadu', 'boby', 'teplé rukavice', 'dalekohled'];
   // dopis: náhodný dům ulice s aspoň 2 adresami; stred = těžiště adres ulice (šipka ukazuje k ulici, ne k domu)
-  const dopis = (u, seed) => {
+  // odkud = poloha jiskry: ulice jen do BLIZ_ULICE m (aspoň 4 nejbližší), ať se nelétá sem tam přes celou mapu
+  const BLIZ_ULICE = 700, teziste = (ul) => [0, 1].map((k) => ul.a.reduce((s, p) => s + p[k], 0) / ul.a.length);
+  const dopis = (u, seed, odkud) => {
+    if (odkud) {
+      const dal = u.map((q) => [Math.hypot(teziste(q)[0] - odkud[0], teziste(q)[1] - odkud[1]), q]).sort((a, b) => a[0] - b[0]);
+      u = dal.filter((x, i) => i < 4 || x[0] <= BLIZ_ULICE).map((x) => x[1]);
+    }
     const r = rng(seed), ul = u[Math.floor(r() * u.length)], dum = ul.a[Math.floor(r() * ul.a.length)], [jmeno, rod] = JMENA[Math.floor(r() * JMENA.length)];
-    const stred = [0, 1].map((k) => ul.a.reduce((s, p) => s + p[k], 0) / ul.a.length);
+    const stred = teziste(ul);
     return { ulice: ul.n, cast: ul.c, dum, jmeno, rod, darek: DARKY[Math.floor(r() * DARKY.length)], stred };
   };
   const cas = (s) => { const m = 15 * 60 + Math.floor(s); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };   // 1 s hry = 1 min, 15:00 → 18:00
@@ -43,7 +49,7 @@
     const okno = (p) => { let x = p[0], y = p[1]; for (let k = 0; k <= 6; k++) { x = p[0] + kamera[0] * k; y = p[1] + kamera[1] * k; if (!api.occluded(x, y, gz(x, y) + 2.5)) break; } return [x, y]; };
 
     const novyDopis = () => {
-      const s = st.seed++, d = dopis(U, s);
+      const s = st.seed++, d = dopis(U, s, [st.x, st.y]);
       st.d = d; st.ks = s; st.td = st.t; st.okno = null; st.zvon = 0;
       hra.hint(`„Milý Ježíšku, bydlím v ulici ${d.ulice} (${d.cast}) a moc bych ${d.rod ? 'chtěla' : 'chtěl'} ${d.darek}. ${d.jmeno}“ Hledej svíčku v okně.`);
     };
