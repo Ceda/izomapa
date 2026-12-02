@@ -8,6 +8,7 @@ Samokontrola: python doplnky/mikulas/overlay_hook.py"""
 from __future__ import annotations
 
 import hashlib
+import shutil
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -82,7 +83,10 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     cil = Path(ctx['site_dir'], 'doplnky', ctx['plugin_id'])
     cil.mkdir(parents=True, exist_ok=True)
     (cil / 'trasy.json').write_text(txt, encoding='utf-8')
-    return {'otisk': hashlib.md5(txt.encode()).hexdigest()[:8], 'od': str(raw.get('od', '16:30')), 'do': str(raw.get('do', '20:30'))}
+    kr = Path(__file__).with_name('mikulas_kresleni.js')     # kreslení stáhne spouštěč mikulas.js jen v den obchůzky
+    shutil.copyfile(kr, cil / kr.name)
+    txt += hashlib.md5(kr.read_bytes()).hexdigest()
+    return {'otisk': hashlib.md5(txt.encode()).hexdigest()[:8], 'casti': [g['n'] for g in out], 'od': str(raw.get('od', '16:30')), 'do': str(raw.get('do', '20:30'))}
 
 
 if __name__ == '__main__':

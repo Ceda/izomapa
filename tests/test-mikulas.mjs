@@ -1,10 +1,12 @@
 import fs from 'fs'; import assert from 'assert';
-const src = fs.readFileSync('doplnky/mikulas/mikulas.js', 'utf8');
-new Function(src);
-const { aktivni, poloha, priprav } = new Function(src.slice(src.indexOf('const V ='), src.indexOf('// ---- kreslení')) + 'return { aktivni, poloha, priprav };')();
+const src = fs.readFileSync('doplnky/mikulas/mikulas.js', 'utf8'), kr = fs.readFileSync('doplnky/mikulas/mikulas_kresleni.js', 'utf8');
+new Function(src); new Function(kr); new Function(fs.readFileSync('knihovny/aktuality/aktuality.js', 'utf8'));
+const { aktivni, faze } = new Function(src.slice(src.indexOf('const min ='), src.indexOf('// ---- spouštěč')) + 'return { aktivni, faze };')();
+const { poloha, priprav } = new Function(kr.slice(kr.indexOf('const V ='), kr.indexOf('// ---- kreslení')) + 'return { poloha, priprav };')();
 const D = (m, d, h, min) => ({ m, d, h, min });
 assert(!aktivni(D(12, 5, 16, 29)) && aktivni(D(12, 5, 16, 30)) && aktivni(D(12, 5, 20, 29)), 'okno 16:30–20:30');
 assert(!aktivni(D(12, 5, 20, 30)) && !aktivni(D(12, 6, 18, 0)) && !aktivni(D(11, 5, 18, 0)), 'mimo okno');
+assert.deepStrictEqual([D(12, 5, 9, 0), D(12, 5, 18, 0), D(12, 5, 21, 0), D(12, 4, 18, 0)].map((d) => faze(d)), ['pred', 'jde', 'po', ''], 'fáze dne pro lištu');
 assert(aktivni(D(12, 5, 17, 0), '17:00', '18:00') && !aktivni(D(12, 5, 18, 0), '17:00', '18:00'), 'vlastní okno');
 // okruh: čtverec 100 × 100 m, zastávky na 0 a 200 m, délka 400 m; doba okruhu 400 s + 2 × 45 s
 const g = priprav({ l: [[0, 0], [100, 0], [100, 100], [0, 100]], s: [0, 200], L: 400, d: [[0, -5], [100, 105]] });

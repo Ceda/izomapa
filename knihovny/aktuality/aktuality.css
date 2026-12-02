@@ -1,0 +1,22 @@
+/* lišta aktualit nahoře uprostřed (jako v Liberci): zprávy z doplňků jezdí zprava doleva, × ji skryje do konce dne */
+.akt { position: fixed; z-index: 4; top: calc(env(safe-area-inset-top, 0px) + 16px); left: 50%; transform: translateX(-50%);
+  width: min(620px, calc(100vw - 2 * 372px)); display: flex; align-items: stretch;
+  background: var(--panel); border: 2px solid var(--edge); box-shadow: 4px 4px 0 rgba(0, 0, 0, .35); }
+.folded .akt { width: min(620px, calc(100vw - 2 * 110px)); }
+.akt[hidden], body:has(#card:not([hidden])) .akt, body:has(#results li) .akt { display: none; }
+.akt-run { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 0 0 10px; height: 36px; color: var(--ink); }
+.akt-lbl { flex: none; font-family: var(--display); font-size: .72rem; color: var(--lamp); text-transform: uppercase; letter-spacing: .04em; }
+.akt-view { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap;
+  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
+.akt-track { display: inline-block; padding-left: 16px; font-family: var(--sys, system-ui, sans-serif); font-size: .9rem; }
+.akt-track.jede { animation: akt-jede var(--akt-t, 30s) linear infinite; will-change: transform; }
+.akt-run:hover .akt-track, .akt-run:focus-within .akt-track { animation-play-state: paused; }
+.akt-track > span { margin-right: 36px; }
+.akt-track > span::before { content: '■ '; color: var(--tile); font-size: .6rem; vertical-align: 2px; }
+.akt-a { background: none; border: 0; padding: 0 2px; font: inherit; color: var(--lamp); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.akt-a + .akt-a::before { content: '· '; color: var(--muted); text-decoration: none; display: inline-block; margin-right: 4px; }
+.akt-x { flex: none; width: 36px; height: 36px; padding: 0; border-width: 0 0 0 2px; }
+@keyframes akt-jede { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .akt-track.jede { animation: none; } .akt-view { overflow-x: auto; } }
+@media (max-width: 640px) { .akt { top: var(--akt-top, 120px); left: 10px; right: 10px; width: auto; transform: none; } .akt-run { height: 34px; } }
