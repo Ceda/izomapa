@@ -28,6 +28,14 @@ fi
 if [ "${PRED_PO:-}" = vse ] || [ -n "$CHYBI" ]; then
   node pamatky/pred_po.mjs $CHYBI > build/pamatky_pred_po.log 2>&1 || { tail -5 build/pamatky_pred_po.log; exit 1; }
 fi
+# obrys modelu z pohledu mapy (pamatky/obrysy.mjs) u schválených, které ho nemají (pred_po.mjs ho po změně modelu zahodí)
+BEZ_OBRYSU=$(python -c "
+import json, os
+v = json.load(open('pamatky/vrsky.json', encoding='utf-8')) if os.path.exists('pamatky/vrsky.json') else {}
+print(' '.join(s for s in json.load(open('pamatky/schvalene.json', encoding='utf-8')) if not v.get(s, {}).get('obrys')))")
+if [ -n "$BEZ_OBRYSU" ]; then
+  node pamatky/obrysy.mjs $BEZ_OBRYSU > build/pamatky_obrysy.log 2>&1 || { tail -5 build/pamatky_obrysy.log; exit 1; }
+fi
 CT=${CTVERCE:-$(python -c "
 import json, os, sys
 sys.path.insert(0, '.'); import geo

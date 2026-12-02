@@ -48,13 +48,15 @@ export function vyrez(d) {
 }
 
 // stránka render.html se scénou čtverce (q = další parametry, např. pam=vse&jen=1)
-export async function stranka(browser, port, dir, q, sezona = 'summer') {
+// pripravit(ctx): volitelně před načtením stránky (např. route, která podstrčí obal modelu, pamatky/obrysy.mjs)
+export async function stranka(browser, port, dir, q, sezona = 'summer', pripravit = null) {
   // model píše agent a dashboard ho renderuje bez dozoru: stránka nesmí nic poslat mimo tento počítač
   // (vlastní kontext: route platí i pro vyskakovací okna, bez service workerů, WebSocketů a WebRTC)
   const ctx = await browser.newContext({ serviceWorkers: 'block' }), chyby = [];
   await ctx.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname) && u.protocol !== 'data:' && u.protocol !== 'blob:', (r) => r.abort());
   await ctx.routeWebSocket(() => true, (ws) => ws.close());
   await ctx.addInitScript(() => { for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) delete window[k]; });
+  if (pripravit) await pripravit(ctx);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => chyby.push('[pageerror] ' + e.message));
   page.on('console', (m) => { const t = m.text(); if (t.startsWith('PAMATKA')) chyby.push(t); });

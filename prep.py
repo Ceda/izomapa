@@ -74,9 +74,11 @@ DMP.update(UP.get('dmp', {}))                                 # ruční doplněn
 # (pamatky/pred_po.mjs zapíše pamatky/vrsky.json; oid v seznamu stačí začátkem). Do dlaždic jdou jen modely schválené
 # v dashboardu (pamatky/schvalene.json), proto i vršky jen jejich.
 PAM_SCHV = set(json.load(open('pamatky/schvalene.json', encoding='utf-8'))) if os.path.exists('pamatky/schvalene.json') else set()
-PAM_VRSKY = [(o, v['vrsek']) for s_, v in (json.load(open('pamatky/vrsky.json', encoding='utf-8')).items() if os.path.exists('pamatky/vrsky.json') else [])
-             if s_ in PAM_SCHV for o in v.get('oids', []) if o]
-def pam_vrsek(key): return next((v for o, v in PAM_VRSKY if str(key).startswith(o)), None)
+PAM_VRSKY = [(o, v) for s_, v in (json.load(open('pamatky/vrsky.json', encoding='utf-8')).items() if os.path.exists('pamatky/vrsky.json') else [])
+             if s_ in PAM_SCHV and 'vrsek' in v for o in v.get('oids', []) if o]
+def pam_vrsek(key): return next((v['vrsek'] for o, v in PAM_VRSKY if str(key).startswith(o)), None)
+# obrys modelu z pohledu mapy (pamatky/obrysy.mjs): světové [x, y, výška] -> místní souřadnice čtverce
+def pam_obrys(key): return next(([[round(x - CX, 2), round(y - CY, 2), h] for x, y, h in v['obrys']] for o, v in PAM_VRSKY if str(key).startswith(o) and v.get('obrys')), None)
 
 
 def h01(s):
@@ -1520,10 +1522,11 @@ for _, r in bld.iterrows():
             if b.get('dz'): top_ = max(top_, b['e'] + max(q[6] for q in b['dz']))
         pam_ = pam_vrsek(key)                                          # vlastní model památky: vršek modelu (i s věží)
         if pam_ is not None: top_ = pam_
+        pob_ = pam_obrys(key) if pam_ is not None else None
         nm_, cls_ = karta(nm, c, so, CLS_CZ)                          # název a typ v kartě: ruční upřesnění (upresneni.json b) má přednost
         binfo.append({'id': bid, 'oid': key, 'name': nm_, 'cls': cls_, 'floors': floors,
                       'h': round(total, 1), 'roof': rs, 'addr': adrs, 'lon': round(float(lon), 6), 'lat': round(float(lat), 6),
-                      'ring': ring_, 'top': round(top_, 2), 'base': round(base, 2), **({'pam': 1} if pam_ is not None else {}),
+                      'ring': ring_, 'top': round(top_, 2), 'base': round(base, 2), **({'pam': 1} if pam_ is not None else {}), **({'pam_obrys': pob_} if pob_ else {}),
                       **({'roof_geometry': {'eave': b['e'], 'height': b['rh'], 'parts': b['parts']}}
                          if not lm and pam_ is None and rs in ('gabled', 'hipped') and b['parts'] else {})})
 # samostatné stavby dominant (zřícenina, rozhledna, VTE): jen věž na bodu dominanty

@@ -189,6 +189,8 @@ for chunk in chunks:
         top = b['top'] + (22 if b['cls'] == 'kostel' and not b.get('pam') else 0.6)   # věž kostela (vlastní model památky ji má ve vršku)
         pts = [px(x, y, z)[:2] for x, y in ring for z in (b['base'], top)]
         hull = MultiPoint(pts).convex_hull
+        if b.get('pam_obrys') and not b.get('merged'):      # vlastní model památky: skutečný obrys modelu (pamatky/obrysy.mjs), ne hranol do vršku věže
+            hull = MultiPoint([px(x, y, h)[:2] for x, y, h in b['pam_obrys']]).convex_hull
         if hull.geom_type != 'Polygon': continue
         sil, fb = [], []
         roof_geom = None if b.get('merged') else b.get('roof_geometry')
