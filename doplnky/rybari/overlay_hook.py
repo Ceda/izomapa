@@ -119,7 +119,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     tela = [rucni] if rucni else []                    # vodní plochy: prstence, první obrys, další ostrovy; ruční voda je jedna plocha
     if ctx.get('build_dir'):                           # rybníky a jezera z dat mapy (bez stavby mapy, v testech, jen ruční voda)
         from nastroje.vody import vody
-        tela += [[list(p.exterior.coords)[:-1], *[list(r.coords)[:-1] for r in p.interiors]] for p in vody(raw.get('rybniky_ha', 0.5), rucni)]
+        tela += [[list(p.exterior.coords)[:-1], *[list(r.coords)[:-1] for r in p.interiors]] for p in vody(raw.get('rybniky_ha', 0.5), rucni, [loc(q) for q in raw.get('vynechat') or []])]
     if not tela:
         return False                                    # bez vody nemají rybáři kde chytat
     centra = [geo.chunk_center(c) for c in geo.CHUNKS]

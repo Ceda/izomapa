@@ -62,6 +62,8 @@ class VodaZDat(unittest.TestCase):
             os.chdir(tmp)
             try:
                 out = hook.build_overlay({'data_file': tmp / 'rybari.json', 'site_dir': tmp / 'site', 'plugin_id': 'rybari', 'build_dir': tmp})
+                (tmp / 'rybari.json').write_text('{"vynechat": [[445, 445]]}', encoding='utf-8')   # [lat, lon] = (y, x) uvnitř druhého rybníka
+                bez = hook.build_overlay({'data_file': tmp / 'rybari.json', 'site_dir': tmp / 'site', 'plugin_id': 'rybari', 'build_dir': tmp})
             finally:
                 os.chdir(cwd)
                 sys.path.remove(str(ROOT))
@@ -71,4 +73,5 @@ class VodaZDat(unittest.TestCase):
         self.assertTrue(any(u(p, sq(400, 400, 90)) for p in out['breh']))                     # druhý rybník
         self.assertFalse(any(u(p, sq(-400, 0, 120)) or u(p, sq(0, -400, 120)) for p in out['breh']))   # bazén, čistírna ne
         self.assertFalse(any(silnice.distance(shapely.Point(p[0], p[1])) < 4 for p in out['breh']))      # ne na silnici
-        self.assertTrue(out['led'])                                                            # díry v ledu i na rybníce
+        self.assertTrue(out['led'])
+        self.assertFalse(any(u(p, sq(400, 400, 90)) for p in bez['breh']))                     # vynechaný rybník                                                            # díry v ledu i na rybníce
