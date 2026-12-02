@@ -147,7 +147,7 @@
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, (e) => { if (e.pointerId === pid) { knipl(0, 0); pid = null; } });
     pad.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    const ukazPult = (dd, dUl, k, uhel) => {             // uhel = směr k cíli na obrazovce (rad)                  // dd = k domu, dUl = k těžišti ulice (m)
+    const ukazPult = (dd, dUl, k, uhel, kDomu) => {             // uhel = směr k cíli na obrazovce (rad)                  // dd = k domu, dUl = k těžišti ulice (m)
       const blizko = dd <= 40;
       // jak blízko: daleko metry k ulici (zaokrouhleně), pak přihořívá / hoří, u domu okno                      // DOM jen při změně
       const K = hra.keys, x = pid === null ? +K.right - +K.left : kx, y = pid === null ? +K.down - +K.up : ky;
@@ -155,12 +155,13 @@
       if (t !== kStr) knob.style.transform = kStr = t;
       const radarem = !st.konec && dd > 40;
       if (radarem !== kmStr) { kmStr = radarem; rad.style.display = radarem ? '' : 'none'; ok.style.display = radarem ? 'none' : ''; }
-      if (radarem) kresliRadar(performance.now(), uhel, dd <= 150 ? dd : dUl, dd <= 150);
+      if (radarem) kresliRadar(performance.now(), uhel, kDomu ? dd : dUl, kDomu);
       const e = Math.round(st.turbo * 50) / 50;
       if (e !== tbE) { tbE = e; tbBar.style.transform = `scaleX(${e})`; tbBar.style.background = e < 0.25 ? '#e8574a' : '#ffd66e'; }
       if (st.zene !== tbZ) { tbZ = st.zene; tb.style.boxShadow = tbZ ? '0 0 12px #ffd66e' : ''; }
+      const dCil = kDomu ? dd : dUl;
       const [txt, barva] = st.konec ? ['', '#a9b3c4'] : dd <= BLIZKO ? (k ? ['kouká dítě!', '#ff8a7a'] : ['nikdo, zvoň!', '#9be39b']) : dd <= 40 ? ['hoří!', '#ff6a4a']
-        : dd <= 150 ? ['přihořívá', '#ffb347'] : [`${dUl < 1000 ? Math.round(dUl / 10) * 10 + ' m' : (dUl / 1000).toFixed(1).replace('.', ',') + ' km'}`, '#a9b3c4'];
+        : dd <= 150 ? ['přihořívá', '#ffb347'] : [`${(kDomu ? 'k domu ' : '') + (dCil < 1000 ? Math.round(dCil / 10) * 10 + ' m' : (dCil / 1000).toFixed(1).replace('.', ',') + ' km')}`, kDomu ? '#ffd66e' : '#a9b3c4'];
       const s = `${cas(st.t)}|${blizko}|${k}|${st.konec}|${txt}`;
       if (s === pStr) return;
       pStr = s; hodTxt.textContent = cas(Math.min(DELKA, st.t)); hod.setAttribute('aria-label', `Hodiny ${hodTxt.textContent}`);
@@ -259,11 +260,13 @@
         zvonek(ctx, S[0] + 4 * u, S[1] - 9 * u, u, Math.sin(view.now / 60) * 0.5);
         ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = Math.max(2, u * 0.6); ctx.beginPath(); ctx.arc(S[0], S[1], 6 * u, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.min(1, st.zvon / ZVONIT)); ctx.stroke();
       }
-      if (!st.konec) { const T = scr(st.d.stred[0], st.d.stred[1], gz(...st.d.stred)); if (dd > 40) sipka(ctx, view, ctx.canvas.width / 2, ctx.canvas.height / 2, T[0], T[1]); }
+      // na ulici (do 120 m od jejího středu) nebo do 150 m od domu míří radar a šipka už k domu: dlouhá ulice má dům daleko od středu
+      const dUl = Math.hypot(st.d.stred[0] - st.x, st.d.stred[1] - st.y), kDomu = dd <= 150 || dUl <= 120, cil = kDomu ? st.d.dum : st.d.stred;
+      const C = scr(cil[0], cil[1], gz(cil[0], cil[1]) + VYSKA);
+      if (!st.konec && dd > 40) sipka(ctx, view, ctx.canvas.width / 2, ctx.canvas.height / 2, C[0], C[1]);
       if (st.zprT > 0) { st.zprT -= dt; if (st.zprT <= 0) st.zpr = ''; }
       hra.hud(st.konec ? `Konec · ${st.darky} 🎁 · ${st.body} b` : `${cas(st.t)} · ${st.d.ulice} · ${st.darky} 🎁 · ${st.body} b${st.zpr ? ` · ${st.zpr}` : ''}`);
-      const cil = dd <= 150 ? st.d.dum : st.d.stred, C = scr(cil[0], cil[1], gz(cil[0], cil[1]) + VYSKA);   // daleko k ulici, do 150 m k domu
-      ukazPult(dd, Math.hypot(st.d.stred[0] - st.x, st.d.stred[1] - st.y), k, Math.atan2(C[1] - S[1], C[0] - S[0]));
+      ukazPult(dd, dUl, k, Math.atan2(C[1] - S[1], C[0] - S[0]), kDomu);
     }, { layer: 'world' });
     if (/[?&]hra=jezisek\b/.test(location.search)) window.izoNadilka = () => st;   // zkoušení: stav kola (jen s ?hra=jezisek)
     return hra;
