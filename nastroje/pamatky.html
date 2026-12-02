@@ -354,6 +354,19 @@ $('#hledat').oninput = (ev) => { hledat = ev.target.value; vykresli(); };
 { // proklik z mapy (#adresa=…&nazev=…): předvyplní formulář Přidat a vyfiltruje seznam, ať je vidět, jestli už stavba je
   const h = new URLSearchParams(location.hash.slice(1)), adr = h.get('adresa');
   if (adr) { const f = $('#pridat'); f.adresa.value = adr; if (h.get('nazev')) f.nazev.value = h.get('nazev'); $('#hledat').value = hledat = adr; history.replaceState(null, '', location.pathname); }
+  // #…&premodelovat=1 (tlačítko Přemodelovat v kartě budovy): stavbu s touto adresou zařadí znovu do fronty, jinak ji přidá;
+  // fronta zůstává, jak je (pozastavená se nespustí), schvaluje dál jen uživatel
+  if (h.get('premodelovat') === '1' && (adr || h.get('oid'))) { premodeluj(adr || '', h.get('nazev') || '', h.get('oid') || ''); history.replaceState(null, '', location.pathname); }
+}
+async function premodeluj(adresa, nazev, oid) {
+  const m = $('#pridat-msg'), K = 'Přemodelovat (požadavek z mapy): projdi znovu podklady a model podle nich zpřesni.';
+  m.className = 'msg'; m.textContent = 'Zařazuji do fronty…';
+  await obnov(true);
+  const e = S.stavby.find((x) => (oid && (x.oids || []).includes(oid)) || (adresa && (x.adresa || '').toLowerCase() === adresa.toLowerCase()));
+  const r = await (e ? post('zarad', { slug: e.slug, komentar: K }) : post('pridat', { adresa, oid, nazev, poznamka: K })).catch(() => null);
+  const o = r && await r.json().catch(() => ({}));
+  if (r?.ok) { m.textContent = `${e ? 'Znovu ve frontě' : 'Přidáno do fronty'}: ${e?.slug || o.slug}${S.fronta.bezi ? '' : ' (fronta je pozastavená, spusť ji tlačítkem nahoře)'}`; $('#pridat').reset(); obnov(true); }
+  else { m.className = 'msg err'; m.textContent = o?.chyba || 'Zařazení selhalo.'; }
 }
 $('#pridat').onsubmit = async (ev) => {
   ev.preventDefault();

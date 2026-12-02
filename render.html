@@ -1203,6 +1203,11 @@ function pamModely(W, R, X) {
   }
   // koleje (prep: scene.lines.rail, osa s terénem; štěrkové lože je v textuře): betonové pražce po 0,6 m a dvě kolejnice (rozchod 1435 mm)
   {
+    const band = (x0, y0, z0, x1, y1, z1, w, b, t0, t1, col) => {   // svislý pás podél úseku od výšky b do t nad osou (stojina kolejnice)
+      const len = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / len * w / 2, ny = (x1 - x0) / len * w / 2, aw = [0, 1, 1, 0], A = tv;
+      pushQuad(L, A(x0 + nx, y0 + ny, z0 + b), A(x1 + nx, y1 + ny, z1 + b), A(x1 + nx, y1 + ny, z1 + t1), A(x0 + nx, y0 + ny, z0 + t0), col, aw);
+      pushQuad(L, A(x1 - nx, y1 - ny, z1 + b), A(x0 - nx, y0 - ny, z0 + b), A(x0 - nx, y0 - ny, z0 + t0), A(x1 - nx, y1 - ny, z1 + t1), col, aw);
+    };
     const SLP = SEASON_ID === 3 ? [0.84, 0.86, 0.90] : [0.60, 0.58, 0.55], RW = [0.27, 0.25, 0.24], RT = SEASON_ID === 3 ? [0.62, 0.63, 0.66] : [0.74, 0.72, 0.68];
     for (const pl of scene.lines.rail || []) {
       let d0 = 0.3;                                    // pražce navazují přes body osy

@@ -56,7 +56,10 @@ pamatky/render_mapa.sh                                # 7. render čtverců se s
    (`sestav.py --adresa`) nebo kandidáta a dashboard sám projde podklady → model (`claude -p`, role modelář, smí měnit
    jen `pamatky/<slug>.js` a své podklady) → náhled → snímky; průběh a výpis běhu jsou v kartě. Fronta je po startu
    serveru pozastavená (model spotřebuje limit předplatného), **Spustit frontu** ji rozjede. Předělat s komentářem
-   pošle stavbu do fronty znovu. Souběžní modeláři: `IZO_MODELARU=2 npm run pamatky` (nejvýš 3).
+   pošle stavbu do fronty znovu. **Z mapy:** v lokálním náhledu (`npm run nahled`) má karta budovy odkaz
+   🏛 Přemodelovat: otevře dashboard a ten stavbu sám přidá (podle adresy, dům bez adresy podle id budovy,
+   `sestav.py --oid`), nebo ji znovu zařadí do fronty; pozastavenou frontu nespustí. 🏛 Do památek jen předvyplní adresu.
+   Souběžní modeláři: `IZO_MODELARU=2 npm run pamatky` (nejvýš 3).
    **Nastavení `claude -p`** (jednou): nainstalujte Claude Code (https://code.claude.com/docs/en/setup, např.
    `curl -fsSL https://claude.ai/install.sh | bash`, na Windows `irm https://claude.ai/install.ps1 | iex`), přihlaste se
    `claude auth login` (předplatné Pro/Max nebo API klíč) a ověřte `claude auth status`. Dashboard stav ukáže v nápovědě

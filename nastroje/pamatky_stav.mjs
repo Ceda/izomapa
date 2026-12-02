@@ -33,7 +33,7 @@ export function prehled(root, fronta) {
     const js = path.join(P, `${slug}.js`), snimky = mtime(path.join(D, 'img', `${slug}_po.jpg`));
     const { sekce, stitek } = stavStavby({ json, maJs: fs.existsSync(js), jsMtime: mtime(js), snimkyMtime: snimky, rozhodnuti: roz[slug], vMape: schvalene.has(slug), fronta: fr[slug] });
     pocty[sekce] = (pocty[sekce] || 0) + 1;
-    stavby.push({ ...dash[slug], slug, nazev: json.nazev, skupina: json.skupina, lat: json.lat, lon: json.lon, adresa: json.adresa,
+    stavby.push({ ...dash[slug], slug, nazev: json.nazev, skupina: json.skupina, lat: json.lat, lon: json.lon, adresa: json.adresa, oids: json.oids || [],
       sekce, stitek, rozhodnuti: roz[slug] || null, fronta: fr[slug] || null, snimky: Math.round(snimky) });
   }
   return { stavby, pocty };

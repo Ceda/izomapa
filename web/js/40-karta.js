@@ -1,5 +1,4 @@
   // ---------- karta ----------
-  const ROOF = { flat: 'plochá', gabled: 'sedlová', hipped: 'valbová', pyramidal: 'stanová' };
   function showCard({ title, text, rows, lon, lat, k, link, linkText, target, odkazy, fotky, anon }) {
     $('cardTitle').textContent = title; if (!anon) st('b', title);   // anon: budova bez jména, vybrané místo
     if (k && !(LAYERS.find((l) => l.key === k) || {}).status?.startsWith('hotovo')) { const t = document.createElement('span'); t.className = 'wip-tag'; t.textContent = 'Rozpracováno'; $('cardTitle').append(' ', t); }
@@ -35,6 +34,7 @@
       s.href = `https://mapy.cz/letecka?x=${lon.toFixed(6)}&y=${lat.toFixed(6)}&z=19`; s.textContent = 'Letecký snímek';
       links.append(a, s);
     }
+    for (const o of odkazy || []) { const a = document.createElement('a'); a.href = o.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = o.text; links.append(a); }
     $('card').style.transform = '';
     $('card').hidden = false;
     $('report').hidden = !HLASENI || !geo;
@@ -78,9 +78,10 @@
     const nm = pl ? pl.name : b.name;
     const story = (pl && pl.text) || b.text || (nm && placeByName[nm] ? placeByName[nm].text : null);
     const title = nm || b.cls[0].toUpperCase() + b.cls.slice(1);
-    // lokální náhled: proklik do dashboardu památek (npm run pamatky), předvyplní adresu
-    const adr = (b.addr || [])[0], dev = DEV && adr ? [{ text: '🏛 Do památek (lokálně)', url: `http://127.0.0.1:8792/#adresa=${encodeURIComponent(adr)}${nm ? `&nazev=${encodeURIComponent(nm)}` : ''}` }] : [];
-    showCard({ title, anon: !nm, text: story, lon: b.lon, lat: b.lat, k: b.k, odkazy: [...(pl?.odkazy || []), ...dev], fotky: pl?.fotky, rows: [
+    // lokální náhled: proklik do dashboardu památek (npm run pamatky); Přemodelovat stavbu rovnou přidá nebo znovu zařadí do fronty
+    const adr = (b.addr || [])[0], pu = `http://127.0.0.1:8792/#adresa=${encodeURIComponent(adr || '')}${nm ? `&nazev=${encodeURIComponent(nm)}` : ''}`;
+    const odkazy = DEV && (adr || b.oid) ? [{ text: '🏛 Přemodelovat (lokálně)', url: `${pu}${b.oid ? `&oid=${encodeURIComponent(b.oid)}` : ''}&premodelovat=1` }, ...(adr ? [{ text: '🏛 Do památek (lokálně)', url: pu }] : [])] : [];
+    showCard({ title, anon: !nm, text: story, lon: b.lon, lat: b.lat, k: b.k, odkazy: [...(pl?.odkazy || []), ...odkazy], fotky: pl?.fotky, rows: [
       ['Adresa', (b.addr || []).join(', ')], ['Typ', nm ? b.cls : null],
     ] });
     setReport(b.oid ? 'b:' + b.oid : b.id, [title, (b.addr || [])[0]].filter(Boolean).join(', '), b.lon, b.lat);

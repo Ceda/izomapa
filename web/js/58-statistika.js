@@ -1,5 +1,5 @@
   // ---------- anonymní souhrnná statistika ("statistika": true v mesto.json) ----------
-  // Prohlížeč jen sčítá (bez cookies, bez ID) a součty pošle jednou při odchodu na /api/stat. #heat=30 = heatmapa pro správce.
+  // Prohlížeč jen sčítá (bez cookies, bez ID) a součty pošle při odchodu (a po každé půlhodině) na /api/stat. #heat=30 = heatmapa pro správce.
   $('statNote').hidden = !{{STATISTIKA}};
   var STAT = { d: {}, act: Date.now(), sec: 0, bucket: null, off: !{{STATISTIKA}} || /heat/.test(location.hash) || navigator.webdriver };
   function st(t, k, n = 1) { if (!STAT || STAT.off || !k) return; const o = STAT.d[t] || (STAT.d[t] = {}); k = String(k).slice(0, 80); o[k] = (o[k] || 0) + n; }
@@ -37,9 +37,9 @@
     addEventListener('pagehide', flush);
   }
   // správce: #heat=30 (dní, 0 = vše) přihlásí heslem z /api/stat a ukáže heatmapu prohlížených míst a nejčastější položky
-  const heatDni = (location.hash.match(/heat=(\d+)/) || [])[1];
+  const heatDni = {{STATISTIKA}} ? (location.hash.match(/heat=(\d+)/) || [])[1] : undefined;
   // #heat připsaný do adresy otevřené mapy stránku nenačte znovu, tak ji načíst
-  addEventListener('hashchange', () => { if (heatDni === undefined && /heat=\d+/.test(location.hash)) location.reload(); });
+  if ({{STATISTIKA}}) addEventListener('hashchange', () => { if (heatDni === undefined && /heat=\d+/.test(location.hash)) location.reload(); });
   if (heatDni !== undefined) fetch(`api/stat?dni=${heatDni}`, { cache: 'no-store' }).then((r) => r.ok ? r.json() : Promise.reject(r.status)).then((S) => {
     const cv = document.createElement('canvas'); cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5';
     $('osd').append(cv);

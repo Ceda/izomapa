@@ -13,6 +13,7 @@ from nastroje.tabulky import radky
 from nastroje.zastavky import nastupiste_pas, pristresky
 from nastroje.budovy import karta, vychozi_zdi
 from nastroje.tenis import tenis_mrizka
+from numpy.lib.stride_tricks import sliding_window_view
 
 DATA = sys.argv[1] if len(sys.argv) > 1 else 'data'
 CHUNK = tuple(int(v) for v in sys.argv[2].split(',')) if len(sys.argv) > 2 else (0, 0)
@@ -146,8 +147,7 @@ def dem_sampler():
         big[(y - ys[0]) * 256:(y - ys[0] + 1) * 256, (x - xs[0]) * 256:(x - xs[0] + 1) * 256] = a
     # oprava zdrojových dat: Terrarium má na švech dlaždic SRTM (např. poledník 15° v. d.) úzké pruhy o desítky metrů níž
     # -> body výrazně pod mediánem okolí 7 × 7 se nahradí mediánem (skutečné rokle mají šířku víc pixelů a zůstanou)
-    from numpy.lib.stride_tricks import sliding_window_view as _sw
-    med = np.median(_sw(np.pad(big, 3, mode='edge'), (7, 7)), axis=(2, 3))
+    med = np.median(sliding_window_view(np.pad(big, 3, mode='edge'), (7, 7)), axis=(2, 3))
     pit = big < med - 12
     big = np.where(pit, med, big)
     if pit.any(): print('oprava terénu (pruhy ve zdrojových datech)', int(pit.sum()), 'bodů')
@@ -174,7 +174,6 @@ NE = N + 2 * MS
 RE = HALF + MS * STEP
 gx, gy = np.meshgrid(np.linspace(-RE, RE, NE), np.linspace(RE, -RE, NE))
 HX = dem(gx, gy)
-from numpy.lib.stride_tricks import sliding_window_view
 _hook('terrain')
 HX = sliding_window_view(np.pad(HX, 1, mode='edge'), (3, 3)).mean(axis=(2, 3))
 HMIN = HREF; HX = HX - HMIN              # společná výška pro všechny čtverce
@@ -1152,14 +1151,20 @@ def density(pt, r=70.0):
     return float(barea[[i for i in bcent.query(q) if q.contains(bcent.geometries[i])]].sum()) / q.area
 
 
-def group_med(pb, med):
-    """společná změřená výška navazujících sekcí"""
+def _group(pb):
+    """indexy navazujících budov (do 0,8 m od sebe, nejvýš 60)"""
     seen, todo = set(), [i for i in btree.query(pb) if bpolys[i].intersects(pb)]
     while todo and len(seen) < 60:
         i = todo.pop()
         if i in seen: continue
         seen.add(i); q = bpolys[i].buffer(0.8)
         todo += [j for j in btree.query(q) if j not in seen and bpolys[j].intersects(q)]
+    return seen
+
+
+def group_med(pb, med):
+    """společná změřená výška navazujících sekcí"""
+    seen = _group(pb)
     v = [bdmp[i] for i in seen if bdmp[i]]
     return float(np.median(v)) if v else med
 
@@ -1172,12 +1177,7 @@ def rect_dims(p):
 
 def group_key(pb):
     """klíč skupiny navazujících budov (nejmenší souřadnice) – stejná barva sekcí jednoho domu ve všech čtvercích"""
-    seen, todo = set(), [i for i in btree.query(pb) if bpolys[i].intersects(pb)]
-    while todo and len(seen) < 60:
-        i = todo.pop()
-        if i in seen: continue
-        seen.add(i); q = bpolys[i].buffer(0.8)
-        todo += [j for j in btree.query(q) if j not in seen and bpolys[j].intersects(q)]
+    seen = _group(pb)
     m = min((bpolys[i].bounds[0], bpolys[i].bounds[1]) for i in seen)
     return wkey(*m)
 
@@ -1551,12 +1551,13 @@ for d in DOMS:
         binfo.append({'id': bid, 'oid': d['name'], 'name': d['name'], 'cls': sp.get('cls', 'dominanta'),
                       'floors': None, 'h': round(float(th_), 1), 'roof': 'cone', 'addr': [], 'lon': round(float(d['lon']), 6), 'lat': round(float(d['lat']), 6),
                       'ring': ring, 'top': round(g + th_, 2), 'base': round(g - 0.6, 2)})
-# komíny a chladicí věže z OSM (nastroje/kominy.py), vzhled jednotlivých v assets/upresneni.json: "kominy": [{"lat", "lon", "wc", "pr"}]
+# komíny a chladicí věže z OSM (nastroje/kominy.py), vzhled jednotlivých v assets/upresneni.json: "kominy": [{"lat", "lon", "wc", "pr", "skryt"}]
 for k_ in (json.load(open('assets/kominy.json', encoding='utf-8')) if os.path.exists('assets/kominy.json') else []):
     x, y = to_local(k_['lon'], k_['lat'])
     if not EXT_P.contains(Point(x, y)): continue
     own = AREA.contains(Point(x, y)); g = float(ground(x, y)); h_ = float(k_['h'])
     vz = next((q for q in UP.get('kominy', []) if math.dist((x, y), to_local(q['lon'], q['lat'])) < 20), {})
+    if vz.get('skryt'): continue                         # např. vysílač, který kreslí vlastní model dominanty
     vez = k_['k'] == 'vez'; dr = {'vez': 'v', 'stozar': 'm', 'nadrz': 't', 'rozhledna': 'r'}.get(k_['k'], 'c')
     rp = k_.get('r') or {'v': 10.0, 'm': 2.5, 't': 5.0, 'r': 3.2, 'c': max(2.5, h_ * 0.045)}[dr]
     wc = list(vz.get('wc', {'v': [176, 172, 160], 'm': [184, 188, 192], 't': [186, 184, 176], 'r': [176, 112, 62]}.get(dr, [168, 162, 150])))
@@ -1605,7 +1606,6 @@ if hk:
                 if np.linalg.norm(e1) < np.linalg.norm(e2): e1, e2 = e2, e1
                 hq['parts'] = [[round(o.centroid.x, 2), round(o.centroid.y, 2), round(math.atan2(e1[1], e1[0]), 4), round(float(np.linalg.norm(e1)), 2), round(float(np.linalg.norm(e2)), 2)]]
                 hq['r'] = 'hipped'; hq['rh'] = round(min(np.linalg.norm(e2) / 2 * math.tan(math.radians(40)), 7), 2)
-                hq['e'] = round(hq['e'] - 0.0, 2)
             print('velitelství kasáren', hq['id'])
 print('budov', len(buildings), 'z toho od sousedů', sum(1 for b in buildings if b.get('gh')), 'komínů', len(chimneys))
 
@@ -2147,7 +2147,7 @@ json.dump({'chunk': CHUNK, 'center': [CX, CY], 'half': HALF, 'step': STEP, 'n': 
            **({'sport': [[round(float(v), 2) for v in q[:5]] + [q[5]] for q in SPORT]} if SPORT else {}),
            'xmas': xmas, 'rinks': rinks, 'stalls': stalls,
            'play': [[round(float(x), 2), round(float(y), 2), round(float(ground(x, y)), 2), round(a, 3), t] for x, y, a, t in play],
-           'bridges': [{'p': run, 'w': D[4], 'k': D[5], 'c': D[6], 'wtr': D[8] if len(D) > 8 else 0} for D in DECKS if D[0].intersects(EXT)
+           'bridges': [{'p': run, 'w': D[4], 'k': D[5], 'c': D[6], 'wtr': D[8]} for D in DECKS if D[0].intersects(EXT)
                        for run in deck_runs([[*q, round(float(g_), 2)] for q, g_ in zip(deck_line(D), D[3])])]},
           open(f'{OUT}/scene.json', 'w'), separators=(',', ':'))
 
@@ -2329,8 +2329,6 @@ print('železničních přejezdů', sum(len(g_.get('j', [])) for g_ in graph))
 sys.path.insert(0, 'nastroje'); import kruhace as _kr
 _kr.oznac(graph, _ring_lines)   # kruhový objezd: kusy okruhu ('rb') a vjezdy, které dávají přednost ('y')
 print('vjezdů na kruhový objezd', sum(len(g_.get('y', [])) for g_ in graph))
-stops = [{'name': sname(r), 'x': r.geom.x, 'y': r.geom.y} for _, r in inf.iterrows()
-         if r['class'] == 'bus_stop' and AREA.contains(r.geom) and sname(r)]
 def zline(l):
     l = l.segmentize(3.0); xs_, ys_ = np.array(l.coords).T
     return [[round(x, 1), round(y, 1), round(float(z), 1)] for x, y, z in zip(xs_, ys_, ground(xs_, ys_))]
@@ -2340,7 +2338,7 @@ for _, r in wat.iterrows():
     if g.is_empty: continue
     if g.geom_type in ('Polygon', 'MultiPolygon'):
         for p in polys(g):
-            if p.area > 15: water_out['ponds'].append(zline(p.exterior) + ([] if r['class'] != 'swimming_pool' else []))
+            if p.area > 15: water_out['ponds'].append(zline(p.exterior))
     elif (r['class'] == 'river' or (r['class'] == 'stream' and POTOKY)) and not podzemni(r):
         water_out['streams'] += [zline(l) for l in lines(_mimo_vodu(g))]
 piste_out = []                                 # pro lyžaře v prohlížeči: vždy shora dolů
@@ -2354,11 +2352,9 @@ tram_out = [zline(q) for l in TRAM for q in lines(l.intersection(AREA)) if q.len
 _tt = shapely.STRtree(TRAM) if TRAM else None
 tstop_out = [[round(r.geom.x, 1), round(r.geom.y, 1), sname(r)] for _, r in inf.iterrows() if _tt is not None and r['class'] == 'stop_position'
              and r.geom.geom_type == 'Point' and sname(r) and AREA.contains(r.geom) and len(_tt.query(r.geom.buffer(4)))]
-walk_out = [zline(l) for l, w, c, n in all_lines if c in ('footway', 'path', 'pedestrian', 'cycleway') and l.intersects(AREA)
-            for l in [l.intersection(AREA)] if l.geom_type == 'LineString' and l.length > 8]
-json.dump({'buildings': binfo, 'chimneys': chimneys, 'streets': street_out, 'roads': graph, 'stops': stops, 'water': water_out, 'walks': walk_out, 'pistes': piste_out, 'trams': tram_out, 'tstops': tstop_out,
+json.dump({'buildings': binfo, 'chimneys': chimneys, 'streets': street_out, 'roads': graph, 'water': water_out, 'pistes': piste_out, 'trams': tram_out, 'tstops': tstop_out,
            'decks': [{'p': deck_line(D), 'w': D[4]} for D in DECKS if D[5] != 'foot' and AREA.intersects(D[0])],
-           'lamps': props['lamp'], 'ground_small': [[round(float(ground(x, y)), 1) for x in np.linspace(-HALF, HALF, 81)]
+           'ground_small': [[round(float(ground(x, y)), 1) for x in np.linspace(-HALF, HALF, 81)]
                                                      for y in np.linspace(HALF, -HALF, 81)]},
           open(f'{OUT}/info_src.json', 'w', encoding='utf-8'), separators=(',', ':'), ensure_ascii=False)
 print('hotovo')
