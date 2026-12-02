@@ -59,7 +59,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     root = Path(ctx['assets_dir']).resolve().parent
     adr = root / 'data_all/address.parquet'
     import pyarrow.parquet as pq
-    if not adr.is_file() or 'street' not in pq.read_schema(adr).names:
+    if not adr.is_file() or not {'street', 'postal_city'} <= set(pq.read_schema(adr).names):
         print('jezisek: chybí adresy s ulicemi (data_all/address.parquet), doplněk vypnutý')
         return False
     import geo

@@ -47,8 +47,8 @@
         stav = f;
         const akt = Izomapa.getLib('aktuality'), hraj = spust ? [{ text: 'Hrát', klik: spust }] : [];
         if (!akt) return;
-        if (f === 'vecer-pred') akt.nastav(ID, { ikona: '🔔', text: `Dnes od ${D.od} naděluje Ježíšek. Pomoz mu roznést dárky:`, odkazy: hraj });
-        else if (f === 'vecer') akt.nastav(ID, { ikona: '🔔', text: 'Ježíšek právě naděluje, ukaž mi ho:',
+        if (f === 'vecer-pred') akt.nastav(ID, { ikona: '🔔', text: `Dnes od ${D.od} naděluje Ježíšek.${spust ? ' Pomoz mu roznést dárky:' : ''}`, odkazy: hraj });
+        else if (f === 'vecer') akt.nastav(ID, { ikona: '🔔', text: `Ježíšek právě naděluje${casti.length ? ', ukaž mi ho:' : '.'}`,
           odkazy: casti.map((n, gi) => ({ text: n, klik: () => nahraj().then((l) => l?.ukaz(gi)) })) });
         else if (f === 'advent' && spust) akt.nastav(ID, { ikona: '🎁', text: 'Pomoz Ježíškovi roznést dárky podle dopisů dětí:', odkazy: hraj });
         else akt.nastav(ID, null);

@@ -31,7 +31,9 @@
   function start(J) {
     const { api, D } = J, toImg = api.toImg, gz = api.gz;
     let U = null, st = null, pohled = null;
-    fetch(`doplnky/${ID}/domy.json?${D.otisk}`).then((r) => (r.ok ? r.json() : null)).then((d) => { U = d?.u?.length ? d.u : []; }).catch(() => { U = []; });
+    let chyba = '';
+    fetch(`doplnky/${ID}/domy.json?${D.otisk}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((d) => { U = d?.u || []; if (!U.length) chyba = 'Na téhle mapě nejsou adresy s ulicemi, nadílka tu nejde.'; })
+      .catch(() => { U = []; chyba = 'Dopisy se nepodařilo stáhnout, zkus to znovu později.'; });
     // okno = adresní bod (uvnitř domu) posunutý ke kameře, dokud ho dům nezakrývá; null = zatím nevíme (dlaždice se načítají)
     const kamera = (() => { const a = toImg(0, 0, 0), x = toImg(1, 0, 0), y = toImg(0, 1, 0), det = (x[0] - a[0]) * (y[1] - a[1]) - (y[0] - a[0]) * (x[1] - a[1]);
       const w = [-(y[0] - a[0]) / det, (x[0] - a[0]) / det], n = Math.hypot(...w); return [w[0] / n, w[1] / n]; })();   // svět → obrazovka dolů
@@ -53,15 +55,9 @@
       novyDopis();
     };
     // pohled návštěvníka: zima, jasno, soumrak; po konci zpátky
-    const nocNa = (f) => { const n = $('#night'), v = Math.round(f * 100); if (n && +n.value !== v) { n.value = v; n.dispatchEvent(new Event('input')); } };
-    const ulozPohled = () => ({ s: $('[data-s][aria-pressed="true"]')?.dataset.s, w: $('[data-w][aria-pressed="true"]')?.dataset.w, n: $('#night')?.value,
-      rt: $('#realTime')?.checked, rw: $('#realWeather')?.checked });
-    const vratPohled = (p) => {
-      if (!p) return;
-      if (p.s) $(`[data-s="${p.s}"]`)?.click(); if (p.w) $(`[data-w="${p.w}"]`)?.click();
-      if (p.n != null) nocNa(p.n / 100);
-      for (const [id, v] of [['realTime', p.rt], ['realWeather', p.rw]]) { const e = $('#' + id); if (e && v && !e.checked) { e.checked = true; e.dispatchEvent(new Event('change')); } }
-    };
+    // přes setEnvironment: na rozdíl od klikání do panelu neuloží „skutečný čas“ jako vypnutý ani nepřipíchne vzhled do odkazu
+    const nocNa = (f) => { if (Math.round(api.getEnvironment().night * 100) !== Math.round(f * 100)) api.setEnvironment({ night: f }); };
+    const vratPohled = (p) => p && api.setEnvironment({ season: p.season, weather: p.weather, realWeather: p.realWeather, realTime: p.realTime, ...(p.realTime ? {} : { night: p.night }) });
 
     const hra = api.getLib('minihra').create(api, {
       id: ID, ikona: '🎁', nazev: 'Ježíškova nadílka', napoveda: 'Ilustrační hra: dopis řekne ulici, dům najdeš podle svíčky v okně. Zvoň, jen když z okna nikdo nekouká. Esc konec.',
@@ -69,7 +65,7 @@
       popis: () => { const b = hra.best(); return `Roznes dárky podle dopisů dětí do 18:00, ať tě nikdo nevidí.${b ? ` Rekord ${b} b.` : ''}`; },
       kdy: 'Jen v adventu (1. 12.–6. 1.).', dostupna: J.dostupna, zebricek: { tabulka: `nadilka-${J.rok()}` },
       souhrn: () => (st ? `Dárků ${st.darky}, ${st.body} b, rekord ${hra.best(st.body)} b.` : ''),
-      onStart() { pohled = ulozPohled(); $('[data-s="winter"]')?.click(); $('[data-w="clear"]')?.click(); nocNa(0.3); st = null; },
+      onStart() { pohled = api.getEnvironment(); api.setEnvironment({ season: 'winter', weather: 'clear', night: 0.3 }); st = null; },
       onStop() { st = null; pustKnipl(); vratPohled(pohled); pohled = null; },
     });
 
@@ -134,7 +130,7 @@
 
     api.onFrame((ctx, view) => {
       if (!hra.active || !U) return;
-      if (!U.length) { hra.hint('Na téhle mapě nejsou adresy s ulicemi, nadílka tu nejde.'); return; }
+      if (!U.length) { if (chyba) { hra.hint(chyba); chyba = ''; } return; }
       if (!st) { zacni(); return; }
       const dt = Math.min(0.1, view.dt || 0), K = hra.keys;
       if (!st.konec) {
@@ -149,19 +145,19 @@
         if (K.action) {
           if (dd > BLIZKO * 2.5) { if (!st.zvon) zprava('Tady nikdo dopis nepsal. Hledej svíčku v okně.'); st.zvon = 0.01; }
           else if (k && st.zvon >= 0) {                  // dítě u okna: viděli tě
-            st.chyt++; st.darky = Math.max(0, st.darky - 1); st.body = Math.max(0, st.body - 10); hra.drz('action', false);
+            st.chyt++; if (st.darky) { st.darky--; st.hotovo.pop(); } st.body = Math.max(0, st.body - 10); hra.drz('action', false);
             zprava('Málem tě viděli! Dárek se ztratil, dítě napsalo nový dopis.'); novyDopis();
           } else if (dd <= BLIZKO) {
             st.zvon += dt;
             if (st.zvon >= ZVONIT) {
-              st.darky++; st.body += body(st.t - st.td); if (st.okno) st.hotovo.push(st.okno); hra.drz('action', false);
+              st.darky++; st.body += body(st.t - st.td); st.hotovo.push(st.okno || st.d.dum); hra.drz('action', false);
               zprava(`Naděleno! ${d.jmeno} dostane ${d.darek}.`); novyDopis();
             }
           } else if (!st.zvon) { zprava('Blíž k oknu se svíčkou.'); st.zvon = 0.01; }
         } else st.zvon = 0;
         if (st.t >= DELKA) {
           st.konec = true; hra.drz('action', false); hra.best(st.body);
-          hra.hint(`18:00, Štědrovečerní večeře. Rozneseno: ${st.darky} ${st.darky === 1 ? 'dárek' : st.darky < 5 && st.darky ? 'dárky' : 'dárků'}, ${st.body} b. Znovu = nová nadílka.`);
+          hra.hint(`18:00, štědrovečerní večeře. Rozneseno: ${st.darky} ${st.darky === 1 ? 'dárek' : st.darky < 5 && st.darky ? 'dárky' : 'dárků'}, ${st.body} b. Znovu = nová nadílka.`);
           if (st.body > 0) hra.vysledek(st.body, { tabulka: `nadilka-${J.rok()}`, tez: ['nadilka'] });
         }
       } else if (hra.pressed('action')) { st = null; return; }
@@ -172,7 +168,7 @@
       const scr = (x, y, z) => { const ip = toImg(x, y, z); return [ox + ip[0] * sx, oy + ip[1] * sx]; };
       // okno z dopisu: svíčka, za ní občas silueta dítěte; nadělené domy svítí dál
       if (!st.okno && Math.hypot(st.d.dum[0] - st.x, st.d.dum[1] - st.y) < 150) st.okno = okno(st.d.dum);   // až zblízka: data domů čtverce už jsou načtená
-      for (const w of st.hotovo) { const W = scr(w[0], w[1], gz(w[0], w[1]) + 2.5); glow(ctx, W[0], W[1], 14 * u, '255,206,120', 0.6 * noc + 0.2); }
+      for (const w of st.hotovo) { const W = scr(w[0], w[1], gz(w[0], w[1]) + 2.5); if (W[0] < -50 || W[1] < -50 || W[0] > ctx.canvas.width + 50 || W[1] > ctx.canvas.height + 50) continue; glow(ctx, W[0], W[1], 14 * u, '255,206,120', 0.6 * noc + 0.2); }
       const k = kouka(st.ks, st.t - st.td), dd = Math.hypot(st.d.dum[0] - st.x, st.d.dum[1] - st.y);
       if (st.okno && !st.konec) {
         const [wx, wy] = st.okno, W = scr(wx, wy, gz(wx, wy) + 2.5), f = 0.7 + 0.3 * Math.sin(view.now / 90 + Math.sin(view.now / 37));
