@@ -39,7 +39,7 @@
           id: ID, ikona: '🎁', nazev: 'Ježíškova nadílka', skript: `doplnky/${ID}/jezisek_hra.js?${D.otisk}`,
           popis: 'Roznes dárky podle dopisů dětí, ať tě nikdo nevidí. Do 18:00 musí být hotovo.',
           dostupna: Izomapa.getLib(ID).dostupna, kdy: 'Jen v adventu (1. 12.–6. 1.).',
-          zebricek: { tabulka: `nadilka-${rokAdventu(ted())}` },
+          zebricek: { tabulka: `nadilka-${rokAdventu(ted())}`, fmt: (v) => `${v} b` },
         });
         if (f === 'vecer') nahraj().then((l) => { if (l) l.akt = true; });
         else if (lib) lib.akt = false;
