@@ -238,7 +238,13 @@
   // externí hra: jen dlaždice v nabídce s odkazem ven (o = { id, ikona, nazev, popis, url: 'https://…' })
   const odkaz = (api, o) => { if (/^https:\/\//.test(o.url || '')) zaregistruj(api, null, o); };
   // líná hra: dlaždice hned, kód (o.skript) se stáhne až po Hrát nebo s ?hra=<id>; skript zavolá create se stejným id
-  const lina = (api, o) => { if (!o.skript || hry.some((h) => h.o.id === o.id)) return; zaregistruj(api, null, o); if (hraUrl === o.id) nahraj(o); };
+  // vrátí spust(): stáhne a spustí hru (odkaz z lišty aktualit apod.)
+  const lina = (api, o) => {
+    const spust = () => { const h = hry.find((x) => x.o.id === o.id); if (h?.hra) h.hra.start(); else if (h) nahraj(h.o); };
+    if (!o.skript || hry.some((h) => h.o.id === o.id)) return spust;
+    zaregistruj(api, null, o); if (hraUrl === o.id) nahraj(o);
+    return spust;
+  };
 
   Izomapa.registerLib('minihra', {
     create, odkaz, lina, ikona: (id) => hry.find((h) => h.o.id === id)?.o.ikona,
