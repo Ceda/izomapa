@@ -173,7 +173,7 @@
         if (!G.konec) krok(G, Math.min(view.dt, 0.1), env, P.A, P.V); else G.t += view.dt;
         if (G.konec && !byl) {
           G.konecT = G.t; hra.best(G.body); if (G.body) hra.vysledek(G.body); zivi?.konec();
-          napis(`${G.konec} Body ${G.body}. Klikni nebo mezerník = nové kolo, Esc konec.`);
+          napis(`${G.konec} Body ${G.body}.${matchMedia('(max-width:640px)').matches ? '' : ' Klikni nebo mezerník = nové kolo, Esc konec.'}`);   // telefon: kolo začne tlačítko, hint má jen 2 řádky
         } else if (!G.konec) napis(G.plavci.some((s) => s.st === 'topi') ? 'Někdo se topí! Klikni na něj.' : NAP);
         ukazPult(!!G.konec);
         if (!G.konec) zivi?.posli({ hra: ID, x: P.x, y: P.y, smer: Math.atan2(P.dy, P.dx), v: 0 });   // ostatním: plavčík na stanovišti

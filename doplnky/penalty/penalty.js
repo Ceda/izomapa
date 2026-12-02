@@ -145,7 +145,7 @@
           hud(`${hlaska} · góly ${golu}/${kopu}`);
         } else if (faze === 'po' && t - t0 > 1.8) {
           if (kopu < 5) { faze = 'miri'; sila = 0; hlaska = ''; }
-          else { faze = 'konec'; hlaska = `${golu}/5`; hud(`Konec: ${golu} z 5 · rekord ${hra.best(golu)} · mezerník = nová série`); hra.vysledek(golu); zivi?.konec(); }
+          else { faze = 'konec'; hlaska = `${golu}/5`; hud(`Konec: ${golu} z 5 · rekord ${hra.best(golu)}${matchMedia('(max-width:640px)').matches ? '' : ' · mezerník = nová série'}`); hra.vysledek(golu); zivi?.konec(); }
         } else if (faze === 'konec' && stisk('action')) serie();
         if (faze !== 'konec') { const [x, y] = W3(0, -11); zivi?.posli({ hra: ID, x, y, smer: Math.atan2(B.o[1], B.o[0]), v: 0 }); }   // ostatním: kopáč na pokutové značce
         ukazPult();

@@ -179,7 +179,7 @@
         if (s.konec) { if (hra.pressed('action')) s = null; }
         else if (t > posl.t + posl.d + 1) {
           const n = s.R.filter((e) => e.druh === 'nes').length;
-          s.konec = `Konec kola (${tydTxt(s.tyd)}): ${s.fot}/${n} fotek, ${s.body} b, rekord ${hra.best(s.body)}. Mezerník nebo Nové kolo = znovu.`;
+          s.konec = `Konec kola (${tydTxt(s.tyd)}): ${s.fot}/${n} fotek, ${s.body} b, rekord ${hra.best(s.body)}.${matchMedia('(max-width:640px)').matches ? '' : ' Mezerník nebo Nové kolo = znovu.'}`;   // telefon: bez popisku klávesy
           if (s.body > 0) hra.vysledek(s.body, { tabulka: `lochneska-${s.tyd}`, nadpis: tydTxt(s.tyd), tez: ['lochneska'] });
           zivi?.konec();
         }

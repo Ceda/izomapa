@@ -519,17 +519,18 @@
         const [fx, fy] = toImg(P.x * 0.6 + cf.x * 0.4, P.y * 0.6 + cf.y * 0.4, z);
         api.panTo(fx, fy + panOff / view.sx, undefined, false);   // spodek obrazovky zakrývá ovládání: hráč a splávek doprostřed zbytku
         const sk = `Úlovek ${G.n} ks, ${kg(G.sum)} kg · rekord ${kg(G.best)} kg · `;
-        const T = G.st === 'vesla' ? `${G.msg ? G.msg + ' ' : ''}Veslování: ↑ vpřed, ↓ zpět, ←→ zatáčení, mezerník zakotví.`
-          : now - G.t0 < 4 ? (winter ? 'Ilustrační rybaření na ledu: mezerník spustí nástrahu do díry a zasekne, ↑ nebo mezerník navíjí, Esc konec'
+        const m = matchMedia('(max-width:640px)').matches;   // telefon: bez popisků kláves, ovládá se tlačítky
+        const T = G.st === 'vesla' ? `${G.msg ? G.msg + ' ' : ''}${m ? 'Veslování: ▲▼ vpřed a zpět, ◀▶ zatáčení, Zakotvit.' : 'Veslování: ↑ vpřed, ↓ zpět, ←→ zatáčení, mezerník zakotví.'}`
+          : now - G.t0 < 4 ? (m ? (winter ? 'Ilustrační rybaření na ledu.' : 'Ilustrační rybaření: ryby berou hlavně u hejn (šplouchání).') : winter ? 'Ilustrační rybaření na ledu: mezerník spustí nástrahu do díry a zasekne, ↑ nebo mezerník navíjí, Esc konec'
           : 'Ilustrační rybaření: ryby berou hlavně u hejn (šplouchání), ←→ směr, ↑↓ délka, mezerník nahodí a zasekne, ↑ nebo mezerník navíjí, Esc konec')
-          : G.st === 'mir' ? (G.msg ? G.msg + ' ' : '') + (winter ? 'Mezerník spustí nástrahu do díry.' : `Nahození ${Math.round(G.cil.L)} m${G.cil.ok ? '' : ', tam je souš'}.`)
-            : G.st === 'hod' || G.st === 'ceka' ? (privlac(winter) ? 'Přívlač: drž ↑ a navíjej, dravec udeří za jízdy, pak hned zasekni.' : (G.navij ? 'Navíjíš splávek k sobě. ' : 'Čekáš na záběr, zasekni, až splávek zmizí. ') + (winter ? '(↓ navine zpět)' : '(↑↓ drž = navíjet)'))
+          : G.st === 'mir' ? (G.msg ? G.msg + ' ' : '') + (winter ? (m ? 'Spusť nástrahu do díry.' : 'Mezerník spustí nástrahu do díry.') : `Nahození ${Math.round(G.cil.L)} m${G.cil.ok ? '' : ', tam je souš'}.`)
+            : G.st === 'hod' || G.st === 'ceka' ? (privlac(winter) ? (m ? 'Přívlač: drž naviják, dravec udeří za jízdy, pak hned zasekni.' : 'Přívlač: drž ↑ a navíjej, dravec udeří za jízdy, pak hned zasekni.') : (G.navij ? 'Navíjíš splávek k sobě. ' : 'Čekáš na záběr, zasekni, až splávek zmizí. ') + (m ? '' : winter ? '(↓ navine zpět)' : '(↑↓ drž = navíjet)'))
               : G.st === 'kluje' ? 'Ryba okusuje… ještě ne!'
                 : G.st === 'zaber' ? 'ZÁBĚR! Zasekni!'
-                  : G.st === 'boj' ? (G.s.nap > 0.75 ? 'Povol, vlasec to nevydrží!' : 'Zdoláváš: drž mezerník nebo ↑, ale s přestávkami.')
-                    : `${G.msg} Mezerník: znovu, ←→ ${G.lodka ? 'zvednout kotvu' : 'jiné místo'}.`;
+                  : G.st === 'boj' ? (G.s.nap > 0.75 ? 'Povol, vlasec to nevydrží!' : (m ? 'Zdoláváš: drž naviják, ale s přestávkami.' : 'Zdoláváš: drž mezerník nebo ↑, ale s přestávkami.'))
+                    : (m ? `${G.msg} Znovu, nebo ◀▶ ${G.lodka ? 'zvednout kotvu' : 'jiné místo'}.` : `${G.msg} Mezerník: znovu, ←→ ${G.lodka ? 'zvednout kotvu' : 'jiné místo'}.`);
         if (sk + T !== G.hudT) { G.hudT = sk + T; hra.hud(G.hudT); }
-        const h = G.st === 'zaber' ? 'ZASEKNI! (mezerník)' : NAPOVEDA;
+        const h = G.st === 'zaber' ? (m ? 'ZASEKNI!' : 'ZASEKNI! (mezerník)') : NAPOVEDA;
         if (h !== G.hint) hra.hint(G.hint = h);
         ukazPult(G, winter);
       }, { layer: 'world' });
