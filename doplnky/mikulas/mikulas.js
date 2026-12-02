@@ -69,7 +69,7 @@
       const D = api.getPluginData(ID);
       if (!D || !D.otisk) return;
       const toImg = api.toImg, gz = api.gz, drawn = [], ZAK = new Map();
-      let G = null, nacteno = false, akt = TEST, kdy = 0, unsub = null, unsubClick = null, pop = null;
+      let G = null, skok = false, nacteno = false, akt = TEST, kdy = 0, unsub = null, unsubClick = null, pop = null;
       const PRG = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Prague', hourCycle: 'h23', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
       const hlidej = () => {                               // jednou za minutu: je večer 5. 12.? teprve pak stáhne trasy
         const p = Object.fromEntries(PRG.formatToParts(new Date()).map((q) => [q.type, +q.value]));
@@ -89,6 +89,10 @@
         const now = Date.now();
         if (now - kdy > 60000) { kdy = now; hlidej(); }
         if (!akt || !G || !layerOn('l-people')) return;
+        if (TEST && !skok) {                                // ?mikulas=1: jednou skočit na první skupinku zblízka
+          skok = true; const p = poloha(G[0], 0, now / 1000), ip = toImg(p.x, p.y, gz(p.x, p.y));
+          api.panTo(ip[0], ip[1], api.getView().zoom * 4 / view.sx, false); return;
+        }
         const u = Math.abs(toImg(0, 0, 1)[1] - toImg(0, 0, 0)[1]) * 0.1 * view.sx;   // bod 10 cm jako chodci
         if (u < 0.3) return;
         const t = now / 1000, P = palette(view.night), { sx, ox, oy } = view, list = [], noc = Math.min(1, view.night);
