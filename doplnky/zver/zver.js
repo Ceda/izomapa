@@ -51,6 +51,13 @@
     }
     return out;
   };
+  const EL = Math.tan(Math.PI / 6), R2 = Math.SQRT1_2;       // sklon pohledu (geo.EL); kamera od jihozápadu
+  // koruna mezi zvířetem a kamerou (jako zakryti v kempy): paprsek od hřbetu stoupá EL na metr, koruna od 40 % výšky stromu
+  const zakryte = (T, x, y, z) => T.some((q) => {
+    const dx = q[0] - x, dy = q[1] - y, d = -(dx + dy) * R2, lat = Math.abs(dx - dy) * R2, r = q[3] * (q[4] ? 0.35 : 0.45);
+    const zr = z + 0.8 + Math.max(d, 0) * EL;
+    return lat < r && d > -r && zr >= q[2] + 0.4 * q[3] && zr <= q[2] + q[3];
+  });
   // ---- kreslení
   const layerOn = (id) => { const e = document.getElementById(id); return !e || e.checked; };
   const TEST = new URLSearchParams(location.search).get('zver') === '1';
@@ -96,8 +103,9 @@
         CT.set(k, null);
         fetch(`doplnky/${ID}/${k}.json?${D.ctverce[k]}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
           if (!d || !CT.has(k)) return;
-          api.addTrees?.(d.t);
-          CT.set(k, d.s.map((s) => ({ s, i: Math.round(s[0]) * 73 + Math.round(s[1]) * 31, z: gz(s[0], s[1]) })));
+          // stromy jen pro vlastní test zakrytí: přes addTrees by tisíce korun okraje lesa zdražily ořez všem vrstvám (+7 ms/snímek)
+          CT.set(k, d.s.map((s) => ({ s, i: Math.round(s[0]) * 73 + Math.round(s[1]) * 31, z: gz(s[0], s[1]),
+            t: d.t.filter((q) => Math.hypot(q[0] - s[0], q[1] - s[1]) < 60) })));
         }).catch(() => {});
         while (CT.size > 9) CT.delete(CT.keys().next().value);
       };
@@ -127,7 +135,7 @@
           posl.obsazena++;
           poza(q.s, ob, t).forEach(([x, y, a, faze], k) => {
             const z = gz(x, y), ip = toImg(x, y, z);
-            if (!view.vis(ip[0], ip[1], 40) || api.occluded(x, y, z + 0.5)) return;
+            if (!view.vis(ip[0], ip[1], 40) || zakryte(q.t, x, y, z) || api.occluded(x, y, z + 0.5)) return;
             const b = toImg(x + Math.cos(a), y + Math.sin(a), z), f = postava(ob, k, faze, t);
             list.push([ip, f, b[0] >= ip[0] ? 1 : -1, f.replace(/P$/, '')]);
             if (view.season === 'winter' && faze === 'jde') stopy.push([q.s, ob, k]);

@@ -1,7 +1,7 @@
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/zver/zver.js', 'utf8');
 new Function(src);                                       // syntaxe celého souboru (zbytek testu zkouší jen výřez)
-const { obsazeni, poza } = new Function(src.slice(src.indexOf('const rnd'), src.indexOf('// ---- kreslení')) + 'return { obsazeni, poza };')();
+const { obsazeni, poza, zakryte } = new Function(src.slice(src.indexOf('const rnd'), src.indexOf('// ---- kreslení')) + 'return { obsazeni, poza, zakryte };')();
 const O = (night, season = 'summer', x = {}) => ({ night, season, weather: 'clear', eco: false, hustota: 1, druhy: ['srnci', 'divocaci', 'lisky'], test: false, ...x });
 const W0 = Math.floor(1.78e9 / 1200), N = 20000;
 const podil = (o) => { let k = 0; for (let w = 0; w < N; w++) if (obsazeni(w % 97, W0 + w, o)) k++; return k / N; };
@@ -35,3 +35,9 @@ for (let w = 0; w < 300; w++) {
   assert.deepStrictEqual(poza(st, ob, t0 + 600), poza(st, ob, t0 + 600), 'poza není deterministická');
 }
 console.log('zver OK');
+// zakrytí: strom 15 m jihozápadně (mezi zvířetem a kamerou) zakryje, stejný strom severovýchodně ne, nízký keř taky ne
+const strom = (dx, dy, h) => [100 + dx, 100 + dy, 0, h, 0];
+if (!zakryte([strom(-10, -10, 15)], 100, 100, 0)) throw new Error('strom před zvířetem má zakrýt');
+if (zakryte([strom(10, 10, 15)], 100, 100, 0)) throw new Error('strom za zvířetem nezakrývá');
+if (zakryte([strom(-10, -10, 2)], 100, 100, 0)) throw new Error('nízký keř 14 m před zvířetem nezakrývá');
+console.log('zakryti OK');

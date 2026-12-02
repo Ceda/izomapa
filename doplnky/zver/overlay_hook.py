@@ -45,6 +45,13 @@ def stanoviste(les, volno, x0: float, y0: float, bunka: float = BUNKA, rozestup:
     return out
 
 
+def bez_bodu(volno, X, Y, body, r: float = OD_STAD):
+    """Volno bez buněk do r m od bodů (stáda, skryt)."""
+    for zx, zy in body:
+        volno = volno & (np.hypot(X - zx, Y - zy) > r)
+    return volno
+
+
 def _rastr(polys, x0, y0, n, bunka, to_xy):
     """Středy buněk n×n uvnitř polygonů ZABAGED ([[lat, lon]…] prstence, první vnější)."""
     import shapely
@@ -134,8 +141,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
             zly = shapely.contains_xy(g, X, Y)
             volno &= ~zly
             les &= ~zly                                 # okraj ne u domu, silnice a vody
-        for zx, zy in zakaz:
-            volno &= np.hypot(X - zx, Y - zy) > OD_STAD
+        volno = bez_bodu(volno, X, Y, zakaz)
         S = stanoviste(les, volno, x0, y0, BUNKA, rozestup)
         if not S: continue
         P = np.array([s[:2] for s in S])
@@ -165,4 +171,7 @@ if __name__ == '__main__':                     # samokontrola: okraj a výběr s
     v2 = volno.copy(); v2[:16, :] = False             # budova u spodních řádků: volno vyříznuté
     assert all(s[1] >= 160 for s in stanoviste(les, v2, 0.0, 0.0, 10.0, 120.0))
     assert stanoviste(np.zeros((40, 40), bool), volno, 0, 0) == []
+    assert len(stanoviste(les, volno, 0.0, 0.0, 10.0, 200.0)) == 2, 'rozestup 200 m'
+    X, Y = np.meshgrid(np.arange(40) * 10 + 5.0, np.arange(40) * 10 + 5.0)
+    assert all(s[1] > 300 for s in stanoviste(les, bez_bodu(volno, X, Y, [(200.0, 150.0)]), 0.0, 0.0, 10.0, 120.0)), 'skryt 150 m'
     print('zver ok')
