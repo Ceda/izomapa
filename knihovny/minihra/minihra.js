@@ -11,19 +11,32 @@
   let current = null;                                    // najednou běží jen jedna hra
   // jedno tlačítko 🎮 ve svislé liště otevře nabídku všech her (dialog jako nápověda): ikona, název, popis, kdy jde hrát
   const hry = []; let menu = null, menuBtn = null;
+  // líná hra (lina): dlaždice bez kódu; create se stejným id ji pak nahradí skutečnou hrou
+  const nahrad = (hry, hra, o) => { const i = hry.findIndex((h) => !h.hra && h.o.skript && h.o.id === o.id); if (i < 0) return false; hry[i] = { hra, o }; return true; };
+  const hraUrl = new URLSearchParams(location.search).get('hra'), cekaStart = new Set(), nacita = {};
+  function nahraj(o) {                                   // stáhne skript líné hry jednou; po create se hra spustí
+    cekaStart.add(o.id);
+    if (nacita[o.id]) return;
+    const s = nacita[o.id] = document.createElement('script'); s.src = o.skript;
+    s.onerror = () => { delete nacita[o.id]; cekaStart.delete(o.id); s.remove(); ukazSouhrn(`${o.ikona} ${o.nazev}: hru se nepodařilo načíst, zkus to znovu.`); };
+    document.head.append(s);
+  }
   function seznam() {
     const ul = menu.querySelector('ul'); ul.replaceChildren();
     // dlaždice v mřížce: hratelné první, popis v bublině (title), u nehratelných kdy se hraje
     const vse = hry.map((x) => ({ ...x, ok: x.hra?.active || !x.o.dostupna || x.o.dostupna() }));
     for (const { hra, o, ok } of [...vse.filter((x) => x.ok), ...vse.filter((x) => !x.ok)]) {
       // externí hra (odkaz): tlačítko je odkaz do nové záložky a dlaždice říká, kam vede
-      const li = el('li', 'minihra-polozka' + (ok ? '' : ' nejde')), b = hra ? el('button', 'px-btn', hra.active ? 'Konec' : 'Hrát') : el('a', 'px-btn', 'Hrát ↗');
+      const lin = !hra && o.skript, li = el('li', 'minihra-polozka' + (ok ? '' : ' nejde')), b = hra || lin ? el('button', 'px-btn', hra?.active ? 'Konec' : 'Hrát') : el('a', 'px-btn', 'Hrát ↗');
       const popis = typeof o.popis === 'function' ? o.popis() : o.popis, tl = el('div', 'minihra-tl');
       li.append(el('span', 'minihra-ikona', o.ikona), el('b', '', o.nazev));
       li.dataset.hra = o.id;                             // knihovna zivi_hraci sem doplní, kdo hru právě hraje
       if (popis) li.append(el('span', 'minihra-popis', popis));   // popis u všech her, kdy se hraje jen u nehratelných
       if (!ok) li.append(el('span', 'minihra-kdy', o.kdy || 'Teď se hrát nedá.'));
-      if (hra) {
+      if (lin) {
+        b.type = 'button'; b.disabled = !ok; b.setAttribute('aria-label', `Hrát: ${o.nazev}`);
+        b.addEventListener('click', () => { menu.close(); nahraj(o); });
+      } else if (hra) {
         b.type = 'button'; b.disabled = !ok; b.setAttribute('aria-label', `${hra.active ? 'Konec' : 'Hrát'}: ${o.nazev}`);
         b.addEventListener('click', () => { menu.close(); hra.active ? hra.stop() : hra.start(); });
       } else {
@@ -208,7 +221,8 @@
       // dokončená hra: nabídne zápis do žebříčku (o.zebricek = { nizsi, fmt } popisuje tabulku hry, opts přepíše)
       vysledek(skore, opts = {}) { stat(`${o.nazev}: dokončeno`); zebricek(o, { ...o.zebricek, ...opts, skore }); },
     };
-    zaregistruj(api, hra, o);
+    if (!nahrad(hry, hra, o)) zaregistruj(api, hra, o);
+    if (cekaStart.delete(o.id) && hraUrl !== o.id) setTimeout(() => hra.start());   // líná hra po kliknutí na Hrát (?hra= spouští níž)
     end.addEventListener('click', () => hra.stop());
     if (o.dostupna) setInterval(() => { if (hra.active && !o.dostupna()) hra.stop(); }, 1000);
     if (new URLSearchParams(location.search).get('hra') === o.id) {   // ?hra=<id>: hra se spustí sama; když v pohledu nejde, přepne den, jasno a období
@@ -223,9 +237,11 @@
 
   // externí hra: jen dlaždice v nabídce s odkazem ven (o = { id, ikona, nazev, popis, url: 'https://…' })
   const odkaz = (api, o) => { if (/^https:\/\//.test(o.url || '')) zaregistruj(api, null, o); };
+  // líná hra: dlaždice hned, kód (o.skript) se stáhne až po Hrát nebo s ?hra=<id>; skript zavolá create se stejným id
+  const lina = (api, o) => { if (!o.skript || hry.some((h) => h.o.id === o.id)) return; zaregistruj(api, null, o); if (hraUrl === o.id) nahraj(o); };
 
   Izomapa.registerLib('minihra', {
-    create, odkaz, ikona: (id) => hry.find((h) => h.o.id === id)?.o.ikona,
+    create, odkaz, lina, ikona: (id) => hry.find((h) => h.o.id === id)?.o.ikona,
     // jde hra teď hrát v pohledu tohohle návštěvníka (období, denní doba, počasí)? neznámá hra = ano
     dostupna: (id) => { const o = hry.find((h) => h.o.id === id)?.o; return !o?.dostupna || !!o.dostupna(); },
   });

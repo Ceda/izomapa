@@ -34,3 +34,17 @@ hra.vysledek(body, { tabulka: 'lochneska-2026-w49', tez: ['lochneska'] });   // 
 Vyzkoušet: `?hra=<id>` hru po načtení spustí sama; když zrovna není dostupná, zkouší to každou sekundu, nejvýš asi 10 s.
 
 V `manifest.json` doplňku: `"libs": ["minihra"]`. Když hra neběží, nestojí nic (kromě kontroly `dostupna` jednou za sekundu).
+
+## Líná hra
+
+Hra, která se nestahuje každému návštěvníkovi: doplněk v manifestu načte jen malý spouštěč a ten zaregistruje dlaždici.
+Kód hry se stáhne až po kliknutí na Hrát nebo s `?hra=<id>`; stažený skript zavolá obvyklé `create` se stejným `id`
+a hra se rovnou spustí. Když se skript nestáhne, dlaždice zůstane a jde to zkusit znovu.
+
+```js
+Izomapa.getLib('minihra').lina(api, {
+  id: 'jezisek', ikona: '🎁', nazev: 'Ježíškova nadílka', popis: 'Roznes dárky podle dopisů.',
+  dostupna: () => true, kdy: 'Jen v adventu.', zebricek: { tabulka: 'nadilka-2026' },
+  skript: 'doplnky/jezisek/jezisek_hra.js?' + otisk,   // v něm: Izomapa.getLib('minihra').create(api, { id: 'jezisek', … })
+});
+```
