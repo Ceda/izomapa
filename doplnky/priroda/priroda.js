@@ -48,7 +48,7 @@
       for (const u of U) { u.ib = bbox(u.q.flatMap((p) => p[0])); for (const l of u.hr) L.push({ l, ib: bbox(l) }); }
       if (!document.getElementById('l-priroda')) {           // vlastní přepínač ve Vrstvách, před „Zvýraznit budovy“
         const lab = document.createElement('label'), box = document.getElementById('l-hover')?.closest('label');
-        lab.innerHTML = '<input type="checkbox" id="l-priroda" checked> Chráněná území';
+        lab.innerHTML = '<input type="checkbox" id="l-priroda"> Chráněná území';
         if (box) box.before(lab); else document.querySelector('.layers')?.append(lab);
       }
       const gC = document.createElement('canvas'), g = gC.getContext('2d');
