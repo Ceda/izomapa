@@ -318,14 +318,15 @@
     document.querySelectorAll('[data-w]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.w === w)));
   }
   document.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.s !== state.season) $('realWeather').checked = false; lookPinned = true; setSeason(b.dataset.s); }));
-  const saveRW = (v) => { try { localStorage.setItem('izo-realweather', v ? '1' : '0'); } catch {} };
-  document.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { $('realWeather').checked = false; saveRW(false); setWeather(b.dataset.w); }));
+  const saveRW = (v) => { try { localStorage.setItem('izo-pocasi', v ? '1' : '0'); } catch {} };   // nový klíč: staré „vypnuto“ z tlačítek počasí neplatí
+  document.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { $('realWeather').checked = false; setWeather(b.dataset.w); }));   // tlačítko vypne skutečné počasí jen do obnovení stránky, natrvalo jen odškrtnutí
   applyRealWeather = () => { if ($('realWeather').checked && realWeather) setWeather(realWeather); };
   $('realWeather').addEventListener('change', (e) => { saveRW(e.target.checked); applyRealWeather(); });
   if ({{POCASI}}) {
     $('realWeatherRow').hidden = false;
-    let rwOff = false; try { rwOff = localStorage.getItem('izo-realweather') === '0'; } catch {}
+    let rwOff = false; try { rwOff = localStorage.getItem('izo-pocasi') === '0'; } catch {}
     $('realWeather').checked = !rwOff && !hashTokens.some((t) => SEASON_TOKEN[t] || t === 'noc' || t === 'soumrak');   // sdílený odkaz si drží svůj vzhled
+    if (!$('realWeather').checked && state.season === 'winter') state.weather = 'snow';   // bez skutečného počasí výchozí zimní sníh
   }
   document.querySelectorAll('[data-wip]').forEach((b) => b.addEventListener('click', () => { state.wip = b.dataset.wip === '1'; applyVisibility(); viewer.viewport.fitBounds(homeBounds()); }));
   document.querySelectorAll('[data-wip]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.wip === '1') === state.wip)));

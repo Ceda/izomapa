@@ -62,7 +62,7 @@
     state.season = m === 12 || m < 3 ? 'winter' : m < 6 ? 'spring' : m < 9 ? 'summer' : 'autumn';
   }
   for (const t of hashTokens) { if (SEASON_TOKEN[t]) state.season = SEASON_TOKEN[t]; if (t === 'noc') state.night = 1; if (t === 'soumrak') state.night = 0.42; if (t === 'vse') state.wip = true; }
-  if (state.season === 'winter') state.weather = 'snow';
+  if (state.season === 'winter' && !{{POCASI}}) state.weather = 'snow';   // se skutečným počasím nesněží, dokud ho Open-Meteo nepotvrdí
   // vzhled v odkazu (#zima-noc@lat,lon,km): sdílení ho má vždy, adresní řádek jen když ho člověk zvolil sám nebo přišel z odkazu
   let lookPinned = hashTokens.some((t) => SEASON_TOKEN[t] || t === 'noc' || t === 'soumrak');
   function lookTokens(all) {
