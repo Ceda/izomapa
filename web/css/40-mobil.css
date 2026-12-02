@@ -11,24 +11,18 @@
   .folded .izomapa-slot-tabs { left: auto; }
   .izomapa-slot-tabs > button { border-left: 2px solid var(--edge); border-right: 0; }
   .izomapa-slot-tabs > [data-popis]::after { left: auto; right: calc(100% + 8px); }
-  .controls { right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); flex-direction: column; gap: 6px; }
-  .controls #zin, .controls #share { display: none; }
+  .controls { right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); flex-direction: column; gap: 6px; }
+  .controls #zin { display: none; }
   .controls .px-btn { width: 44px; height: 44px; opacity: .92; }
   details summary, .realtime, .layers label { min-height: 44px; display: flex; align-items: center; }
   .results button, .places button { min-height: 44px; }
   dialog.help .close { width: 44px; height: 44px; }
   .folded .panel { transform: none; }
-  .mbar {
-    display: grid; grid-template-columns: repeat(4, 1fr) 1fr 0.8fr; gap: 6px;
-    position: fixed; z-index: 5; left: 0; right: 0; bottom: 0;
-    padding: 8px max(10px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
-    background: var(--panel); border-top: 2px solid var(--edge);
-  }
-  .mbar .px-btn { min-height: 48px; font-size: .85rem; padding: 4px 2px; }
+  .mbar { display: none; }   /* lišta období zabírala místo mapy: období a den/noc jsou v Menu, sdílení v rohu (.controls #share) */
   .card {
-    left: 0; right: 0; width: auto; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); max-height: 55%;
+    left: 0; right: 0; width: auto; bottom: 0; max-height: 55%;
     border-width: 2px 0 0; box-shadow: 0 -4px 0 rgba(0, 0, 0, .3);
-    padding: 6px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));
+    padding: 6px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
     transition: transform .2s ease;
   }
   .card .grab { display: block; width: 44px; height: 5px; background: var(--edge); margin: 4px auto 6px; touch-action: none; }

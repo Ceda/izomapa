@@ -8,6 +8,6 @@
 .radar-stitek[hidden] { display: none; }
 /* telefon: tlačítka přiblížení jsou ve sloupci vpravo, štítek vlevo nad spodní lištou */
 @media (max-width: 640px) {
-  .radar-stitek { right: auto; left: max(10px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); max-width: calc(100vw - 80px); font-size: .7rem; }
+  .radar-stitek { right: auto; left: max(10px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); max-width: calc(100vw - 80px); font-size: .7rem; }
 }
 @media (max-width: 640px) { body.minihra-hraje .radar-stitek { display: none; } }   /* na telefonu by při hře ležel přes ovládání */

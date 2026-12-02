@@ -30,8 +30,8 @@
   .minihra-kl { display: none; }
   .minihra-vlastni { order: 3; }
   body.minihra-hraje .controls { display: none; }   /* tlačítka mapy vpravo dole by prosvítala pod ovládáním */
-  /* při hře na telefonu mapa potřebuje místo: bez lišty období, panelu s názvem a boční lišty doplňků (Konec hru ukončí), ovládání až k dolnímu okraji */
-  body.minihra-hraje .mbar, body.minihra-hraje .panel, body.minihra-hraje .izomapa-slot-tabs { display: none; }
+  /* při hře na telefonu mapa potřebuje místo: bez panelu s názvem a boční lišty doplňků (Konec hru ukončí), ovládání až k dolnímu okraji */
+  body.minihra-hraje .panel, body.minihra-hraje .izomapa-slot-tabs { display: none; }
   body.minihra-hraje .minihra-panel { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
   .minihra-top { order: 1; gap: 8px; padding: 6px 8px; background: var(--panel); border: 2px solid var(--edge); }
   .minihra-jm b { display: none; }   /* na úzkém displeji stačí ikona, místo dostane stav */
