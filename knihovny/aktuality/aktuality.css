@@ -20,3 +20,4 @@
 @keyframes akt-jede { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .akt-track.jede { animation: none; } .akt-view { overflow-x: auto; } }
 @media (max-width: 640px) { .akt { top: var(--akt-top, 120px); left: 10px; right: 10px; width: auto; transform: none; } .akt-run { height: 34px; } }
+@media (max-width: 640px) { body.minihra-hraje .akt { display: none !important; } }   /* na telefonu by při hře zabíral místo nad mapou */
