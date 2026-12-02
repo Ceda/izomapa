@@ -1,4 +1,62 @@
-# izomapa
+# Pixelmáchač – izometrická mapa Máchova jezera
+
+Izometrická pixel-art mapa **Máchova jezera, Doksů, Starých Splavů a okolí**, ve stylu SimCity 2000. Postavená z otevřených
+dat (ČÚZK, OpenStreetMap, Overture), s výškami změřenými laserem, vlastními 3D modely památek a spoustou drobností,
+které se hýbou.
+
+**Živá mapa: [pixelmachac.cz](https://pixelmachac.cz)**
+
+[![Máchovo jezero, Doksy a Staré Splavy – klikněte pro živou mapu](priklady/machovo/prehled.webp)](https://pixelmachac.cz)
+
+Tohle je fork šablony [izomapa](https://github.com/adamklatovsky/izomapa) od Adama Klatovského (původní README šablony
+je níž, od oddílu „izomapa“). Obecná vylepšení se posílají zpátky autorovi jako pull requesty, tady zůstává to, co patří
+jen Máchovu jezeru.
+
+![Doksy: náměstí, zámek a kostel](priklady/machovo/doksy.webp)
+
+## Co mapa umí
+
+- **Celé okolí jezera:** 9 čtverců po 2,3 × 2,3 km (Doksy, Staré Splavy, Borný, lesy a pole), přes 4 000 budov,
+  detailní rozlišení 0,1 m na pixel. Budovy mají výšky a tvary střech z laseru a barvy z ortofota.
+- **Vlastní 3D modely památek:** přes 130 ručně modelovaných staveb podle fotek a plánků (zámek, radnice, kostel,
+  nádraží, hotely, vily, mlýn, pomníky…), klikatelné s příběhem místa.
+- **Roční období, noc a počasí:** jaro, léto, podzim, zima a noc s rozsvícenými okny a lampami, volitelně podle
+  skutečného počasí a srážek z radaru ČHMÚ, ranní opar nad jezerem a měsíční cesta na vodě.
+- **Jezdí a plave:** auta podle hustoty provozu, výletní vláček podle jízdního řádu, parníky, šlapadla,
+  plachetnice a kajaky na jezeře, koupající se lidé, rybáři, labutě a racci. V zimě bruslaři a lední jachty.
+  Kolejnice mají 3D pražce a štěrkové lože.
+- **Lidé a život:** chodci, hloučky u zmrzlinárny, kempy se stany a ohni, fotbal a tenis na hřištích, práce na
+  polích, těžba dřeva a vtipná Lochneska.
+- **Minihry:** závod plachetnic a lední jachty, rybaření, penalty, plavčík, bruslení, let kluzákem, seskok z An-2,
+  řízení vláčku a lodi, Lov na Lochnesku a týdenní Najdi postavu. Každá má vlastní ovládací pult. Hráči se vidí navzájem
+  a hrát mohou i AI agenti.
+- **Tehdy a teď:** posuvník mezi dnešním ortofotem a leteckými snímky z 50. let.
+- **Užitečné drobnosti:** předpověď počasí, kvalita koupací vody, chráněná území a památné stromy, turistické
+  trasy a rozcestníky, vyhlídky a pítka, názvy ulic, kopců a čtvrtí, hledání, novinky.
+
+Všechno živé, co se děje na mapě (lodě, lidé, stroje, nehody, zvířata, hry), je **ilustrační provoz**, ne skutečné
+polohy ani návštěvnost. Fakta v příbězích míst si před šířením ověřte.
+
+| Zámek Doksy | Jezero a pláž |
+| --- | --- |
+| ![Zámek Doksy v detailu](priklady/machovo/zamek.webp) | ![Lodě a pláž na jezeře](priklady/machovo/jezero.webp) |
+
+![Doksy v noci](priklady/machovo/noc.webp)
+
+## Jak to postavit
+
+Stejně jako u šablony: `./setup.sh`, pak `./postav.sh` a `npm run nahled` (mapa běží na http://127.0.0.1:8000).
+Po úpravě `./postav.sh render`, modely památek se renderují přes `pamatky/render_mapa.sh`. Podrobně a pro vlastní
+město čtěte původní README níž a `CLAUDE.md`.
+
+## Zdroje dat
+
+Mapa čerpá z ČÚZK (ortofoto, laser DMP, DMR), OpenStreetMap, Overture Maps, AOPK ČR, ČHMÚ, MZd a dalších. Úplný
+seznam je v patičce nápovědy v mapě a v oddílu „Data a licence“ níž.
+
+---
+
+# izomapa (původní README šablony)
 
 Izometrická pixel-art mapa českého města z otevřených dat, ve stylu SimCity 2000. Celé město s budovami, výškami
 změřenými laserem, lesy, poli, ročními obdobími, nocí, počasím a MHD podle jízdních řádů.
