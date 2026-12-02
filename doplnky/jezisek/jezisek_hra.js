@@ -65,7 +65,7 @@
       popis: () => { const b = hra.best(); return `Roznes dárky podle dopisů dětí do 18:00, ať tě nikdo nevidí.${b ? ` Rekord ${b} b.` : ''}`; },
       kdy: 'Jen v adventu (1. 12.–6. 1.).', dostupna: J.dostupna, zebricek: { tabulka: `nadilka-${J.rok()}` },
       souhrn: () => (st ? `Dárků ${st.darky}, ${st.body} b, rekord ${hra.best(st.body)} b.` : ''),
-      onStart() { pohled = api.getEnvironment(); api.setEnvironment({ season: 'winter', weather: 'clear', night: 0.3 }); st = null; },
+      onStart() { pohled = api.getEnvironment(); api.setEnvironment({ season: 'winter', weather: 'clear', night: 0.75 }); st = null; },
       onStop() { st = null; pustKnipl(); vratPohled(pohled); pohled = null; },
     });
 
@@ -135,7 +135,7 @@
       const dt = Math.min(0.1, view.dt || 0), K = hra.keys;
       if (!st.konec) {
         st.t += dt;
-        nocNa(0.3 + 0.5 * Math.min(1, st.t / DELKA));
+        nocNa(0.75 + 0.25 * Math.min(1, st.t / DELKA));   // prosincový podvečer: hned tma, do 18:00 úplná noc
         const jx = pid === null ? +K.right - +K.left : kx, jy = pid === null ? +K.down - +K.up : ky, m = Math.min(1, Math.hypot(jx, jy));
         let vx = 0, vy = 0;
         if (m > 0.15) { const [wx, wy] = smerSveta(jx, jy), v = pid === null ? 10 : 6 + 8 * m; vx = wx * v; vy = wy * v; }
