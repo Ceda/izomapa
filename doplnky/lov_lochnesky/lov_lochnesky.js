@@ -76,11 +76,15 @@
 
       // panel: body a rekord, řada vynoření (hotová, právě teď, čekající), polaroidy posledních fotek, nové kolo
       const div = (css) => { const d = document.createElement('div'); d.style.cssText = css; return d; };
+      const css = document.createElement('style');
+      css.textContent = `@media (max-width:640px){.lln-pult{gap:8px!important;min-height:0!important;padding:4px 6px!important}.lln-pult .px-btn{min-height:48px}
+.lln-rada{flex:none;width:112px;max-width:none!important}.lln-fotky{min-height:0!important}.lln-fotky>:nth-child(n+2){display:none!important}.lln-fotky>div{width:64px!important;height:64px!important}}`;   // telefon: jedna nízká řada, jen poslední fotka
+      document.head.append(css);
       const pult = div('display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 18px;min-height:84px;padding:6px;background:var(--panel, #1d2639)');   // na telefonu jinak průhledný nad mapou
       const skore = div('display:grid;text-align:center;min-width:72px'), bodyEl = div('font:500 1.8rem/1 var(--display, system-ui);color:var(--lamp, #f2c66d)'), rekEl = div('font-size:.75rem;color:var(--muted, #a9b3c4)');
       const rada = div('display:flex;gap:4px;max-width:220px;flex-wrap:wrap'), fotky = div('display:flex;gap:8px;min-height:76px;align-items:center');
       const znovu = document.createElement('button');
-      skore.append(bodyEl, rekEl); rada.setAttribute('aria-hidden', 'true'); fotky.setAttribute('aria-label', 'Fotky');
+      pult.className = 'lln-pult minihra-rada'; rada.className = 'lln-rada'; fotky.className = 'lln-fotky'; skore.append(bodyEl, rekEl); rada.setAttribute('aria-hidden', 'true'); fotky.setAttribute('aria-label', 'Fotky');
       znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Nové kolo'; znovu.title = 'Nové kolo (mezerník)'; znovu.hidden = true;
       znovu.addEventListener('click', () => { if (s?.konec) s = null; });
       pult.append(skore, rada, fotky, znovu); hra.ovladani(pult);

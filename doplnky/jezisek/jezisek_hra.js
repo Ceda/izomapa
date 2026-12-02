@@ -134,7 +134,7 @@
     const shift = (dole) => (e) => { if (e.key === 'Shift') turboKl = dole && hra.active; };
     window.addEventListener('keydown', shift(true)); window.addEventListener('keyup', shift(false)); window.addEventListener('blur', () => { turboKl = false; });
     sloupec(pad, 'let'); sloupec(tb, 'Shift'); sloupec(hod, 'do večeře'); const okTxt = sloupec(oknoRadar, ''), tlTxt = sloupec(tl, 'drž u domu 1 s');
-    hra.ovladani(pult);
+    pult.classList.add('minihra-rada'); hra.ovladani(pult);   // telefon: jedna řada, knihovna ji zmenší na šířku
     const kl = pult.querySelector('.minihra-kl');   // popisky kláves: jeden řádek pod přístroji
     // display z CSS knihovny (na mobilu se popisky kláves skryjí)
     if (kl) { kl.style.cssText = 'flex-basis:100%;grid-area:auto;grid-auto-flow:column;justify-content:center;gap:14px;padding:0;font-size:.72rem;color:#a9b3c4'; const t = document.createElement('span'); t.textContent = 'Shift = superpohon'; kl.append(t); }

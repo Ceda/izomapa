@@ -91,7 +91,11 @@
       // ovládání jako na kluzišti: velké tlačítko Odraz, zatáčení ◀ ▶, brzda a skok; ukazatel ledu (pevný / praská) a rychlost.
       // Každé tlačítko drží jen jeden prst (pointerId), druhý ho nemůže nechat viset.
       const E = (tag, css, txt) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (txt) e.textContent = txt; return e; };
-      const pult = E('div', 'display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;touch-action:none');
+      const css = E('style', '', `@media (max-width:640px){
+.brs-pult{gap:6px!important}.brs-pult .minihra-kl{display:none!important}
+.brs-pult .px-btn{min-width:48px;min-height:48px!important}.brs-pult .brs-tl .px-btn{width:72px}.brs-pult .brs-mer{width:78px!important}}`);   // telefon: cíle aspoň 48 px, jedna řada, bez popisků kláves
+      document.head.append(css);
+      const pult = E('div', 'display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;touch-action:none'); pult.className = 'brs-pult minihra-rada';
       const tlac = (txt, k, title, css = '') => {
         const b = E('button', `min-height:0;height:40px;padding:0 10px;font-size:.74rem;touch-action:none;white-space:nowrap;${css}`, txt); b.type = 'button'; b.className = 'px-btn'; b.title = title;
         let id = null;
@@ -103,9 +107,9 @@
       const vlevo = tlac('◀', 'left', 'Zatáčet vlevo (←)', 'width:44px;height:52px;font-size:1rem'), vpravo = tlac('▶', 'right', 'Zatáčet vpravo (→)', 'width:44px;height:52px;font-size:1rem');
       const odraz = tlac('⛸️ Odraz', 'up', 'Odraz: drž = zrychluješ (↑)', 'height:52px;padding:0 16px;font-size:.9rem');
       const brzda = tlac('▼ Brzda', 'down', 'Brzda: bruslemi napříč (↓)'), skok = tlac('★ Skok', 'action', 'V jízdě skok, na místě piruet (mezerník)');
-      const tl = E('div', 'display:grid;gap:6px'); tl.append(skok, brzda);
+      const tl = E('div', 'display:grid;gap:6px'); tl.className = 'brs-tl'; tl.append(skok, brzda);
       const mer = E('div', 'display:grid;gap:3px;padding:4px 6px;background:var(--panel,#232d42);border:2px solid var(--edge,#3a4762);box-sizing:border-box;width:92px;font-size:.66rem;line-height:1.15');
-      mer.title = 'Led pod tebou a rychlost'; mer.setAttribute('aria-live', 'polite');
+      mer.className = 'brs-mer'; mer.title = 'Led pod tebou a rychlost'; mer.setAttribute('aria-live', 'polite');
       const ledT = E('b', 'font-weight:500'), ledBar = E('div', 'height:6px;background:#1b2233;border:1px solid #3a4762'), ledFill = E('div', 'height:100%;width:0;background:#8fd0ff'), rych = E('span', 'color:var(--muted,#a9b3c4)');
       ledBar.append(ledFill); mer.append(ledT, ledBar, rych);
       const znovu = E('button', '', '↺ Znovu'); znovu.type = 'button'; znovu.className = 'px-btn'; znovu.hidden = true;

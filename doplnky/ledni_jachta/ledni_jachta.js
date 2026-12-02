@@ -190,6 +190,18 @@
       const rychB = E('div', 'position:relative;width:84px;height:8px;background:#141a28;border:1px solid #3a4762'), rychF = E('div', 'position:absolute;left:0;top:0;bottom:0;background:#d4a64a'), rychC = E('div', 'position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:rgba(255,255,255,.55)');
       rychB.append(rychF, rychC); rych.append(rychB); rych.title = 'Rychlost; světlá značka = kam ji žene plachta a kurz; ▲ zrychluje, ▼ zpomaluje';
       const rychN = rych.querySelector('b'), rychT = rych.querySelector('span');
+      pult.className = 'pj-pult'; vit.classList.add('pj-vit'); paka.classList.add('pj-paka'); rych.classList.add('pj-rych'); tl.classList.add('pj-tl'); ot.classList.add('pj-ot'); lis.classList.add('pj-lis');
+      prit.classList.add('pj-b', 'pj-prit'); povol.classList.add('pj-b', 'pj-povol'); brzda.classList.add('pj-b', 'pj-dalsi'); znovu.classList.add('pj-znovu');
+      const pjCss = document.createElement('style'); pjCss.textContent = `@media (max-width:640px){
+.pj-pult{display:grid!important;grid-template-columns:repeat(24,minmax(0,1fr));gap:6px!important;align-items:stretch!important}
+.pj-vit{grid-column:span 8;width:auto!important;padding:2px!important}.pj-vit svg{width:40px;height:40px}
+.pj-paka{grid-column:span 9;width:auto!important;height:auto!important;min-height:64px}
+.pj-rych{grid-column:span 7;width:auto!important}.pj-rych>div:last-child{width:auto!important;justify-self:stretch}
+.pj-tl,.pj-ot{display:contents!important}.pj-tl[hidden],.pj-ot[hidden]{display:none!important}
+.pj-pult .px-btn.pj-b{height:48px!important;min-width:44px;padding:0 4px!important}
+.pj-prit,.pj-povol{grid-column:span 7}.pj-lis{grid-column:span 4;width:auto!important;align-self:center}.pj-dalsi{grid-column:span 6}
+.pj-vyber{grid-column:1/-1}.pj-znovu{grid-column:1/-1}
+}`; pult.append(pjCss);   // telefon: dvě řady, tlačítka aspoň 44 px (inline styly přebíjí !important)
       pult.append(vit, paka, rych, tl, znovu); hra.ovladani(pult);
       if (pult.lastChild.classList.contains('minihra-kl')) pult.lastChild.style.cssText = 'flex-basis:100%;grid-auto-flow:column;justify-content:center;gap:14px;padding:0';   // popisky kláves jedním řádkem pod ovládáním (na mobilu je CSS skryje)
       let pultSt = '';

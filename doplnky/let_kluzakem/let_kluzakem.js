@@ -148,7 +148,7 @@
         if (CILE.length) { const c = CILE.reduce((a, b) => (Math.hypot(b.x - sx0, b.y - sy0) < Math.hypot(a.x - sx0, a.y - sy0) ? b : a)); CILE.push(...CILE.splice(0, CILE.indexOf(c))); }   // začni nejbližším cílem
         const [ix, iy] = toImg(s.x, s.y, gz(s.x, s.y) + 400 * VH * 0.6);
         api.panTo(ix, iy, cam.w * cam.mpp / (420 * (0.35 + 400 * 0.0011) / 0.45), false);   // start ve stejném zoomu, jaký pak drží zoomM podle výšky
-        panel('Knipl nebo šipky: ◀ ▶ zatáčet, ▲ přitáhnout, ▼ potlačit. Bez termiky kluzák jen klesá: leť za bílou šipkou ke kroužkům pod mráčkem a krouž v nich. Obleť cíle!');
+        panel('Knipl: ◀ ▶ zatáčet, ▲ přitáhnout, ▼ potlačit. Leť za bílou šipkou ke kroužkům, krouž a obleť cíle.');
       }
       const hra = lib.create(api, {
         id: ID, ikona: '🛩', nazev: 'Let kluzákem',
@@ -164,12 +164,13 @@
       // vlastní ovládání jako v kokpitu: knipl (táhnutím ◀ ▶ zatáčí, nahoru přitáhne, dolů potlačí, po puštění se vrátí
       // doprostřed), variometr (zelená stoupání, červená klesání), výška a po přistání Nový let; klávesy fungují dál
       const div = (css) => { const e = document.createElement('div'); e.style.cssText = css; return e; };
-      const pult = div('display:flex;justify-content:center;align-items:center;gap:14px;touch-action:none');
-      const pad = div('position:relative;width:84px;height:84px;flex:none;background:#1b2233;border:2px solid #6b7488;cursor:grab;touch-action:none;'
+      const pult = div('display:flex;justify-content:center;align-items:center;gap:10px;touch-action:none');
+      pult.classList.add('minihra-rada');   // telefon: jedna řada, knihovna ji zmenší na šířku panelu
+      const pad = div('position:relative;width:96px;height:96px;flex:none;background:#1b2233;border:2px solid #6b7488;cursor:grab;touch-action:none;'
         + 'background-image:linear-gradient(#3a4356,#3a4356),linear-gradient(#3a4356,#3a4356);background-size:2px 100%,100% 2px;background-position:center;background-repeat:no-repeat');
-      const knob = div('position:absolute;left:29px;top:29px;width:22px;height:22px;background:#2a2c31;border:2px solid #d9dde5;box-shadow:inset -3px -3px 0 #15161a,inset 3px 3px 0 #4a4e58;pointer-events:none');
+      const knob = div('position:absolute;left:35px;top:35px;width:22px;height:22px;background:#2a2c31;border:2px solid #d9dde5;box-shadow:inset -3px -3px 0 #15161a,inset 3px 3px 0 #4a4e58;pointer-events:none');
       pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Knipl'); pad.title = 'Knipl: táhni do stran = zatáčka, nahoru = přitáhnout, dolů = potlačit';
-      for (const [t, css] of [['▲', 'top:1px;left:36px'], ['▼', 'bottom:1px;left:36px'], ['◀', 'left:3px;top:33px'], ['▶', 'right:3px;top:33px']]) {
+      for (const [t, css] of [['▲', 'top:1px;left:42px'], ['▼', 'bottom:1px;left:42px'], ['◀', 'left:3px;top:39px'], ['▶', 'right:3px;top:39px']]) {
         const z = div(`position:absolute;${css};font:9px/12px var(--display, monospace);color:#6b7488;pointer-events:none`); z.textContent = t; pad.append(z);
       }
       pad.append(knob);
@@ -178,9 +179,9 @@
       const ryska = Array.from({ length: 11 }, (_, i) => { const st = (i - 5) * 27, r = st * Math.PI / 180;
         return `<line x1="${30 - 19 * Math.cos(r)}" y1="${30 - 19 * Math.sin(r)}" x2="${30 - 25 * Math.cos(r)}" y2="${30 - 25 * Math.sin(r)}" stroke="#d9dde5" stroke-width="${i === 5 ? 2 : 1}"/>`; }).join('');
       const vario = div('line-height:0;flex:none'); vario.setAttribute('role', 'img');
-      vario.innerHTML = `<svg viewBox="0 0 60 60" width="84" height="84" shape-rendering="crispEdges"><circle cx="30" cy="30" r="28" fill="#1b2233" stroke="#6b7488" stroke-width="2"/>${oblouk(0, 135, '#3fbf5a')}${oblouk(-135, 0, '#e0503c')}${ryska}`
+      vario.innerHTML = `<svg viewBox="0 0 60 60" width="72" height="72" shape-rendering="crispEdges"><circle cx="30" cy="30" r="28" fill="#1b2233" stroke="#6b7488" stroke-width="2"/>${oblouk(0, 135, '#3fbf5a')}${oblouk(-135, 0, '#e0503c')}${ryska}`
         + '<text x="30" y="44" text-anchor="middle" font-size="7" fill="#a9b3c4" font-family="monospace">m/s</text><g><line x1="30" y1="30" x2="8" y2="30" stroke="#ffd640" stroke-width="2.5"/><circle cx="30" cy="30" r="3" fill="#ffd640"/></g></svg>';
-      const rucka = vario.querySelector('g'), cisla = div('display:grid;gap:4px;padding:5px 7px;background:#1b2233;border:2px solid #6b7488;font:500 .8rem var(--display, monospace);color:#d9dde5;min-width:70px;white-space:nowrap');
+      const rucka = vario.querySelector('g'), cisla = div('display:grid;gap:4px;padding:5px 7px;background:#1b2233;border:2px solid #6b7488;font:500 .8rem var(--display, monospace);color:#d9dde5;white-space:nowrap');
       const vzTxt = document.createElement('b'), hTxt = document.createElement('span');
       cisla.append(vzTxt, hTxt);
       const znovu = document.createElement('button'); znovu.type = 'button'; znovu.className = 'px-btn'; znovu.textContent = '↺ Nový let'; znovu.hidden = true; znovu.style.whiteSpace = 'nowrap';
@@ -199,7 +200,7 @@
       pad.addEventListener('contextmenu', (e) => e.preventDefault());
       function ukazPult(dt) {                            // DOM jen při změně (každý snímek)
         const k = hra.keys, x = pid === null ? +k.right - +k.left : kx, y = pid === null ? +k.down - +k.up : ky;
-        const t = `translate(${Math.round(x * 29)}px,${Math.round(y * 29)}px)`;
+        const t = `translate(${Math.round(x * 35)}px,${Math.round(y * 35)}px)`;
         if (t !== kStr) knob.style.transform = kStr = t;
         vs += ((konec ? 0 : s.te || 0) - vs) * Math.min(1, dt * 3);   // ručka trochu zpožděná jako skutečný variometr
         const v = Math.round(Math.max(-5, Math.min(5, vs)) * 10) / 10, h = Math.round(Math.max(0, s.z - gz(s.x, s.y)));

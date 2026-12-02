@@ -124,14 +124,15 @@
       // vlastní pult jako u kluzáku: dvě řidičky (táhnout dolů: jedna zatáčí, obě brzdí, těsně nad zemí podrážka),
       // výškoměr (jedna otáčka = 1000 m, červeně pod 300 m, kde se otevře záložní) a velké tlačítko podle fáze; klávesy fungují dál
       const div = (css) => { const e = document.createElement('div'); e.style.cssText = css; return e; };
-      const pult = div('display:flex;justify-content:center;align-items:center;gap:8px;touch-action:none');
+      const pult = div('display:flex;justify-content:center;align-items:center;gap:6px;touch-action:none');
+      pult.classList.add('minihra-rada');   // telefon: jedna řada, knihovna ji zmenší na šířku panelu
       const rid = { l: 0, r: 0 }, pid = { l: null, r: null }, knob = {};
       const ridicka = (k, popis) => {
-        const t = div('position:relative;width:34px;height:96px;flex:none;background:#1b2233;border:2px solid #6b7488;cursor:grab;touch-action:none;'
+        const t = div('position:relative;width:44px;height:80px;flex:none;background:#1b2233;border:2px solid #6b7488;cursor:grab;touch-action:none;'
           + 'background-image:linear-gradient(#3a4356,#3a4356);background-size:2px 100%;background-position:center;background-repeat:no-repeat');
         t.setAttribute('role', 'slider'); t.setAttribute('aria-label', popis); t.setAttribute('aria-valuemin', '0'); t.setAttribute('aria-valuemax', '100'); t.title = `${popis}: táhni dolů`;
         const z = div('position:absolute;left:0;right:0;bottom:2px;text-align:center;font:9px/12px var(--display, monospace);color:#6b7488;pointer-events:none'); z.textContent = k === 'l' ? 'L' : 'P';
-        const kn = knob[k] = div('position:absolute;left:5px;top:2px;width:20px;height:16px;background:#f07a1e;border:2px solid #1b1c22;box-shadow:inset -3px -3px 0 #b4561a,inset 3px 3px 0 #ffb070;pointer-events:none');
+        const kn = knob[k] = div('position:absolute;left:10px;top:2px;width:20px;height:16px;background:#f07a1e;border:2px solid #1b1c22;box-shadow:inset -3px -3px 0 #b4561a,inset 3px 3px 0 #ffb070;pointer-events:none');
         t.append(z, kn);
         const tah = (e) => { const r = t.getBoundingClientRect(); rid[k] = Math.max(0, Math.min(1, (e.clientY - r.top - 10) / (r.height - 34))); };
         t.addEventListener('pointerdown', (e) => { if (pid[k] !== null) return; e.preventDefault(); pid[k] = e.pointerId; try { t.setPointerCapture(e.pointerId); } catch {} tah(e); });
@@ -146,13 +147,13 @@
           + `<text x="${30 + 15 * Math.sin(r)}" y="${32.5 - 15 * Math.cos(r)}" text-anchor="middle" font-size="6" fill="#a9b3c4" font-family="monospace">${i}</text>`; }).join('');
       const R0 = 24, bod = (f) => `${(30 + R0 * Math.sin(f * 6.2832)).toFixed(1)} ${(30 - R0 * Math.cos(f * 6.2832)).toFixed(1)}`;
       const vys = div('line-height:0;flex:none'); vys.setAttribute('role', 'img'); vys.title = 'Výškoměr: jedna otáčka = 1000 m, červeně pod 300 m (záložní padák)';
-      vys.innerHTML = `<svg viewBox="0 0 60 60" width="84" height="84"><circle cx="30" cy="30" r="28" fill="#1b2233" stroke="#6b7488" stroke-width="2"/>`
+      vys.innerHTML = `<svg viewBox="0 0 60 60" width="72" height="72"><circle cx="30" cy="30" r="28" fill="#1b2233" stroke="#6b7488" stroke-width="2"/>`
         + `<path d="M${bod(0)} A${R0} ${R0} 0 0 1 ${bod(AUTO / 1000)}" fill="none" stroke="#e0503c" stroke-width="4"/>${ryska}`
         + '<g><line x1="30" y1="30" x2="30" y2="8" stroke="#ffd640" stroke-width="2.5"/><circle cx="30" cy="30" r="3" fill="#ffd640"/></g></svg>';
-      const rucka = vys.querySelector('g'), cisla = div('display:grid;gap:4px;padding:5px 7px;background:#1b2233;border:2px solid #6b7488;font:500 .8rem var(--display, monospace);color:#d9dde5;min-width:86px;white-space:nowrap');
+      const rucka = vys.querySelector('g'), cisla = div('display:grid;gap:4px;padding:5px 7px;background:#1b2233;border:2px solid #6b7488;font:500 .8rem var(--display, monospace);color:#d9dde5;white-space:nowrap');
       const hTxt = document.createElement('b'), vTxt = document.createElement('span'), kTxt = document.createElement('span');
       cisla.append(hTxt, vTxt, kTxt);
-      const akce = document.createElement('button'); akce.type = 'button'; akce.className = 'px-btn'; akce.style.cssText = 'width:104px;min-width:0;min-height:56px;padding:4px 6px;font-size:.85rem;line-height:1.2;white-space:normal';   // dvouřádkové, ať se pult vejde do 460 px
+      const akce = document.createElement('button'); akce.type = 'button'; akce.className = 'px-btn'; akce.style.cssText = 'width:92px;min-width:0;min-height:56px;padding:4px 6px;font-size:.85rem;line-height:1.2;white-space:normal';   // dvouřádkové, ať se pult vejde do 460 px
       akce.addEventListener('click', () => { hra.drz('action', true); hra.drz('action', false); });
       pult.append(tL, vys, cisla, tR, akce); hra.ovladani(pult);
       let pStr = '';
@@ -161,7 +162,7 @@
         const st = `${Math.round(rl * 20)}|${Math.round(rr * 20)}|${z}|${f}|${s ? Math.round(s.vz) : 0}|${s ? Math.round(Math.hypot(s.vx, s.vy)) : 0}`;
         if (st === pStr) return;
         pStr = st;
-        knob.l.style.transform = `translateY(${Math.round(rl * 62)}px)`; knob.r.style.transform = `translateY(${Math.round(rr * 62)}px)`;
+        knob.l.style.transform = `translateY(${Math.round(rl * 46)}px)`; knob.r.style.transform = `translateY(${Math.round(rr * 46)}px)`;
         tL.setAttribute('aria-valuenow', Math.round(rl * 100)); tR.setAttribute('aria-valuenow', Math.round(rr * 100));
         rucka.setAttribute('transform', `rotate(${(z / 1000 * 360).toFixed(1)} 30 30)`);
         hTxt.textContent = `${z} m`; hTxt.style.color = f === 'pad' && z < AUTO + 150 ? '#ff7a62' : '#d9dde5';

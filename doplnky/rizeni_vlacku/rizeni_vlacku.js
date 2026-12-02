@@ -126,7 +126,8 @@
       const css = document.createElement('style');
       css.textContent = `.vlk-pult{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 14px;touch-action:none}
 .vlk-pult .px-btn{min-width:118px;height:56px;font-size:1rem;touch-action:none}.vlk-pult .px-btn.on{filter:brightness(1.3)}
-.vlk-pult .minihra-kl{flex-basis:100%;display:flex;justify-content:center;gap:2px 14px;padding:0}`;
+.vlk-pult .minihra-kl{flex-basis:100%;display:flex;justify-content:center;gap:2px 14px;padding:0}
+@media (max-width:640px){.vlk-pult{flex-wrap:nowrap;gap:10px}.vlk-pult .px-btn{flex:1;min-width:0;height:72px;font-size:1.1rem}.vlk-pult .minihra-kl{display:none}}`;
       document.head.append(css);
       const pult = document.createElement('div'); pult.className = 'vlk-pult';
       for (const [txt, k] of [['▼ Brzda', 'down'], ['▲ Plyn', 'up']]) {

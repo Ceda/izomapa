@@ -201,7 +201,17 @@
         o.onStop?.();
         const s = (Date.now() - hra.t0) / 1000; stat(`${o.nazev}: ${s < 30 ? 'do 30 s' : s < 180 ? '30 s–3 min' : s < 600 ? '3–10 min' : 'přes 10 min'}`);
       },
-      ovladani(node) { btns.hidden = true; if (popis) node.append(popis); node.classList.add('minihra-vlastni'); panel.insertBefore(node, hint); },   // vlastní ovládání místo šipek (kormidlo, páka…)
+      ovladani(node) {                                    // vlastní ovládání místo šipek (kormidlo, páka…)
+        btns.hidden = true; if (popis) node.append(popis); node.classList.add('minihra-vlastni'); panel.insertBefore(node, hint);
+        // telefon: pult v jedné řadě (flex-wrap: nowrap), který se nevejde, se zmenší na šířku panelu, místo aby přetekl
+        const fit = () => {
+          node.style.zoom = ''; if (!matchMedia('(max-width: 640px)').matches || !node.classList.contains('minihra-rada')) return;
+          const deti = [...node.children].filter((c) => c.offsetWidth), mez = parseFloat(getComputedStyle(node).columnGap) || 0;   // scrollWidth u vycentrovaného flexu nezná přetečení vlevo
+          const w = deti.reduce((s, c) => s + c.offsetWidth, 0) + mez * Math.max(0, deti.length - 1), a = node.clientWidth;
+          if (w > a + 1) node.style.zoom = (a / w).toFixed(3);
+        };
+        new ResizeObserver(fit).observe(panel);
+      },
       drz,                                                // drz(k, true/false): vlastní ovládání drží klávesu jako tlačítko
       pressed(k) { return tap.delete(k); },               // byl od posledního dotazu stisk? (krátké ťuknutí mezi snímky se neztratí)
       hud(text) { const t = text == null ? '' : String(text); if (t !== stavTxt) stav.textContent = stavTxt = t; },   // stav v liště (DOM jen při změně)

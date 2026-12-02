@@ -178,9 +178,13 @@
 .ryb-pult .ryb-akce.ted{background:#f2c230;color:#1b2233;border-color:#8a6a10}
 .ryb-pult .ryb-akce.mdle{opacity:.45}
 .ryb-pult .minihra-kl{grid-area:auto;grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;padding:0}
-@media (max-width:640px){.ryb-pult{grid-template-columns:auto 1fr}.ryb-pult .ryb-akce{order:-1;min-width:96px;height:64px}
-.ryb-pult .minihra-kl{display:none}.ryb-nastroje{justify-content:flex-end;gap:8px}.ryb-pult .ryb-tl{width:44px;height:50px;background:rgba(29,38,56,.55)}
-.ryb-delka{padding:4px;background:rgba(29,38,56,.7)}}`;
+@media (max-width:640px){.ryb-pult{grid-template-columns:auto minmax(0,1fr);gap:6px 8px}
+.ryb-pult .ryb-akce{grid-row:2;grid-column:1;min-width:104px;height:88px;font-size:1.05rem}
+.ryb-radek{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.ryb-oddel{display:none}
+.ryb-pult .ryb-rez{height:44px;padding:0 4px;font-size:.74rem}.ryb-pult .ryb-rez small{display:none}
+.ryb-pult .minihra-kl{display:none}.ryb-nastroje{grid-row:2;grid-column:2;justify-content:flex-end;gap:8px;min-height:0;flex-wrap:wrap}
+.ryb-sk{gap:6px}.ryb-pult .ryb-tl{width:46px;height:56px;background:rgba(29,38,56,.55)}
+.ryb-delka{min-width:34px;padding:4px;background:rgba(29,38,56,.7)}}`;
       document.head.append(css);
       const prvek = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
       const drzet = (el, k) => {                                  // dokud je prst nebo myš dole, drží klávesu k

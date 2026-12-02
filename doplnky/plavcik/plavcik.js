@@ -131,7 +131,8 @@
       // pult: místo mřížky šipek jen pokyn (hraje se klikem do mapy) a po konci kola tlačítko Nové kolo
       const css = document.createElement('style');
       css.textContent = `.plv-pult{display:flex;justify-content:center;align-items:center;min-height:56px}.plv-pult .px-btn{min-width:140px;height:52px;font-size:1rem}
-.plv-pult .minihra-kl{display:none}.plv-tip{font:500 .95rem var(--display)}`;
+.plv-pult .minihra-kl{display:none}.plv-tip{font:500 .95rem var(--display)}
+@media (max-width:640px){.plv-pult{min-height:0}.plv-pult .px-btn{width:100%;height:56px}}`;
       document.head.append(css);
       const pult = document.createElement('div'), tip = document.createElement('span'), znovu = document.createElement('button');
       pult.className = 'plv-pult'; tip.className = 'plv-tip'; tip.textContent = '👆 Klikni v mapě na plavce';

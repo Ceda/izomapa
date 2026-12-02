@@ -78,7 +78,9 @@
       // (držet a pustit jako mezerník), pět teček s výsledky kopů a po sérii Nová série; klávesy fungují dál
       const el = (tag, css, txt) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (txt) n.textContent = txt; return n; };
       const RAM = 'background:#1b2233;border:2px solid var(--edge,#3a4762)';
-      const pult = el('div', 'display:flex;justify-content:center;align-items:stretch;gap:8px;touch-action:none');
+      const css = el('style', '', '@media (max-width:640px){.pen-pult .pen-pravy{flex:1}.pen-pult .px-btn{height:56px!important;font-size:1rem}}');   // telefon: velké Kopnout pod palcem
+      document.head.append(css);
+      const pult = el('div', 'display:flex;justify-content:center;align-items:stretch;gap:8px;touch-action:none'); pult.className = 'pen-pult';
       // branka v jednotkách viewBoxu: s podél brány → x = 48 + 10·s, výška z → y = 44 − 12·z (tyče ±3,66 m, břevno 2,44 m)
       const X = (s) => 48 + 10 * s, Y = (z) => 44 - 12 * z, sit = [];
       for (let x = X(-GW) + 4; x < X(GW); x += 4) sit.push(`<path d="M${x} ${Y(GH)}V44"/>`);
@@ -91,7 +93,7 @@
       bar.append(el('div', 'position:absolute;left:0;right:0;top:15%;height:30%;background:rgba(120,220,120,.45)'), plna);   // nejlepší síla 0,55–0,85
       bar.title = 'Síla kopu';
       const pravy = el('div', 'display:grid;gap:6px;align-content:space-between'), tecky = el('div', `${RAM};display:flex;gap:4px;padding:4px 6px;justify-content:center`);
-      tecky.setAttribute('aria-label', 'Kopy'); const T = Array.from({ length: 5 }, () => tecky.appendChild(el('span', 'width:10px;height:10px;border:2px solid #3a4762')));
+      pravy.className = 'pen-pravy'; tecky.setAttribute('aria-label', 'Kopy'); const T = Array.from({ length: 5 }, () => tecky.appendChild(el('span', 'width:10px;height:10px;border:2px solid #3a4762')));
       const kopB = el('button', 'height:40px', 'Kopnout'), znovu = el('button', 'height:40px', 'Nová série');
       for (const b of [kopB, znovu]) { b.type = 'button'; b.className = 'px-btn'; }
       kopB.title = 'Drž a pusť = síla (mezerník)'; znovu.hidden = true;

@@ -297,6 +297,9 @@
       const pult = document.createElement('div'), tg = document.createElement('div'), kolo = document.createElement('div');
       pult.style.cssText = 'display:flex;justify-content:center;align-items:center;gap:18px;touch-action:none';
       tg.style.cssText = `display:grid;gap:2px;padding:4px;background:#1b2233;border:2px solid ${mosaz};font:500 .68rem var(--display);min-width:78px`;
+      const css = document.createElement('style');   // telefon: telegraf ve dvou sloupcích s cíli 44 px, kolo vedle
+      css.textContent = '@media (max-width:640px){.lod-tg{grid-template-columns:1fr 1fr;grid-auto-rows:44px;flex:1;min-width:0;font-size:.74rem!important;gap:4px!important}.lod-tg button{padding:0 4px!important;min-height:44px!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center}.lod-tg button:nth-child(5){grid-column:1/-1}.lod-kolo{flex:0 0 auto}.lod-kolo svg{width:112px;height:112px}}';
+      document.head.append(css); tg.className = 'lod-tg'; kolo.className = 'lod-kolo';
       tg.setAttribute('role', 'radiogroup'); tg.setAttribute('aria-label', 'Plyn');
       const stupne = [4, 3, 2, 1, 0].map((g) => {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = PLYN_TXT[g].toUpperCase();
@@ -535,7 +538,7 @@
         let t;
         if (s.konec) t = s.konec;
         else {
-          const msg = s.msg && now < s.msg[1] ? s.msg[0] : now - s.t0 < 6000 ? `Úspěchy: ${uspechyTxt(mam)}` : '';
+          const msg = s.msg && now < s.msg[1] ? s.msg[0] : now - s.t0 < 6000 && !matchMedia('(max-width: 640px)').matches ? `Úspěchy: ${uspechyTxt(mam)}` : '';
           let ut = '';
           if (U) {
             const a = toImg(s.x, s.y, 0), p = toImg(cil.x, cil.y, 0), d = Math.round(Math.hypot(cil.x - s.x, cil.y - s.y)), zb = Math.round((U.do - now) / 1000);
