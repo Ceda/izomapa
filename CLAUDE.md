@@ -204,6 +204,9 @@ Role a postupy jsou v obyčejných návodech, takže platí pro libovolného age
 
 ## Pravidla
 
+- **Nejnovější data a každé město.** Výšky, stromy a tvary ber z DMP OK a DMR 5G a ortofota; laser DMP 1G (2009–2013) jen jako
+  zálohu, nikdy podle něj nic neubírej. Doplněk má fungovat z dat mapy v běžném městě (`{}` stačí), objemná data nedávej do
+  `overlay.json` a při oddálení nic nekresli ani nepočítej. Podrobně `navody/review.md` (body 7, 9–13), podle něj se kontroluje před PR.
 - **Nikdy neobkresluj ze screenshotů Google Maps, Apple Maps ani Mapy.cz** (podmínky to zakazují). Tvary, barvy střech a
   polohy ber z ortofota ČÚZK (WMS `https://ags.cuzk.gov.cz/arcgis1/services/ORTOFOTO/MapServer/WMSServer`), z dat
   a z fotek, které uživatel sám pořídil.
