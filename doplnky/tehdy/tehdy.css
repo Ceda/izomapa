@@ -1,20 +1,30 @@
 /* Tehdy a teď: tlačítko u panelu a okno se dvěma snímky přes sebe (vlevo tehdy, vpravo dnes) */
 .tehdy-fold { width: 22px; height: 52px; min-height: 0; padding: 0; display: grid; place-items: center; font-size: 1rem; border-left: 0; }
-dialog.tehdy-dlg { max-width: 680px; }
-.tehdy-cmp { --p: 50%; position: relative; width: 100%; aspect-ratio: 1; background: #1a1f2b; overflow: hidden; border: 2px solid var(--edge); user-select: none; }
-.tehdy-cmp img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-.tehdy-cmp .tehdy-tehdy { clip-path: inset(0 calc(100% - var(--p)) 0 0); }
-.tehdy-cara { position: absolute; top: 0; bottom: 0; left: var(--p); width: 3px; margin-left: -1px; background: #ffca36; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none; }
-.tehdy-cara::after { content: '◀ ▶'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; padding: 4px 6px;
-  background: #ffca36; color: #1a1f2b; font-size: .75rem; border: 2px solid #1a1f2b; }
+dialog.tehdy-dlg { width: min(1200px, 94vw); height: min(900px, 90dvh); max-width: none; max-height: none; padding: 0; border: 2px solid var(--edge, #3a4660); background: var(--panel, #1b2333); color: var(--ink, #fff); }
+dialog.tehdy-dlg::backdrop { background: rgba(8, 10, 16, .6); }
+dialog.tehdy-dlg[open] { display: flex; flex-direction: column; }
+.tehdy-hlava { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+.tehdy-hlava h2 { flex: 1; margin: 0; font-family: var(--display); font-size: 1.1rem; }
+.tehdy-hlava .px-btn { position: static; width: 44px; height: 44px; min-height: 0; padding: 0; font-size: 1.2rem; }
+.tehdy-cmp { --p: 50%; --t: none; position: relative; flex: 1; min-height: 0; background: #1a1f2b; overflow: hidden; user-select: none; touch-action: none; cursor: grab; }
+.tehdy-cmp:active { cursor: grabbing; }
+.tehdy-v { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.tehdy-v img { position: absolute; inset: 0; width: 100%; height: 100%; transform: var(--t); transform-origin: center; }
+.tehdy-v img:not([src]) { visibility: hidden; }
+.tehdy-tehdy { clip-path: inset(0 calc(100% - var(--p)) 0 0); }
+.tehdy-cara { position: absolute; top: 0; bottom: 0; left: var(--p); width: 44px; margin-left: -22px; cursor: ew-resize; }
+.tehdy-cara::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1px; background: #ffca36; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
+.tehdy-uchop { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; padding: 12px 8px; background: #ffca36; color: #1a1f2b; font-size: .8rem; border: 2px solid #1a1f2b; }
 .tehdy-rok { position: absolute; top: 8px; padding: 2px 8px; background: rgba(16, 20, 30, .8); color: #fff; font-family: var(--display); pointer-events: none; }
 .tehdy-rok.l { left: 8px; } .tehdy-rok.r { right: 8px; }
-.tehdy-chyba { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0; padding: 6px 8px; background: rgba(120, 20, 20, .85); color: #fff; pointer-events: none; }
-/* průhledný posuvník přes celý snímek: tah prstem nebo myší kdekoli, šipky z klávesnice */
-.tehdy-cmp input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
-.tehdy-cmp:focus-within .tehdy-cara { background: #fff; }
-.tehdy-zdroj { margin: 10px 0 0; font-size: .75rem; color: var(--muted); line-height: 1.4; }
+.tehdy-meritko { position: absolute; left: 10px; bottom: 10px; box-sizing: border-box; padding: 0 0 2px; border: 2px solid #fff; border-top: 0; color: #fff; font-size: .75rem; text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
+.tehdy-chyba { position: absolute; left: 8px; right: 8px; bottom: 40px; margin: 0; padding: 6px 8px; background: rgba(120, 20, 20, .85); color: #fff; pointer-events: none; }
+/* posuvník zůstává jen pro klávesnici (šipky), myší a prstem se táhne za žlutý úchyt */
+.tehdy-cmp input[type=range] { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.tehdy-cmp:focus-within .tehdy-cara::before { background: #fff; }
+.tehdy-zdroj { margin: 0; padding: 6px 12px; font-size: .7rem; color: var(--muted); line-height: 1.35; }
+.tehdy-zdroj a { color: inherit; }
 @media (max-width: 720px) {
   .tehdy-fold { width: 32px; height: 48px; border: 2px solid var(--edge); border-right: 0; }
-  dialog.tehdy-dlg { padding: 14px 12px; }
+  dialog.tehdy-dlg { width: 100vw; height: 100dvh; margin: 0; border: 0; }   /* na telefonu přes celou obrazovku */
 }
