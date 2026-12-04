@@ -290,8 +290,8 @@
     if (sx > 0.6 && svozVenku.size && popGrid.size && $('l-traffic').checked) {
       const w = Math.max(2, Math.round(3 * sx)), h = Math.max(3, Math.round(5.5 * sx)), vk = Math.max(1, Math.round(1.3 * sx));   // 0,6 × 1,1 m
       const gx0 = Math.floor(-ox / sx / SVB), gy0 = Math.floor(-oy / sx / SVB), gx1 = Math.floor((cw - ox) / sx / SVB), gy1 = Math.floor((ch - oy) / sx / SVB);
-      for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) for (const [cx, cy, s, ck] of popGrid.get(gx + ',' + gy) || []) {
-        const b = POP[svozVenku.get(s)]; if (!b || rnd(cx * 7 + cy * 13) > b[2] || !shown(ck)) continue;
+      for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) for (const p of popGrid.get(gx + ',' + gy) || []) {
+        const [cx, cy, s, ck] = p, b = POP[svozVenku.get(s)]; if (!b || !popVenku(p, b) || !shown(ck)) continue;
         const X = Math.round(ox + cx * sx) - (w >> 1), Y = Math.round(oy + cy * sx) - h;
         ctx.fillStyle = b[0]; ctx.fillRect(X, Y, w, h); ctx.fillStyle = b[1]; ctx.fillRect(X, Y, w, vk);
       }

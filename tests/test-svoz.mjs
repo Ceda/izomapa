@@ -29,7 +29,7 @@ console.log('OK: svoz odpadu každý / sudý / lichý / po 2 a 4 týdnech přes 
   const fs = await import('node:fs'), js = fs.readFileSync(new URL('../web/js/70-animace.js', import.meta.url), 'utf8');
   const telo = js.match(/function svozUpdate\(\) \{[\s\S]*?\n  \}\n/)[0], ymd = js.match(/const ymd = [^\n]*;/)[0];
   const beh = (n, real) => Function('SVOZ', 'SVOZ_CASTI', 'SVOZ_SET', 'SVOZ_FORCE', 'SVOZ_COL', 'svozDen', 'pragueNow', 'state', '$', 'cars',
-    `let svozAkt, svozVenku; ${ymd} ${telo} svozUpdate(); return [Object.fromEntries(svozAkt), Object.fromEntries(svozVenku)];`)(
+    `let svozAkt, svozVenku, svozPo, svozEp = 0, svozKlic = ''; const SVOZ_VUZ = []; ${ymd} ${telo} svozUpdate(); return [Object.fromEntries(svozAkt), Object.fromEntries(svozVenku)];`)(
     [{ casti: ['A'], odpad: 'smesny', dny: [2], tydny: 2, zacatek: '2026-01-06' }, { casti: ['B'], odpad: 'plast', dny: [1], tydny: 'kazdy' }],
     ['A', 'B'], new Set([0, 1]), null, { smesny: 'x', plast: 'y' }, svozDen, () => n, { night: 0 }, () => ({ checked: real }), []);
   const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`); };

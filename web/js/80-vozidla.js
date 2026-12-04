@@ -122,7 +122,10 @@
         axles.push([l - 1.3, 0.5, w, 0.15], [-l + 1.9, 0.5, w, 0.15], [-l + 3.2, 0.5, w, 0.15]);
         Pt(-l + 0.2, l - 0.2, -w * 0.8, w * 0.8, 0.5, 1.05, DK, DK, 0);
         cab(l - 2.2, l, 0.6, 2.75, 1.6, A);
-        Pt(-l + 0.55, l - 2.3, -w, w, 1.0, 3.35, B, sn(tone(B, 1.05))); Pt(-l, -l + 0.55, -w * 0.94, w * 0.94, 0.8, 3.0, tone(B, 0.8), sn(tone(B, 0.8)));
+        Pt(l - 2.2, l, -w, w, 2.75, 2.95, DK, sn(DK));                      // tmavý štít nad kabinou
+        Pt(-l + 0.9, l - 2.3, -w, w, 1.0, 3.35, B, sn(tone(B, 1.05)));
+        for (let s_ = -l + 1.3; s_ < l - 2.6; s_ += 0.8) Pt(s_, s_ + 0.12, -w * 1.03, w * 1.03, 1.15, 3.3, tone(B, 0.84), tone(B, 0.84));   // svislá žebra nástavby
+        Pt(-l, -l + 0.9, -w * 0.97, w * 0.97, 0.7, 3.5, tone(B, 0.72), sn(tone(B, 0.72)));   // zadní lis s násypkou, vyšší než nástavba
       } else if (isBus === 7) {                                             // tahač návěsu
         axles.push([l - 1.25, 0.5, w, 0.15], [-l + 1.25, 0.5, w, 0.15]);
         Pt(-l, l - 0.3, -w * 0.82, w * 0.82, 0.55, 1.2, DK, DK, 0);

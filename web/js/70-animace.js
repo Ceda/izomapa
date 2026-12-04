@@ -167,7 +167,8 @@
   // vedlejších ulicích části popeláři v barvě odpadu, jindy tam žádní nejsou; části bez rozpisu mají dál náhodné popeláře.
   // Den podle pražského data (všichni vidí totéž), hodiny od–do jen se skutečným časem, jinak stačí den v panelu. ?svoz=bio vynutí svoz hned všude.
   const SVOZ = {{SVOZ}}, SVOZ_CASTI = OV.svoz_casti || [], SVOZ_FORCE = new URLSearchParams(location.search).get('svoz');
-  const SVOZ_COL = { smesny: '#ecebe6|#e8742a', bio: '#ecebe6|#7a4e2c', plast: '#ecebe6|#e3b524', papir: '#ecebe6|#2f6fb8' };   // kabina|nástavba
+  const SVOZ_VUZ = ['#e8792b|#e2701f', '#ecebe6|#e2701f'];   // kabina|nástavba: oranžový vůz, každý třetí s bílou kabinou (podle vozů svozové firmy v Doksech)
+  const SVOZ_COL = { smesny: SVOZ_VUZ[0], bio: SVOZ_VUZ[0], plast: SVOZ_VUZ[0], papir: SVOZ_VUZ[0] };   // platné druhy odpadu
   const SVOZ_SET = new Set(SVOZ.flatMap((z) => z.casti || []).map((n) => SVOZ_CASTI.indexOf(n)).filter((i) => i >= 0));
   function svozDen(z, d, wd) {                              // jede položka rozpisu z v pražské datum d (RRRRMMDD), wd den v týdnu (po = 0)?
     if (!(z.dny || []).includes(wd + 1) || (z.mesice && !z.mesice.includes(Math.floor(d / 100) % 100))) return false;
@@ -182,8 +183,9 @@
   }
   let svozAkt = new Map();                                  // index části -> druh odpadu, který se v ní právě sváží
   let svozVenku = new Map();                                // index části -> odpad, na který stojí před domy popelnice: celý den svozu a (se skutečným časem) večer před ním od 18 h
+  let svozPo = new Set(), svozEp = 0, svozKlic = '';        // části, kde je už po svozu (se skutečným časem po hodině "do": popelnice jsou pryč); číslo svozu (popelnice p[4] === svozEp je vysypaná) a jeho klíč
   function svozUpdate() {
-    svozAkt = new Map(); svozVenku = new Map(); if (!SVOZ_SET.size) return;
+    svozAkt = new Map(); svozVenku = new Map(); svozPo = new Set(); if (!SVOZ_SET.size) return;
     const n = pragueNow(), sec = (t, d) => { const [h, m] = String(t || d).split(':'); return h * 3600 + (+m || 0) * 60; };
     if (SVOZ_FORCE) for (const i of SVOZ_SET) svozAkt.set(i, SVOZ_COL[SVOZ_FORCE] ? SVOZ_FORCE : 'smesny');
     else if (state.night < 0.5) for (const z of SVOZ) {
@@ -193,11 +195,13 @@
     if (SVOZ_FORCE) svozVenku = new Map(svozAkt);
     else for (const z of SVOZ) {
       if (!svozDen(z, n.d, n.wd) && !($('realTime').checked && n.s >= 18 * 3600 && svozDen(z, ymd(n.d, 1), (n.wd + 1) % 7))) continue;
-      for (const nm of z.casti || []) { const i = SVOZ_CASTI.indexOf(nm); if (i >= 0 && !svozVenku.has(i)) svozVenku.set(i, z.odpad); }
+      const po = $('realTime').checked && svozDen(z, n.d, n.wd) && n.s >= sec(z.do, '12:00');
+      for (const nm of z.casti || []) { const i = SVOZ_CASTI.indexOf(nm); if (i >= 0 && !svozVenku.has(i)) { svozVenku.set(i, z.odpad); if (po) svozPo.add(i); } }
     }
-    for (const c of cars) if (c.sv !== undefined && svozAkt.has(c.sv)) c.col = SVOZ_COL[svozAkt.get(c.sv)] || SVOZ_COL.smesny;
+    const klic = [...svozVenku].join(';'); if (klic !== svozKlic) { svozKlic = klic; svozEp++; }   // jiný svoz: vysypané popelnice stojí znovu
+    for (const c of cars) if (c.sv !== undefined) c.col = SVOZ_VUZ[c.f > 0.967 ? 1 : 0];
   }
-  if (SVOZ_SET.size) window.izoSvoz = () => ({ svoz: Object.fromEntries([...svozAkt].map(([i, o]) => [SVOZ_CASTI[i], o])), popelnice: Object.fromEntries([...svozVenku].map(([i, o]) => [SVOZ_CASTI[i], o])), aut: cars.filter((c) => c.sv !== undefined).length });   // kontrola v konzoli
+  if (SVOZ_SET.size) window.izoSvoz = () => ({ svoz: Object.fromEntries([...svozAkt].map(([i, o]) => [SVOZ_CASTI[i], o])), popelnice: Object.fromEntries([...svozVenku].map(([i, o]) => [SVOZ_CASTI[i], o])), aut: cars.filter((c) => c.sv !== undefined).length, stoji: cars.filter((c) => c.cek > 0).map((c) => { const o = along(roads[c.r], c.s); return [Math.round(o.ix), Math.round(o.iy)]; }), vysypano: [...popGrid.values()].flat().filter((p) => p[4] === svozEp).length });   // kontrola v konzoli
   // silnice čtverce: napojit na graf (konce se potkají i přes šev) a přidat auta
   onChunk.push((k, d) => {
     const i0 = roads.length;
@@ -290,7 +294,7 @@
   // rychlost podle limitu z dat, jinak odhad podle třídy silnice; c.f je povaha řidiče
   const CLASS_KMH = { motorway: 110, trunk: 90, primary: 50, secondary: 50, tertiary: 50, unclassified: 40, residential: 30, living_street: 20 };
   const roadSpeed = (r) => (r.x ? Math.min(r.l || 50, 50) : r.l || CLASS_KMH[r.c] || 40) / 3.6;   // r.x = nájezdová rampa
-  const carSpeed = (c, r) => Math.min(c.truck ? Math.min(roadSpeed(r), 22) * 0.85 : roadSpeed(r), (c.T.vmax || 999) / 3.6) * c.f;   // nákladní auta o něco pomaleji, popeláři a traktory pomalu
+  const carSpeed = (c, r) => Math.min(c.truck ? Math.min(roadSpeed(r), 22) * 0.85 : roadSpeed(r), (c.sv !== undefined ? 15 : c.T.vmax || 999) / 3.6) * c.f;   // nákladní auta o něco pomaleji, popeláři a traktory pomalu
   function drawXPost(o, z, sx, ox, oy, now, night) {      // výstražník s křížem; v noci světlo září
     const x = ox + o.ix * sx, y = oy + o.iy * sx, h = 30 * sx, q = Math.max(2.5, 3.4 * sx), ph = Math.floor(now / 500) % 2;
     ctx.fillStyle = '#26262a'; ctx.fillRect(x - q * 0.35, y - h - q * 2.6, q * 0.7, h + q * 2.6);
@@ -338,6 +342,10 @@
   }
   function stepCar(c, dt) {
     if (c.hold) { if (blocked(c.hold)) return; c.hold.q = null; c.hold = null; }
+    if (c.sv !== undefined) {                                // popelář podle rozpisu: u popelnic stojí, pak jsou vysypané (zmizí)
+      if (c.cek > 0) { if ((c.cek -= dt) > 0) return; for (const p of c.vys) { p[4] = svozEp; p[5] = 0; } c.vys = null; }
+      else if (svozSber(c)) return;
+    }
     const r = roads[c.r], next = c.s + carSpeed(c, r) * dt * c.dir;
     for (const zs of [r.jy, r.sg]) if (zs) for (const z of zs) {   // zavřený přejezd, plný kruhový objezd (6 m před) nebo červená/žlutá na semaforu (z.d m před bodem); fronta po c.T.gap m
       if (!blocked(z) || (z.t && z.t !== c.dir)) continue;  // semafor platí jen pro směr ke křižovatce

@@ -170,4 +170,13 @@
   });
   // popelnice před domy (overlay/<čtverec>.json "popelnice": [x, y obrázku, část obce]): stojí venku v den svozu podle rozpisu (svozVenku), jen zblízka.
   // Ne každý dům ji vystaví (podíl podle odpadu), barva podle odpadu: tělo|víko
-  const popGrid = new Map(), POP = { smesny: ['#30353b', '#16191c', 0.85], bio: ['#6b4526', '#8f5f37', 0.45], plast: ['#d9aa1e', '#f3cb45', 0.6], papir: ['#2a63a6', '#4585cf', 0.5] };
+  const popGrid = new Map(), POP = { smesny: ['#1b1d20', '#0c0d0f', 0.85], bio: ['#8a5a30', '#a8713f', 0.45], plast: ['#2a3550', '#f0c12e', 0.6], papir: ['#2a3550', '#2f9fe0', 0.5] };   // tělo, víko (štítek), podíl domů; barvy podle nádob v Doksech
+  const popVenku = (p, b) => p[4] !== svozEp && !svozPo.has(p[2]) && rnd(p[0] * 7 + p[1] * 13) <= b[2];   // stojí popelnice p právě venku? (kreslení i popelář)
+  function svozSber(c) {                                   // popelář u popelnic své části (do 9 m, obrázek je 2:1) zastaví na 3 s + 2 s na nádobu
+    const b = POP[svozVenku.get(c.sv)]; if (!b || !popGrid.size) return false;
+    const o = along(roads[c.r], c.s), gx = Math.floor(o.ix / SVB), gy = Math.floor(o.iy / SVB), v = [];
+    for (let i = gx - 1; i <= gx + 1; i++) for (let j = gy - 1; j <= gy + 1; j++) for (const p of popGrid.get(i + ',' + j) || [])
+      if (p[2] === c.sv && !p[5] && popVenku(p, b) && Math.hypot(p[0] - o.ix, 2 * (p[1] - o.iy)) < 45) v.push(p);
+    if (!v.length) return false;
+    for (const p of v) p[5] = 1; c.vys = v; c.cek = 3 + 2 * v.length; return true;
+  }
