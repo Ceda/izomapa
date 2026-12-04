@@ -150,6 +150,7 @@
         zebricek: { fmt: (v) => `${kg(v)} kg` },
         popis: () => { const b = hra.best(); return `Najdi hejno, nahoď z břehu nebo z loďky, počkej na záběr a zasekni. V zimě na ledu.${b ? ` Rekord ${String(b.toFixed(2)).replace('.', ',')} kg.` : ''}`; },
         kdy: 'Jen ve dne a bez deště.',
+        led: true,                                          // v zimě se chytá na ledu: při otevřené vodě led jen po dobu hry
         dostupna: () => { const e = api.getEnvironment(); return e.night < 0.6 && e.weather !== 'rain'; },   // sníh ano: zimní pohled ho zapne sám
         onStart() {
           if (!maStromy) { maStromy = true; for (const k of Object.keys(D.stromy || {})) fetch(`doplnky/${ID}/stromy_${k}.json?${D.stromy[k]}`).then((r) => (r.ok ? r.json() : [])).then(api.addTrees).catch(() => {}); }

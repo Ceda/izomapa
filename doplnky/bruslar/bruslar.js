@@ -65,6 +65,7 @@
         zebricek: { fmt: (v) => `${v} b` },
         popis: () => { const b = hra.best(); return `Bruslení po zamrzlém jezeře: body za dráhu a figury, led nevydrží hlouček.${b ? ` Rekord ${b} b.` : ''}`; },
         kdy: 'Jen v zimě (zamrzlé jezero), ve dne a bez deště. Bruslaři kolem jsou jen za jasna.',
+        led: true,                                          // otevřená voda v zimě: led jen po dobu hry (knihovna minihra)
         dostupna: () => { const e = api.getEnvironment(); return e.season === 'winter' && e.night < 0.3 && e.weather !== 'rain' && !!lode()?.voda; },
         souhrn: () => (s ? `ujeto ${Math.round(s.drah || 0)} m, ${body()} b, rekord ${hra.best(body())} b` : ''),
         onStart() { s = null; novy(); },

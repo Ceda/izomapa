@@ -76,6 +76,23 @@
     const base = [...lookTokens(false), ...keep].join('-'), h = at ? `#${base}@${at}` : base ? `#${base}` : '';
     if (h !== location.hash) history.replaceState(null, '', h || location.pathname + location.search);
   }
+  // ---------- stav hladiny jezera: nezávislý na ročním období (zimní krajina může mít vodu, holý led i sníh na ledu) ----------
+  // voda | led | snih | nezname. Pořadí: prostředí běžící minihry → simulace ?jezero=voda|led|snih → živá data (jen když vzhled
+  // nikdo nezvolil ručně ani nepřišel ze sdíleného odkazu) → nezname. Mimo zimní pohled je hladina vždy voda.
+  // Živá data = odhad z počasí (api/jezero, nastroje/jezero_model.mjs), výchozí vypnuto.
+  // „nezname“ není potvrzená voda ani led: kreslí se dosavadní zimní dlaždice a ilustrační dění se chová jako dosud (jezeroLed).
+  // Jediný výpočet pro jádro i doplňky (view.jezero, view.led, getEnvironment); vrstvy dlaždic vyrábí jezero.sh.
+  const jezeroPlatne = (v) => (['voda', 'tenky', 'led', 'poprasek', 'snih', 'tani'].includes(v) ? v : null);
+  const stavJezera = ({ season, hra, sim, zive, rucni }) => (season !== 'winter' ? 'voda' : jezeroPlatne(hra) || jezeroPlatne(sim) || (!rucni && jezeroPlatne(zive)) || 'nezname');
+  const jezeroLed = (stav, season) => season === 'winter' && !['voda', 'tenky', 'tani'].includes(stav);   // led, na kterém se v mapě něco děje (i neznámý stav: dosavadní chování zimy), tenký a tající led je bez lidí jako voda
+  const JEZERO_SIM = jezeroPlatne(new URLSearchParams(location.search).get('jezero'));   // neplatná hodnota = bez simulace
+  let jezeroHra = null;                                        // setEnvironment({ hraJezero }): jen po dobu hry
+  let jezeroZive = null;                                       // odpověď api/jezero (odhad z počasí), jen s "jezero_zive" v mesto.json
+  // živá odpověď platí jen jako odhad se známým dnem vstupů, nejvýš 3 dny starým; výpadek zdroje nebo stará data = neznámý stav
+  const jezeroCerstve = (z, now) => (z && z.zdroj === 'odhad-pocasi' && now - Date.parse(z.estimatedAt) < 4 * 864e5 && now >= Date.parse(z.estimatedAt) ? jezeroPlatne(z.stav) : null);
+  // živý režim: vzhled nikdo nezvolil ručně, nepřišel ze sdíleného odkazu a běží „Podle skutečného počasí“
+  const jezeroRucni = () => lookPinned || !$('realWeather').checked;
+  const jezero = () => stavJezera({ season: state.season, hra: jezeroHra, sim: JEZERO_SIM, zive: jezeroCerstve(jezeroZive, Date.now()), rucni: jezeroRucni() });
   const WIP = Object.values(TILES.chunks || {}).some((c) => c.status !== 'hotovo');
 
 

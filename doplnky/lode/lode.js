@@ -674,7 +674,7 @@
         const vw = windOf(view.wind);
         drawnS.length = 0; live.length = 0; liveB.length = 0; liveI.length = 0; liveK.length = 0; setWind(vw);
         if (view.season === 'winter') {                    // v zimě je jezero zamrzlé: žádné lodě ani koupání, jen ozdobené parníky u mola
-          drawIce(ctx, view, dt);
+          if (view.led !== false) drawIce(ctx, view, dt);   // otevřená voda v zimě (view.jezero): bez bruslařů, jachet a draků, ale ani letní plavby
           if (layerOn('l-traffic') && view.sx > 0.12) for (const S of ships) if (S.kot && xmasOn(S, view)) drawShip(ctx, view, shipItem(S, shipPose(S, Date.now(), 'winter', view.weather), view));
           return;
         }

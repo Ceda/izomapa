@@ -170,7 +170,7 @@
         const tf = realT ? HOUR[hour] : view.night > 0.05 ? 1 : 0.6;   // bez skutečného času: za soumraku víc
         const share = (SEASON[view.season] ?? 0.7) * (winter && view.weather === 'snow' ? 1 : WEATHER[view.weather] ?? 1) * tf * (view.eco ? 0.5 : 1);
         const list = [];
-        for (const o of winter ? led : [...breh, ...lodky]) {
+        for (const o of !winter ? [...breh, ...lodky] : view.led !== false ? led : breh) {   // zima s otevřenou vodou: jen z břehu
           if (!here(o, now, share)) continue;
           const z = gz(o.x, o.y), ip = toImg(o.x, o.y, z);
           if (view.vis(ip[0], ip[1], 80)) { stromy(o); list.push([o, ip, z]); }

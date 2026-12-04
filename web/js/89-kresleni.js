@@ -23,7 +23,7 @@
     const night = state.night, t = now / 1000, snowy = state.season === 'winter';
     const frameView = pluginFrames.length ? {
       sx, ox, oy, cw, ch, dpr, dt, now, moving,
-      night, season: state.season, weather: state.weather, snowy, wind: realWind, eco: eco || SLOW,
+      night, season: state.season, weather: state.weather, snowy, jezero: jezero(), led: jezeroLed(jezero(), state.season), wind: realWind, eco: eco || SLOW,
       toScreen: (ix, iy) => [ox + ix * sx, oy + iy * sx],
       vis,
     } : null;

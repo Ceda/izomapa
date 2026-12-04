@@ -15,7 +15,8 @@ WORKERS = int(os.environ.get('IZO_DZI_VLAKNA', min(8, os.cpu_count() or 4)))   #
 KASKADA = os.environ.get('IZO_DZI_KASKADA', '') not in ('', '0')   # zmenšené úrovně z předchozí úrovně místo z celého obrazu: ~9 s na variantu rychleji, ale oddálené dlaždice se o zaokrouhlení liší (výchozí vypnuto; je v otisku renderu)
 
 
-VARIANTY = ('autumn', 'winter', 'spring', 'summer', 'lights', 'xmas_winter', 'xmas_autumn')
+VARIANTY = ('autumn', 'winter', 'spring', 'summer', 'lights', 'xmas_winter', 'xmas_autumn', 'jezero_voda', 'jezero_tenky', 'jezero_led', 'jezero_poprasek', 'jezero_snih', 'jezero_tani')
+RIDKE = ('xmas', 'jezero_')      # průhledné vrstvy nad čtvercem: prázdné dlaždice se nevyrábějí (vanoce.sh, jezero.sh)
 
 def save(im, path):
     if FMT == 'webp': im.convert('RGBA' if im.mode in ('P', 'RGBA', 'LA') else 'RGB').save(path[:-4] + '.webp', 'WEBP', lossless=True, quality=50, method=4, exact=False)   # u bezztrátového WebP je quality jen úsilí komprese: pixely stejné, poloviční čas, soubory o ~1 % větší
@@ -36,7 +37,7 @@ def build(variant, chunk=None):
     for j in range(info['rows']):
         for i in range(info['cols']):
             f = f'{src}/{i}_{j}.png'
-            if not os.path.exists(f) and variant.startswith('xmas'): continue     # vrstva xmas: prázdné dlaždice se nerenderují
+            if not os.path.exists(f) and variant.startswith(RIDKE): continue     # řídká vrstva: prázdné dlaždice se nerenderují
             t = Image.open(f)
             img.paste(t.convert('RGBA' if alpha else 'RGB'), (i * T, j * T))
     if alpha: return build_alpha(variant, chunk, img, info)

@@ -81,8 +81,10 @@
       if (Number.isFinite(x) && Number.isFinite(y)) viewer.viewport.panTo(new OpenSeadragon.Point(x / W, y / W), !animated);
       if (Number.isFinite(zoom)) viewer.viewport.zoomTo(zoom, null, !animated);
     },
-    getEnvironment: () => ({ night: state.night, rain: state.weather === 'rain', weather: state.weather, season: state.season, realTime: $('realTime').checked, realWeather: $('realWeather').checked }),
+    getEnvironment: () => ({ jezero: jezero(), led: jezeroLed(jezero(), state.season), night: state.night, rain: state.weather === 'rain', weather: state.weather, season: state.season, realTime: $('realTime').checked, realWeather: $('realWeather').checked }),
     setEnvironment(env = {}) {
+      // stav hladiny pro hru; null vrátí simulaci nebo výchozí. Jiný klíč než getEnvironment().jezero: doplněk, který vrací uložené prostředí, tím hladinu nepřipíchne
+      if ('hraJezero' in env) { jezeroHra = jezeroPlatne(env.hraJezero); applyExtras(); }
       if (env.season) setSeason(env.season);
       if (env.realWeather !== undefined) { $('realWeather').checked = Boolean(env.realWeather); if (env.realWeather) applyRealWeather(); }
       else if (env.weather !== undefined || env.rain !== undefined) $('realWeather').checked = false;

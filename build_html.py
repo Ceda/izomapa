@@ -85,6 +85,7 @@ def postav_stranku(M, html_out='site/index.html', og_cesta='og.jpg', je_obec=Fal
         'STATISTIKA': 'true' if M.get('statistika') else 'false',
         'VITR': 'true' if M.get('vitr') else 'false',
         'POCASI': 'true' if M.get('pocasi') else 'false',
+        'JEZERO_ZIVE': 'true' if M.get('jezero_zive') else 'false',
         'LETADLA': 'true' if M.get('letadla', False) else 'false',
         'DLAZDICE_URL': json.dumps(M['dlazdice_url'].rstrip('/') + '/' if M.get('dlazdice_url') else ''),
         'PLUHY': 'true' if M.get('pluhy', False) else 'false',

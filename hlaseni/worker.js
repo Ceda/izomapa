@@ -6,6 +6,7 @@ import { onRequest as flights } from '../functions/api/flights.js';
 import { onRequest as pluhy } from '../functions/api/pluhy.js';
 import { onRequest as radar } from '../functions/api/radar.js';
 import { onRequest as koupani } from '../functions/api/koupani.js';
+import { onRequest as jezeroApi } from '../functions/api/jezero.js';
 import { onRequest as stat } from '../functions/api/stat.js';
 import { onRequest as zebricek } from '../functions/api/zebricek.js';
 import { onRequest as hraci } from '../functions/api/hraci.js';
@@ -97,6 +98,7 @@ export default {
     if (p === '/api/pluhy') return pluhy({ request: req });
     if (p === '/api/radar') return radar({ request: req });
     if (p === '/api/koupani') return koupani({ request: req });
+    if (p === '/api/jezero') return jezeroApi({ request: req });
     if (p === '/api/stat') return stat({ request: req, env });
     if (p === '/api/zebricek') return zebricek({ request: req, env });
     if (p === '/api/hraci') return hraci({ request: req, env });

@@ -49,13 +49,14 @@
   }
   // pořadí kreslení: náhled, pak čtverce odzadu dopředu (bližší zakryje řez zeminou vzdálenějšího);
   // při změně období leží stará vrstva čtverce hned pod novou, dokud se nová nenačte
+  const EXTRA_PORADI = ['jezero', 'xmas'];                      // pevné pořadí přídavných vrstev (ne podle toho, která se načetla nebo vyměnila později)
   const reorder = () => {
     let k = 0;
     if (previewItem) viewer.world.setItemIndex(previewItem, k++);
     for (const l of LAYERS) {
       if (l.base && l.base !== l.day && viewer.world.getIndexOfItem(l.base) >= 0) viewer.world.setItemIndex(l.base, k++);
       if (l.day) viewer.world.setItemIndex(l.day, k++);
-      for (const e of Object.values(l.extra || {})) if (e.it && viewer.world.getIndexOfItem(e.it) >= 0) viewer.world.setItemIndex(e.it, k++);   // výzdoba hned nad svým čtvercem
+      for (const e of EXTRA_PORADI.map((n) => (l.extra || {})[n])) if (e && e.it && viewer.world.getIndexOfItem(e.it) >= 0) viewer.world.setItemIndex(e.it, k++);   // hladina jezera a nad ní výzdoba, hned nad svým čtvercem
     }
   };
   // ---------- přídavná vrstva čtverců: vánoční výzdoba (assets/vanoce.json), zapnutá podle data od/do ----------
@@ -72,10 +73,13 @@
   const xmasShow = () => xmasOn() && (state.season === 'winter' || state.season === 'autumn');   // ručně zvolené jaro nebo léto výzdobu nemá
   function applyExtras() {
     if (!ready && !LAYERS.some((l) => l.day)) return;
+    jezeroStitek(); loadJezero();
     $('l-xmas').checked = xmasOn();
     $('l-xmas').closest('label').hidden = !VANOCE;
     const want = (l) => {
       const w = {};
+      // stav hladiny jezera (jen zima, jen čtverce s vrstvou z jezero.sh; nezname = bez vrstvy); před výzdobou, ta leží nad ní
+      const j = state.season === 'winter' ? `jezero_${jezero()}` : ''; if (j && l.src(j)) w.jezero = j;
       if (xmasShow()) { const v = state.season === 'winter' ? 'xmas_winter' : 'xmas_autumn'; if (l.src(v)) w.xmas = v; }
       return w;
     };
@@ -93,6 +97,26 @@
     }
   }
   $('l-xmas').addEventListener('change', (e) => { xmasUser = e.target.checked; applyExtras(); });
+  // živý stav hladiny (volitelné, "jezero_zive" v mesto.json): malý JSON z api/jezero, asynchronně a jen v živém zimním pohledu.
+  // Chyba, výpadek nebo 404 = stav zůstává neznámý a mapa vypadá jako dosud. Štítek říká zdroj a den; nic o nosnosti ledu.
+  const JEZERO_TXT = { voda: 'otevřená voda', tenky: 'čerstvý tenký led', led: 'holý led', poprasek: 'poprašek sněhu na ledu', snih: 'sníh na ledu', tani: 'tající led' };
+  let jezeroNacteno = 0, jezeroNeni = !{{JEZERO_ZIVE}};
+  function jezeroStitek() {
+    const st = state.season === 'winter' && !jezeroHra && !JEZERO_SIM && !jezeroRucni() ? jezeroCerstve(jezeroZive, Date.now()) : null, row = $('jezeroZiveRow');
+    row.hidden = !st;
+    if (st) { const [, m, d] = jezeroZive.estimatedAt.split('-').map(Number); row.textContent = `Hladina jezera: ${JEZERO_TXT[st]} (odhad z počasí k ${d}. ${m}.)`; }
+  }
+  async function loadJezero() {
+    if (jezeroNeni || state.season !== 'winter' || jezeroRucni() || Date.now() - jezeroNacteno < 3 * 3600e3) return;
+    jezeroNacteno = Date.now();
+    try {
+      const r = await fetch(`api/jezero?lat=${OV.cam.lat0.toFixed(2)}&lon=${OV.cam.lon0.toFixed(2)}`);
+      if (r.status === 404) jezeroNeni = true;                 // jiný hosting bez prostředníka: už se neptat
+      jezeroZive = r.ok ? await r.json() : null;
+    } catch { jezeroZive = null; }
+    applyExtras();
+  }
+  $('realWeather').addEventListener('change', () => applyExtras());
   const S_REV = { spring: 'jaro', summer: 'leto', autumn: 'podzim', winter: 'zima' };
   const neighborHref = (n) => {
     let u = n.url || '';
@@ -318,7 +342,7 @@
   }
   document.querySelectorAll('[data-s]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.s !== state.season) $('realWeather').checked = false; lookPinned = true; setSeason(b.dataset.s); }));
   const saveRW = (v) => { try { localStorage.setItem('izo-pocasi', v ? '1' : '0'); } catch {} };   // nový klíč: staré „vypnuto“ z tlačítek počasí neplatí
-  document.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { $('realWeather').checked = false; setWeather(b.dataset.w); }));   // tlačítko vypne skutečné počasí jen do obnovení stránky, natrvalo jen odškrtnutí
+  document.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => { $('realWeather').checked = false; setWeather(b.dataset.w); applyExtras(); }));   // tlačítko vypne skutečné počasí jen do obnovení stránky, natrvalo jen odškrtnutí
   applyRealWeather = () => { if ($('realWeather').checked && realWeather) setWeather(realWeather); };
   $('realWeather').addEventListener('change', (e) => { saveRW(e.target.checked); applyRealWeather(); });
   if ({{POCASI}}) {

@@ -137,7 +137,8 @@
   }
 
   // o = { id, ikona, nazev, souhrn (funkce: text po konci hry, i po Esc), popis (text nebo funkce, řádek v nabídce her), kdy (kdy jde hrát, když teď ne), napoveda (řádek pod tlačítky), klavesy: { up: 'plyn', action: 'nahodit', … } (popisky; tlačítka
-  //       bez popisku se skryjí, bez klavesy jsou vidět všechna), dostupna(): bool (např. jen ve dne), onStart(), onStop() }
+  //       bez popisku se skryjí, bez klavesy jsou vidět všechna), dostupna(): bool (např. jen ve dne), onStart(), onStop(),
+  //       led: true = hra na ledu jezera: když je v zimním pohledu hladina otevřená (getEnvironment().led === false), platí po dobu hry led }
   function create(api, o) {
     const keys = { up: false, down: false, left: false, right: false, action: false }, tap = new Set();   // tap: stisky od posledního pressed()
 
@@ -190,6 +191,8 @@
         if (hra.active || (o.dostupna && !o.dostupna())) return;
         current?.stop(); current = hra; hra.active = true;
         menuBtn?.setAttribute('aria-pressed', 'true'); panel.hidden = false; document.body.classList.add('minihra-hraje'); hra.hud(''); hra.hint(o.napoveda || '');
+        const e = api.getEnvironment?.() || {};             // hra na ledu (o.led): při otevřené vodě v zimě si led vynutí jen po dobu hry
+        if ((hra.vratJezero = !!o.led && e.season === 'winter' && e.led === false)) api.setEnvironment({ hraJezero: 'led' });
         o.onStart?.(); hra.t0 = Date.now(); stat(`${o.nazev}: hra`);
       },
       stop() {
@@ -200,6 +203,7 @@
         if (t) ukazSouhrn(`${o.ikona} ${o.nazev}: ${t}`);
         menuBtn?.setAttribute('aria-pressed', 'false'); panel.hidden = true; document.body.classList.remove('minihra-hraje');
         o.onStop?.();
+        if (hra.vratJezero) { hra.vratJezero = false; api.setEnvironment({ hraJezero: null }); }
         const s = (Date.now() - hra.t0) / 1000; stat(`${o.nazev}: ${s < 30 ? 'do 30 s' : s < 180 ? '30 s–3 min' : s < 600 ? '3–10 min' : 'přes 10 min'}`);
       },
       ovladani(node) {                                    // vlastní ovládání místo šipek (kormidlo, páka…)

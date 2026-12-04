@@ -126,6 +126,7 @@
         zebricek: { nizsi: true, fmt },
         popis: () => { const b = rekord(); return `Závod lední jachty kolem praporků na zamrzlém jezeře.${b !== null ? ` Rekord ${fmt(b)}.` : ''}`; },
         kdy: 'Jen v zimě (zamrzlé jezero), ve dne a bez deště.',
+        led: true,                                          // otevřená voda v zimě: led jen po dobu hry (knihovna minihra)
         dostupna: () => { const e = api.getEnvironment(); return e.season === 'winter' && e.night < 0.3 && e.weather !== 'rain' && !!lode()?.voda; },
         onStart() {
           if (!T && (T = trat(lode().voda, 5, 50, 350, 25))) P = tenky(lode().voda, T);
