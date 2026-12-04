@@ -166,4 +166,8 @@
       const q = [x, y, u, k], key = Math.floor(x / SVB) + ',' + Math.floor(y / SVB);
       svicky.push(q); if (!svGrid.has(key)) svGrid.set(key, []); svGrid.get(key).push(q);
     }
+    for (const [x, y, s] of d.popelnice || []) { const key = Math.floor(x / SVB) + ',' + Math.floor(y / SVB); if (!popGrid.has(key)) popGrid.set(key, []); popGrid.get(key).push([x, y, s, k]); }
   });
+  // popelnice před domy (overlay/<čtverec>.json "popelnice": [x, y obrázku, část obce]): stojí venku v den svozu podle rozpisu (svozVenku), jen zblízka.
+  // Ne každý dům ji vystaví (podíl podle odpadu), barva podle odpadu: tělo|víko
+  const popGrid = new Map(), POP = { smesny: ['#30353b', '#16191c', 0.85], bio: ['#6b4526', '#8f5f37', 0.45], plast: ['#d9aa1e', '#f3cb45', 0.6], papir: ['#2a63a6', '#4585cf', 0.5] };

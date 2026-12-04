@@ -1,0 +1,9 @@
+{
+  "id": "svoz",
+  "name": "Svoz odpadu",
+  "version": "1.0.0",
+  "description": "Tlačítko v liště a okno s nejbližšími svozy odpadu pro vybranou část obce podle rozpisu \"svoz\" v mesto.json (týž rozpis řídí popeláře a popelnice na mapě).",
+  "hook": "overlay_hook.py",
+  "scripts": ["svoz.js"],
+  "styles": ["svoz.css"]
+}

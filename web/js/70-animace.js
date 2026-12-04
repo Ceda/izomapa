@@ -181,17 +181,23 @@
     return (((mon - (z0 - (new Date(z0 * 864e5).getUTCDay() + 6) % 7)) / 7) % n + n) % n === 0;
   }
   let svozAkt = new Map();                                  // index části -> druh odpadu, který se v ní právě sváží
+  let svozVenku = new Map();                                // index části -> odpad, na který stojí před domy popelnice: celý den svozu a (se skutečným časem) večer před ním od 18 h
   function svozUpdate() {
-    svozAkt = new Map(); if (!SVOZ_SET.size) return;
+    svozAkt = new Map(); svozVenku = new Map(); if (!SVOZ_SET.size) return;
     const n = pragueNow(), sec = (t, d) => { const [h, m] = String(t || d).split(':'); return h * 3600 + (+m || 0) * 60; };
     if (SVOZ_FORCE) for (const i of SVOZ_SET) svozAkt.set(i, SVOZ_COL[SVOZ_FORCE] ? SVOZ_FORCE : 'smesny');
     else if (state.night < 0.5) for (const z of SVOZ) {
       if (!svozDen(z, n.d, n.wd) || ($('realTime').checked && (n.s < sec(z.od, '6:00') || n.s >= sec(z.do, '12:00')))) continue;
       for (const nm of z.casti || []) { const i = SVOZ_CASTI.indexOf(nm); if (i >= 0 && !svozAkt.has(i)) svozAkt.set(i, z.odpad); }
     }
+    if (SVOZ_FORCE) svozVenku = new Map(svozAkt);
+    else for (const z of SVOZ) {
+      if (!svozDen(z, n.d, n.wd) && !($('realTime').checked && n.s >= 18 * 3600 && svozDen(z, ymd(n.d, 1), (n.wd + 1) % 7))) continue;
+      for (const nm of z.casti || []) { const i = SVOZ_CASTI.indexOf(nm); if (i >= 0 && !svozVenku.has(i)) svozVenku.set(i, z.odpad); }
+    }
     for (const c of cars) if (c.sv !== undefined && svozAkt.has(c.sv)) c.col = SVOZ_COL[svozAkt.get(c.sv)] || SVOZ_COL.smesny;
   }
-  if (SVOZ_SET.size) window.izoSvoz = () => ({ svoz: Object.fromEntries([...svozAkt].map(([i, o]) => [SVOZ_CASTI[i], o])), aut: cars.filter((c) => c.sv !== undefined).length });   // kontrola v konzoli
+  if (SVOZ_SET.size) window.izoSvoz = () => ({ svoz: Object.fromEntries([...svozAkt].map(([i, o]) => [SVOZ_CASTI[i], o])), popelnice: Object.fromEntries([...svozVenku].map(([i, o]) => [SVOZ_CASTI[i], o])), aut: cars.filter((c) => c.sv !== undefined).length });   // kontrola v konzoli
   // silnice čtverce: napojit na graf (konce se potkají i přes šev) a přidat auta
   onChunk.push((k, d) => {
     const i0 = roads.length;

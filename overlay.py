@@ -269,6 +269,23 @@ for chunk in chunks:
                        **({'o': r['o']} if r.get('o') else {}), **({'l': r['l']} if r.get('l') else {}), **({'v': r['v']} if r.get('v') else {}), **({'t': r['t']} if r.get('t') else {}), **({'x': 1} if r.get('x') else {}), **({'j': [[q[0], q[1] + OFF[0], q[2] + OFF[1], *q[3:]] for q in r['j']]} if r.get('j') else {}),
                        **({'rb': [r['rb'][0] + OFF[0], r['rb'][1] + OFF[1], r['rb'][2]]} if r.get('rb') else {}), **({'y': [[q[0], q[1] + OFF[0], q[2] + OFF[1], q[3]] for q in r['y']]} if r.get('y') else {})})
         if svoz_cast and (s_ := svoz_cast(p[len(p) // 2][0] + OFF[0], p[len(p) // 2][1] + OFF[1])) is not None: roads[-1]['s'] = s_
+    # popelnice před domy v den svozu: adresa části s rozpisem -> bod na kraji nejbližší ulice nebo příjezdové cesty (do 45 m), [x, y obrázku, část].
+    # Vynechá body v kresbě budovy (za domem by prosvítaly). shortcut: stromy je nezakrývají, kreslí se jen zblízka.
+    popelnice = []
+    if svoz_cast:
+        ul_ = [shapely.geometry.LineString([(x + OFF[0], y + OFF[1], z) for x, y, z in r['p']]) for r in src['roads'] if len(r['p']) > 1 and r['c'] in ('residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'service') and not r.get('x')]
+        if ul_:
+            ut_ = shapely.STRtree(ul_); hl_ = [shapely.geometry.Polygon(b['hull']) for b in buildings]; ht_ = shapely.STRtree(hl_) if hl_ else None; hot_ = set()
+            for s_, (ax, ay) in _sa:
+                if abs(ax - OFF[0]) > HALF or abs(ay - OFF[1]) > HALF: continue
+                A_ = shapely.geometry.Point(ax, ay); l_ = ul_[ut_.nearest(A_)]; dl_ = l_.distance(A_)
+                if dl_ > 45 or dl_ < 4.5: continue
+                q_ = l_.interpolate(l_.project(A_)); f_ = 4.2 / dl_           # 4,2 m od osy ulice směrem k domu (kraj vozovky)
+                bx, by = q_.x + (ax - q_.x) * f_, q_.y + (ay - q_.y) * f_
+                if (round(bx / 2), round(by / 2)) in hot_: continue          # dvě adresy u sebe = jedna popelnice
+                a_, b_ = px(bx - OFF[0], by - OFF[1], q_.z)[:2]
+                if ht_ is not None and any(hl_[i].contains(shapely.geometry.Point(a_, b_)) for i in ht_.query(shapely.geometry.Point(a_, b_))): continue
+                hot_.add((round(bx / 2), round(by / 2))); popelnice.append([round(a_), round(b_), s_])
 
     # názvy ulic na mapě (web/js/87-nazvy-ulic.js): úseky se stejným názvem spojené do os, svět [x, y] po metrech
     _ul = {}
@@ -331,7 +348,7 @@ for chunk in chunks:
                     ta, tb, _ = px(t[0], t[1], t[2] + h_ * 0.62); ra, rb, _ = px(t[0] + r_, t[1], t[2] + h_ * 0.62)
                     if (a_ - ta) ** 2 + (b_ - tb) ** 2 < (ra - ta) ** 2 + (rb - tb) ** 2: skryta = True; break
             if not skryta: svicky.append([round(a_), round(b_), round(u, 3)])
-    per_chunk[K] = {'buildings': buildings, 'chimneys': chimneys, 'roads': roads, 'water': water.pop(K), 'pistes': pistes, 'trees': vtrees, 'svicky': svicky, 'ulice': ulice, **walk_of(chunk)}
+    per_chunk[K] = {'buildings': buildings, 'chimneys': chimneys, 'roads': roads, 'water': water.pop(K), 'pistes': pistes, 'trees': vtrees, 'svicky': svicky, 'ulice': ulice, **({'popelnice': popelnice} if popelnice else {}), **walk_of(chunk)}
 
 
 
