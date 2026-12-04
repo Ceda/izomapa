@@ -155,8 +155,10 @@
         if (!stops.length) { plan.push([0, 0, L, 0]); T = L / V; }
         stops.forEach((s, k) => { plan.push([T, s, s, 1]); T += DW; const s1 = k + 1 < stops.length ? stops[k + 1] : stops[0] + L; plan.push([T, s, s1, 0]); T += (s1 - s) / V; });
         const at = (s) => { s = ((s % L) + L) % L; let k = 1; while (k < len.length - 1 && len[k] < s) k++; const a = pts[k - 1], b = pts[k], f = (s - len[k - 1]) / ((len[k] - len[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, b[0] - a[0], b[1] - a[1]]; };
-        return { kind: S.typ === 'velky' ? 'pv' : 'pm', c: S.typ === 'velky' ? [36, 70, 140] : [40, 110, 170], plan, T, at, V, off: (S.posun ?? 0) * T, q: rnd(i + 200) * 0.6, len: S.typ === 'velky' ? 30 : 16 };
+        return { kind: S.typ === 'velky' ? 'pv' : 'pm', c: S.typ === 'velky' ? [36, 70, 140] : [40, 110, 170], plan, T, at, V, off: (S.posun ?? 0) * T, q: rnd(i + 200) * 0.6, len: S.typ === 'velky' ? 30 : 16, i };
       });
+      const live = [];                                     // jedoucí parníky v tomto snímku {i, x, y, h, len} pro jiné doplňky (racci za lodí v doplňku ptaci)
+      api.registerLib('lode', { parniky: live });
       const shipPose = (S, now) => {
         const tau = ((now / 1000 + S.off) % S.T + S.T) % S.T;
         let k = S.plan.length - 1; while (k > 0 && S.plan[k][0] > tau) k--;
@@ -294,6 +296,7 @@
 
       unsub = api.onFrame((ctx, view, t) => {
         const dt = Math.min(0.1, view.dt || 0), { sx, ox, oy } = view;
+        live.length = 0;
         if (view.season === 'winter') { drawIce(ctx, view, dt); return; }   // v zimě je jezero zamrzlé: žádné lodě ani koupání
         const day = view.night > 0.45 ? 0 : 1, share = (SEASON[view.season] ?? 0) * (WEATHER[view.weather] ?? 1) * day;
         if (share <= 0) return;
@@ -301,7 +304,11 @@
         if (layerOn('l-traffic')) {
           const list = [];
           for (const b of boats) if (b.q < smallShare) { stepBoat(b, dt); list.push(b); }
-          for (const S of ships) if (S.q < share) list.push({ ...shipPose(S, Date.now()), kind: S.kind, c: S.c, len: S.len });
+          for (const S of ships) if (S.q < share) {
+            const p = shipPose(S, Date.now());
+            if (p.moving) live.push({ i: S.i, x: p.x, y: p.y, h: p.h, len: S.len });
+            list.push({ ...p, kind: S.kind, c: S.c, len: S.len });
+          }
           const windF = view.wind && view.wind.strength > 1.5 ? 0.4 : 1;   // od ~4,5 m/s na kajaku jezdí málokdo
           for (const K of kayaks) if (K.q < smallShare * windF) list.push(kayakPose(K, Date.now()));
           if (sx > 0.12) {
