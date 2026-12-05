@@ -184,7 +184,6 @@
   // ---- hra
   const NDIR = 32, DELKA = 4.1, SIRKA = 1.8, KOLIZE = 3, MIMO = 5, RESET = 10, RESET_R = 5, ODPOCET = 3;   // s penalizace
   const SUNV = (() => { const v = [0.38, -0.68, 0.62], n = Math.hypot(...v); return v.map((q) => q / n); })();
-  const lit = (rgb, d) => { const f = (0.62 + 0.42 * Math.max(0, d)) / 0.88; return `rgb(${rgb.map((q) => Math.min(255, Math.round(q * f))).join(',')})`; };
   const E = (tag, css, txt) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (txt) e.textContent = txt; return e; };
 
   function start(J) {
@@ -213,7 +212,7 @@
       let a = 0, b = S.length - 1; while (a < b) { const m = (a + b) >> 1; if (S[m] < s) a = m + 1; else b = m; }
       return a * 0.1;
     };
-    if (new URLSearchParams(location.search).get('hra') === ID) window.izoRallye = () => ({ st, T, api });   // zkoušení: stav hry (jde i měnit)
+    if (new URLSearchParams(location.search).get('hra') === ID) window.izoRallye = () => ({ st, T, api, sprite });   // zkoušení: stav hry (jde i měnit)
 
     const hra = api.getLib('minihra').create(api, {
       id: ID, ikona: '🏁', nazev: 'Rallye', napoveda: 'Šipky řídí, ↑ plyn, ↓ brzda, mezerník ruční brzda (smyk v hajpinách). Esc konec.',
@@ -360,54 +359,131 @@
       if (T && (f === 'priprava' || f === 'cil') && D.trate.length > 1) vyber.querySelector('span').textContent = T.nazev;
     };
 
-    // ---- auto: skříň z kvádrů promítnutých do mapy (jako vozidla), 32 směrů; bílé s modročervenými pruhy a číslem 7 na střeše
-    const SPR = new Map();
+    // ---- auto: hatchback soutěžní třídy Rally2 složený z ploch (karoserie z řezů, kabina, kola, křídlo, polepy), 32 směrů. Každá plocha se
+    // zastíní sluncem map (po 4 stupních, jako pixel art) a vykreslí do plátna s hloubkovým bufferem, takže se díly kryjí správně z každého úhlu.
+    // Plátno je SC× jemnější než pixel mapy (1 bod = 8 cm) a kreslí se zmenšené, takže na obrazovce je 1 bod ≈ 1 pixel a drží ostré hrany.
+    const SPR = new Map(), SC = 2.5, KV = 1.15;          // KV: zvětšení vozu proti skutečnosti (v ulicích by zanikl)
+    const SEKCE = [[-2.0, 0.78, 0.3, 0.9], [-1.85, 0.88, 0.26, 1.0], [-1.1, 0.9, 0.24, 1.02], [0.7, 0.9, 0.24, 0.98], [1.45, 0.88, 0.26, 0.86], [1.95, 0.78, 0.34, 0.72]];   // [s, půlšířka, spodek, vršek]
+    const mezi = (s, i) => { for (let k = 1; k < SEKCE.length; k++) if (s <= SEKCE[k][0] || k === SEKCE.length - 1) { const a = SEKCE[k - 1], b = SEKCE[k], f = Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))); return a[i] + (b[i] - a[i]) * f; } };
+    const pul = (s) => mezi(s, 1), horni = (s) => mezi(s, 3);
+    const BIL = [238, 238, 232], MOD = [34, 74, 170], CER = [208, 44, 40], DK = [30, 30, 34], SK = [54, 66, 88], SKL = [128, 156, 192], GUMA = [22, 22, 26], RAF = [206, 210, 214], ZLU = [244, 200, 60], KAR = [58, 60, 68], SVE = [250, 236, 160], ZAD = [150, 24, 24];
+    function modelAuta() {                                // plochy v souřadnicích vozu [s vpřed, t vlevo, h nahoru] (m): { p: body, rgb, b: příklon hloubky u polepů, c: střed dílu (ven) }
+      const F = [], ST = [0, 0, 0.6];
+      const add = (p, rgb, b = 0, c = ST) => F.push({ p, rgb, b, c });
+      const box = (s0, s1, t0, t1, h0, h1, rgb, top) => {
+        const c = [(s0 + s1) / 2, (t0 + t1) / 2, (h0 + h1) / 2];
+        add([[s1, t0, h0], [s1, t1, h0], [s1, t1, h1], [s1, t0, h1]], rgb, 0, c); add([[s0, t0, h0], [s0, t1, h0], [s0, t1, h1], [s0, t0, h1]], rgb, 0, c);
+        add([[s0, t1, h0], [s1, t1, h0], [s1, t1, h1], [s0, t1, h1]], rgb, 0, c); add([[s0, t0, h0], [s1, t0, h0], [s1, t0, h1], [s0, t0, h1]], rgb, 0, c);
+        add([[s0, t0, h1], [s1, t0, h1], [s1, t1, h1], [s0, t1, h1]], top || rgb, 0, c);
+      };
+      const bok = (z, pts, rgb, b = 0.04) => add(pts.map(([s, h]) => [s, z * (pul(s) + 0.012), h]), rgb, b);      // polep na boku karoserie: body [s, h]
+      // karoserie z řezů
+      for (let i = 0; i < SEKCE.length - 1; i++) {
+        const [s0, w0, a0, b0] = SEKCE[i], [s1, w1, a1, b1] = SEKCE[i + 1];
+        for (const z of [1, -1]) add([[s0, z * w0, a0], [s1, z * w1, a1], [s1, z * w1, b1], [s0, z * w0, b0]], BIL);
+        add([[s0, -w0, b0], [s1, -w1, b1], [s1, w1, b1], [s0, w0, b0]], BIL);
+      }
+      for (const [k, sd] of [[0, SEKCE[0]], [SEKCE.length - 1, SEKCE[SEKCE.length - 1]]]) { const [s, w, a, b] = sd; add([[s, -w, a], [s, w, a], [s, w, b], [s, -w, b]], k ? BIL : CER); }
+      const hl = (s, t, d = 0.014) => [s, t, horni(s) + d];                       // bod na vršku karoserie
+      for (const z of [1, -1]) {
+        bok(z, [[-1.95, 0.27], [1.4, 0.27], [1.4, 0.43], [-1.95, 0.43]], MOD);   // modrý práh
+        bok(z, [[-1.95, 0.43], [1.4, 0.43], [1.4, 0.47], [-1.95, 0.47]], CER);
+        bok(z, [[-1.98, 0.55], [-1.2, 0.55], [-1.55, 0.99], [-1.98, 0.99]], CER);   // šikmý přechod na zádi
+        bok(z, [[-1.2, 0.55], [-1.05, 0.55], [-1.4, 0.99], [-1.55, 0.99]], MOD);
+        for (const ws of [1.3, -1.3]) {                                           // blatníky kolem kol: tmavý oblouk nad kolem
+          const o = []; for (let k = 0; k <= 8; k++) { const u = Math.PI * k / 8; o.push([ws + Math.cos(u) * 0.46, 0.34 + Math.sin(u) * 0.46]); }
+          bok(z, o, DK, 0.06);
+        }
+        // startovní číslo 7 na dveřích: bílý štítek s číslicí (osa písma jde k −s na levém boku a k +s na pravém, ať se čte správně)
+        const U = (u, h) => [-0.17 - z * u, h];
+        bok(z, [U(-0.3, 0.5), U(0.3, 0.5), U(0.3, 0.93), U(-0.3, 0.93)], BIL, 0.08);
+        bok(z, [U(-0.2, 0.84), U(0.2, 0.84), U(0.2, 0.9), U(-0.2, 0.9)], DK, 0.12); bok(z, [U(0.2, 0.84), U(0.2, 0.9), U(-0.04, 0.6), U(-0.08, 0.6)], DK, 0.12);
+        bok(z, [[0.5, 0.6], [0.95, 0.6], [0.95, 0.72], [0.5, 0.72]], ZLU, 0.08); bok(z, [[0.95, 0.6], [1.3, 0.6], [1.3, 0.72], [0.95, 0.72]], CER, 0.08);   // sponzoři na blatníku
+        bok(z, [[-0.9, 0.66], [-0.5, 0.66], [-0.5, 0.78], [-0.9, 0.78]], DK, 0.08); bok(z, [[0.4, 0.5], [0.5, 0.5], [0.5, 0.93], [0.4, 0.93]], KAR, 0.05);
+      }
+      // kapota a víko kufru: modrý pruh, černé sání, sponzorské bloky
+      for (const [a, b] of [[0.72, 1.9], [-1.95, -1.15]]) add([hl(a, -0.17), hl(b, -0.17), hl(b, 0.17), hl(a, 0.17)], MOD, 0.04);
+      add([hl(1.0, -0.45), hl(1.3, -0.45), hl(1.3, -0.28), hl(1.0, -0.28)], DK, 0.06); add([hl(1.0, 0.28), hl(1.3, 0.28), hl(1.3, 0.45), hl(1.0, 0.45)], DK, 0.06);
+      add([hl(1.45, 0.3), hl(1.7, 0.3), hl(1.7, 0.6), hl(1.45, 0.6)], ZLU, 0.06); add([hl(1.45, -0.6), hl(1.7, -0.6), hl(1.7, -0.3), hl(1.45, -0.3)], CER, 0.06);
+      // příď: světlomety, maska, nárazník; záď: světla, tabulka
+      const n = SEKCE[SEKCE.length - 1][0] + 0.012, z0 = -SEKCE[0][0] + 0.012;
+      add([[n, -0.76, 0.5], [n, -0.4, 0.5], [n, -0.4, 0.66], [n, -0.7, 0.68]], SVE, 0.06); add([[n, 0.4, 0.5], [n, 0.76, 0.5], [n, 0.7, 0.68], [n, 0.4, 0.66]], SVE, 0.06);
+      add([[n, -0.36, 0.38], [n, 0.36, 0.38], [n, 0.36, 0.58], [n, -0.36, 0.58]], DK, 0.06); add([[n, -0.76, 0.34], [n, 0.76, 0.34], [n, 0.76, 0.42], [n, -0.76, 0.42]], KAR, 0.06);
+      add([[-z0, -0.74, 0.66], [-z0, -0.36, 0.66], [-z0, -0.36, 0.82], [-z0, -0.7, 0.82]], ZAD, 0.06, ST); add([[-z0, 0.36, 0.66], [-z0, 0.74, 0.66], [-z0, 0.7, 0.82], [-z0, 0.36, 0.82]], ZAD, 0.06);
+      add([[-z0, -0.3, 0.42], [-z0, 0.3, 0.42], [-z0, 0.3, 0.54], [-z0, -0.3, 0.54]], ZLU, 0.06); add([[-z0, -0.76, 0.3], [-z0, 0.76, 0.3], [-z0, 0.76, 0.38], [-z0, -0.76, 0.38]], KAR, 0.06);
+      box(1.9, 2.12, -0.8, 0.8, 0.22, 0.32, KAR);                                   // přední splitter
+      // kabina: sklon předního a zadního okna, boční okna s odleskem
+      const Bz = -1.55, Bp = 0.55, Rz = -1.1, Rp = 0.0, wh = 0.98, rh = 1.46, bw = 0.8, rw = 0.62, kc = [-0.5, 0, 1.2];
+      const Pk = (s, t, h) => [s, t, h];
+      add([Pk(Bp, -bw, wh), Pk(Bp, bw, wh), Pk(Rp, rw, rh), Pk(Rp, -rw, rh)], SK, 0, kc);   // čelní sklo
+      add([Pk(Bz, bw, wh), Pk(Bz, -bw, wh), Pk(Rz, -rw, rh), Pk(Rz, rw, rh)], SK, 0, kc);     // zadní okno
+      add([Pk(Rz, -rw, rh), Pk(Rp, -rw, rh), Pk(Rp, rw, rh), Pk(Rz, rw, rh)], BIL, 0, kc);    // střecha
+      add([Pk(0.3, -0.3, rh + 0.001), Pk(0.0, -0.3, rh + 0.001), Pk(0.0, 0.3, rh + 0.001), Pk(0.3, 0.3, rh + 0.001)], DK, 0.05, kc);   // maska u čelního skla
+      add([Pk(-0.5, -0.12, rh), Pk(0.0, -0.12, rh), Pk(0.0, 0.12, rh), Pk(-0.5, 0.12, rh)], MOD, 0.04, kc);
+      for (const [r, c] of [[0, 0], [0, 1], [0, 2], [1, 2], [2, 1], [3, 1], [4, 1]]) { const s = -0.95 + (r === 0 ? 0 : 0) + r * 0.2; add([Pk(s - 0.1, (c - 1) * 0.18 - 0.09, rh + 0.002), Pk(s + 0.1, (c - 1) * 0.18 - 0.09, rh + 0.002), Pk(s + 0.1, (c - 1) * 0.18 + 0.09, rh + 0.002), Pk(s - 0.1, (c - 1) * 0.18 + 0.09, rh + 0.002)], CER, 0.06, kc); }
+      for (const z of [1, -1]) {
+        const q = [Pk(Bz, z * bw, wh), Pk(Bp, z * bw, wh), Pk(Rp, z * rw, rh), Pk(Rz, z * rw, rh)];      // bok kabiny: rám bílý, okno vložené
+        add(q, BIL, 0, kc);
+        const L = (u, v) => q[0].map((_, i) => (q[0][i] * (1 - u) + q[1][i] * u) * (1 - v) + (q[3][i] * (1 - u) + q[2][i] * u) * v);
+        const oknoCast = (u0, u1) => add([L(u0, 0.1), L(u1, 0.1), L(u1, 0.8), L(u0, 0.8)].map((p) => [p[0], p[1] + z * 0.006, p[2]]), SK, 0.05, kc);
+        oknoCast(0.06, 0.46); oknoCast(0.52, 0.92);
+        add([L(0.06, 0.1), L(0.2, 0.1), L(0.34, 0.8), L(0.2, 0.8)].map((p) => [p[0], p[1] + z * 0.008, p[2]]), SKL, 0.07, kc);   // odlesk
+        box(0.42, 0.56, z * 0.9, z * 1.05, 0.98, 1.1, DK);                                                // zrcátko
+      }
+      add([Pk(0.45, -0.5, wh + 0.002), Pk(0.3, -0.45, wh + 0.28), Pk(0.28, -0.1, wh + 0.4), Pk(0.4, -0.2, wh + 0.05)], SKL, 0.08, kc);   // odlesk na čelním skle
+      // zadní křídlo: dvě nohy, list a koncové desky
+      for (const z of [1, -1]) box(-1.85, -1.7, z * 0.5 - 0.04, z * 0.5 + 0.04, 0.98, 1.24, KAR);
+      box(-2.0, -1.65, -0.8, 0.8, 1.22, 1.27, MOD, MOD);
+      for (const z of [1, -1]) box(-2.0, -1.65, z * 0.8 - (z > 0 ? 0 : 0.04), z * 0.8 + (z > 0 ? 0.04 : 0), 1.1, 1.36, KAR);
+      // kola: tmavá pneumatika, disk s hvězdou, vnitřní a vnější strana, běhoun
+      for (const ws of [1.3, -1.3]) for (const z of [1, -1]) {
+        const R0 = 0.35, cy = 0.35, to = z * (pul(ws) + 0.05), ti = z * (pul(ws) - 0.22), c = [ws, z * (pul(ws) - 0.08), cy];
+        const ring = (r, t) => Array.from({ length: 12 }, (_, k) => [ws + Math.cos(k / 12 * 2 * Math.PI) * r, t, cy + Math.sin(k / 12 * 2 * Math.PI) * r]);
+        add(ring(R0, to), GUMA, 0.02, c); add(ring(R0, ti), GUMA, 0, c);
+        for (let k = 0; k < 12; k++) { const a = ring(R0, to), b = ring(R0, ti), k2 = (k + 1) % 12; add([a[k], a[k2], b[k2], b[k]], GUMA, 0, c); }
+        add(ring(0.22, to + z * 0.005), RAF, 0.06, c); add(ring(0.09, to + z * 0.01), DK, 0.1, c);
+        add([[ws - 0.2, to + z * 0.008, cy - 0.03], [ws + 0.2, to + z * 0.008, cy - 0.03], [ws + 0.2, to + z * 0.008, cy + 0.03], [ws - 0.2, to + z * 0.008, cy + 0.03]], DK, 0.08, c);
+        add([[ws - 0.03, to + z * 0.008, cy - 0.2], [ws + 0.03, to + z * 0.008, cy - 0.2], [ws + 0.03, to + z * 0.008, cy + 0.2], [ws - 0.03, to + z * 0.008, cy + 0.2]], DK, 0.08, c);
+      }
+      return F;
+    }
+    let MODEL = null;
     function sprite(dir) {
       if (SPR.has(dir)) return SPR.get(dir);
-      const a = dir / NDIR * Math.PI * 2, fx = Math.cos(a), fy = Math.sin(a), sxv = -fy, syv = fx;
-      const O = toImg(0, 0, 0), R = (s, t, h) => { const p = toImg(fx * s + sxv * t, fy * s + syv * t, h); return [p[0] - O[0], p[1] - O[1]]; };
-      const faces = [], vis = (nx, ny) => nx + ny < 0, sun = (nx, ny, nz) => nx * SUNV[0] + ny * SUNV[1] + nz * SUNV[2];
-      let order = 0;
-      const box = (s0, s1, t0, t1, z0, z1, rgb, top) => {
-        for (const [nx, ny, P0, P1] of [[fx, fy, [s1, t0], [s1, t1]], [-fx, -fy, [s0, t1], [s0, t0]], [sxv, syv, [s1, t1], [s0, t1]], [-sxv, -syv, [s0, t0], [s1, t0]]])
-          if (vis(nx, ny)) faces.push([[R(P0[0], P0[1], z0), R(P1[0], P1[1], z0), R(P1[0], P1[1], z1), R(P0[0], P0[1], z1)], lit(rgb, sun(nx, ny, 0)), z0, order]);
-        faces.push([[R(s0, t0, z1), R(s1, t0, z1), R(s1, t1, z1), R(s0, t1, z1)], lit(top || rgb, sun(0, 0, 1)), z1, order++]);
-      };
-      const l = DELKA / 2, w = SIRKA / 2, BIL = [238, 238, 232], MOD = [34, 74, 170], CER = [208, 44, 40], DK = [30, 30, 34], SK = [54, 66, 88];
-      for (const s of [l - 0.85, -l + 0.85]) for (const e of [-1, 1]) box(s - 0.33, s + 0.33, e * w - 0.05 * e - 0.1, e * w + 0.05 * e + 0.1, 0, 0.55, DK);   // kola
-      box(-l, l, -w, w, 0.25, 0.8, BIL, BIL);                                              // karoserie
-      box(-l + 0.1, l - 0.1, -0.12, 0.12, 0.8, 0.83, MOD);                                 // pruhy přes kapotu a víko
-      box(-l + 1.1, l - 1.0, -w * 0.88, w * 0.88, 0.8, 1.3, SK, BIL);                      // kabina se střechou
-      box(-l + 1.1, l - 1.0, -0.12, 0.12, 1.3, 1.33, MOD);
-      box(l - 0.06, l, -w * 0.8, w * 0.8, 0.35, 0.6, [250, 236, 160]);                      // světla vpředu
-      box(-l, -l + 0.06, -w * 0.8, w * 0.8, 0.4, 0.62, CER);                                // vzadu
-      box(-l, l, -w - 0.02, -w + 0.1, 0.4, 0.5, CER); box(-l, l, w - 0.1, w + 0.02, 0.4, 0.5, CER);   // boční pruh
-      for (const e of [-1, 1]) box(-l + 0.15, -l + 0.45, e * w * 0.8 - 0.05, e * w * 0.8 + 0.05, 0.8, 1.15, DK);   // stojky
-      box(-l + 0.05, -l + 0.5, -w * 0.95, w * 0.95, 1.15, 1.2, DK);                         // zadní spoiler
-      // číslo 7 na střeše (kostičky po 20 cm, čte se od zádě k přídi)
-      for (const [r, c] of [[0, 0], [0, 1], [0, 2], [1, 2], [2, 1], [3, 1], [4, 1]]) box(0.5 - r * 0.2 - 0.1, 0.5 - r * 0.2 + 0.1, (c - 1) * 0.2 - 0.1, (c - 1) * 0.2 + 0.1, 1.33, 1.37, CER);
-      faces.sort((p, q) => p[2] - q[2] || p[3] - q[3]);
+      if (!MODEL) MODEL = modelAuta();
+      const a = dir / NDIR * Math.PI * 2, fx = Math.cos(a), fy = Math.sin(a), O = toImg(0, 0, 0);
+      const W3 = (s, t, h) => [KV * (fx * s - fy * t), KV * (fy * s + fx * t), KV * h];                   // souřadnice vozu -> svět (m)
+      const V = (p) => { const [wx, wy, wh] = W3(p[0], p[1], p[2]), q = toImg(wx, wy, wh); return [(q[0] - O[0]) * SC, (q[1] - O[1]) * SC, -(0.612 * wx + 0.612 * wy - 0.5 * wh)]; };
+      const faces = MODEL.map((f) => {
+        const P = f.p, u = [P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]], v = [P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]];
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        if (n[0] * (P[0][0] - f.c[0]) + n[1] * (P[0][1] - f.c[1]) + n[2] * (P[0][2] - f.c[2]) < 0) n = n.map((q) => -q);
+        const l = Math.hypot(...n) || 1, ns = n[0] / l, nt = n[1] / l, nh = n[2] / l;
+        const d = (fx * ns - fy * nt) * SUNV[0] + (fy * ns + fx * nt) * SUNV[1] + nh * SUNV[2], q = Math.round(Math.max(0, d) * 3) / 3, k = (0.58 + 0.48 * q) / 0.88;   // 4 stupně
+        return { v: P.map(V), rgb: f.rgb.map((x) => Math.min(255, Math.round(x * k))), b: f.b };
+      });
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-      for (const [pts] of faces) for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-      x0 = Math.floor(x0) - 1; y0 = Math.floor(y0) - 1;
-      const cw = Math.ceil(x1) - x0 + 2, chh = Math.ceil(y1) - y0 + 2, cv = document.createElement('canvas'); cv.width = cw; cv.height = chh;
-      const g = cv.getContext('2d');
-      for (const [pts, fill] of faces) { g.fillStyle = fill; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x - x0, y - y0) : g.moveTo(x - x0, y - y0))); g.closePath(); g.fill(); }
-      const im = g.getImageData(0, 0, cw, chh), d = im.data, solid = new Uint8Array(cw * chh);   // ostré okraje a tmavý obrys jako vozidla mapy
-      for (let i = 0; i < cw * chh; i++) { solid[i] = d[i * 4 + 3] >= 110 ? 1 : 0; d[i * 4 + 3] = solid[i] ? 255 : 0; }
-      for (let y = 0; y < chh; y++) for (let x = 0; x < cw; x++) {
-        const i = y * cw + x; if (solid[i]) continue;
-        if ((x > 0 && solid[i - 1]) || (x < cw - 1 && solid[i + 1]) || (y > 0 && solid[i - cw]) || (y < chh - 1 && solid[i + cw])) d.set([27, 28, 34, 255], i * 4);
+      for (const f of faces) for (const [x, y] of f.v) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      x0 = Math.floor(x0) - 2; y0 = Math.floor(y0) - 2;
+      const cw = Math.ceil(x1) - x0 + 3, chh = Math.ceil(y1) - y0 + 3, zb = new Float32Array(cw * chh).fill(-1e9), col = new Uint8ClampedArray(cw * chh * 4);
+      for (const f of faces) for (let k = 1; k < f.v.length - 1; k++) {
+        const A = f.v[0], B = f.v[k], C = f.v[k + 1], det = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (Math.abs(det) < 1e-9) continue;
+        for (let y = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1]) - y0)); y <= Math.min(chh - 1, Math.ceil(Math.max(A[1], B[1], C[1]) - y0)); y++) for (let x = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0]) - x0)); x <= Math.min(cw - 1, Math.ceil(Math.max(A[0], B[0], C[0]) - x0)); x++) {
+          const px = x + x0 + 0.5, py = y + y0 + 0.5, l1 = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / det, l2 = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / det, l3 = 1 - l1 - l2;
+          if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+          const dz = l1 * A[2] + l2 * B[2] + l3 * C[2] + f.b, i = y * cw + x;
+          if (dz > zb[i]) { zb[i] = dz; col.set([f.rgb[0], f.rgb[1], f.rgb[2], 255], i * 4); }
+        }
       }
-      g.putImageData(im, 0, 0);
-      const ov = document.createElement('canvas'); ov.width = cw; ov.height = chh;   // obrys bez výplně pro auto pod korunou nebo za domem (barva výběru domu)
-      const og = ov.getContext('2d'), oi = og.createImageData(cw, chh), sil = (i) => d[i * 4 + 3] > 0;
+      const sol = (i) => zb[i] > -1e8;                                                                     // tmavý obrys 1 bod, jako vozidla mapy
+      const out = new Uint8ClampedArray(col), ob = new Uint8ClampedArray(cw * chh * 4);
       for (let y = 0; y < chh; y++) for (let x = 0; x < cw; x++) {
-        const i = y * cw + x;
-        if (sil(i) && ((x === 0 || !sil(i - 1)) || (x === cw - 1 || !sil(i + 1)) || (y === 0 || !sil(i - cw)) || (y === chh - 1 || !sil(i + cw)))) oi.data.set([242, 198, 109, 255], i * 4);
+        const i = y * cw + x; if (sol(i)) continue;
+        if ((x > 0 && sol(i - 1)) || (x < cw - 1 && sol(i + 1)) || (y > 0 && sol(i - cw)) || (y < chh - 1 && sol(i + cw))) { out.set([27, 28, 34, 255], i * 4); ob.set([242, 198, 109, 255], i * 4); }
       }
-      og.putImageData(oi, 0, 0);
-      const spr = { c: cv, o: ov, x0, y0 }; SPR.set(dir, spr); return spr;
+      for (let i = 0; i < cw * chh; i++) if (sol(i) && ((i % cw === 0 || !sol(i - 1)) || (i % cw === cw - 1 || !sol(i + 1)) || i < cw || i >= cw * (chh - 1) || !sol(i - cw) || !sol(i + cw))) ob.set([242, 198, 109, 255], i * 4);
+      const mk = (data) => { const cv = document.createElement('canvas'); cv.width = cw; cv.height = chh; cv.getContext('2d').putImageData(new ImageData(data, cw, chh), 0, 0); return cv; };
+      const spr = { c: mk(out), o: mk(ob), x0: x0 / SC, y0: y0 / SC, w: cw / SC, h: chh / SC }; SPR.set(dir, spr); return spr;
     }
 
     // ---- krok hry
@@ -553,9 +629,13 @@
           ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-9, -10); ctx.lineTo(-9, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
         }
         const dir = ((Math.round(c.h / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, spr = sprite(dir), [ix, iy] = toImg(c.x, c.y, z);
-        if (z - zt > 0.3) {                                                         // ve vzduchu: stín na zemi pod autem
-          const [gx, gy] = toImg(c.x, c.y, zt); ctx.fillStyle = `rgba(0,0,0,${Math.max(0.15, 0.4 - (z - zt) * 0.05)})`; ctx.beginPath();
-          ctx.ellipse(view.ox + gx * sx, view.oy + gy * sx, 26 * sx * 0.6, 12 * sx * 0.6, 0, 0, 7); ctx.fill();
+        if (!api.occluded(c.x, c.y, z + 0.7)) {                                     // měkký stín na zemi pod autem (od slunce), ve vzduchu menší a světlejší
+          const fx = Math.cos(c.h), fy = Math.sin(c.h), v = z - zt, al = Math.max(0.12, 0.3 - v * 0.04), k = 1 / (1 + v * 0.15);
+          for (const [kk, aa] of [[1, al * 0.55], [0.72, al * 0.6]]) {
+            ctx.fillStyle = `rgba(0,0,0,${aa})`; ctx.beginPath();
+            for (let q = 0; q < 20; q++) { const an = q / 20 * Math.PI * 2, ss = Math.cos(an) * 2.4 * kk * k, tt = Math.sin(an) * 1.15 * kk * k, [gx, gy] = toImg(c.x + fx * ss - fy * tt - SUNV[0] * 0.5, c.y + fy * ss + fx * tt - SUNV[1] * 0.5, zt); q ? ctx.lineTo(view.ox + gx * sx, view.oy + gy * sx) : ctx.moveTo(view.ox + gx * sx, view.oy + gy * sx); }
+            ctx.closePath(); ctx.fill();
+          }
         }
         if (view.night > 0.3) {                                                     // světlomety: kužel před přídí
           const a = Math.min(1, (view.night - 0.3) / 0.4), fx = Math.cos(c.h), fy = Math.sin(c.h), P = (s, t, h) => { const q = toImg(c.x + fx * s - fy * t, c.y + fy * s + fx * t, z + h); return [view.ox + q[0] * sx, view.oy + q[1] * sx]; };
@@ -565,12 +645,12 @@
           const gi = Math.min(duch.s.length / 3 - 2, Math.floor(st.t / 0.1)), fr = Math.min(1, st.t / 0.1 - gi);
           if (gi >= 0 && st.t < duch.t + 0.5) {
             const L = (q) => duch.s[3 * gi + q] + (duch.s[3 * gi + 3 + q] - duch.s[3 * gi + q]) * fr, gx = L(0) / 10, gy = L(1) / 10, gh = L(2) / 100, gdir = ((Math.round(gh / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, gs = sprite(gdir), gz0 = gz(gx, gy), [gix, giy] = toImg(gx, gy, gz0);
-            ctx.globalAlpha = 0.45; api.drawOccluded(gs.c, gix + gs.x0, giy + gs.y0, gs.c.width, gs.c.height, gx, gy, gz0, view); ctx.globalAlpha = 1;
+            ctx.globalAlpha = 0.45; api.drawOccluded(gs.c, gix + gs.x0, giy + gs.y0, gs.w, gs.h, gx, gy, gz0, view); ctx.globalAlpha = 1;
           }
         }
-        api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, c.x, c.y, z, view);   // dům nebo strom před autem ho zakryje, auto se nikdy nekreslí přes střechu
+        api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.w, spr.h, c.x, c.y, z, view);   // dům nebo strom před autem ho zakryje, auto se nikdy nekreslí přes střechu
         if (api.occluded(c.x, c.y, z + 0.7)) {                                      // střed auta pod korunou nebo za domem: obrys jako vybraný dům (89-kresleni.js #f2c66d)
-          const X = Math.round(view.ox + (ix + spr.x0) * sx), Y = Math.round(view.oy + (iy + spr.y0) * sx), W = Math.round(spr.c.width * sx), H = Math.round(spr.c.height * sx);
+          const X = Math.round(view.ox + (ix + spr.x0) * sx), Y = Math.round(view.oy + (iy + spr.y0) * sx), W = Math.round(spr.w * sx), H = Math.round(spr.h * sx);
           const hl = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
           for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) ctx.drawImage(spr.o, X + dx, Y + dy, W, H);
           ctx.imageSmoothingEnabled = hl;
@@ -579,7 +659,7 @@
         if ((brz || c.zpet) && Math.abs(c.u) > 0.2 && !api.occluded(c.x, c.y, z + 0.7)) {   // zadní světla: červená při brzdění, bílá při couvání (záře vidět z každé strany)
           const fx = Math.cos(c.h), fy = Math.sin(c.h);
           for (const e of [-1, 1]) {
-            const [lx, ly] = toImg(c.x - fx * DELKA / 2 - fy * e * 0.6, c.y - fy * DELKA / 2 + fx * e * 0.6, z + 0.55), X = view.ox + lx * sx, Y = view.oy + ly * sx, r = Math.max(3, sx * 3.2);
+            const [lx, ly] = toImg(c.x - fx * DELKA / 2 - fy * e * 0.6, c.y - fy * DELKA / 2 + fx * e * 0.6, z + 0.55), X = view.ox + lx * sx, Y = view.oy + ly * sx, r = Math.max(3, sx * 2.4);
             const gr = ctx.createRadialGradient(X, Y, 0, X, Y, r); gr.addColorStop(0, brz ? 'rgba(255,70,50,.95)' : 'rgba(255,255,235,.95)'); gr.addColorStop(1, brz ? 'rgba(255,70,50,0)' : 'rgba(255,255,235,0)');
             ctx.fillStyle = gr; ctx.fillRect(X - r, Y - r, 2 * r, 2 * r);
           }
