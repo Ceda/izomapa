@@ -248,7 +248,7 @@
     const znovu = () => nastav(T.idx);
     const reset = (pen = RESET) => {                     // zpět na poslední místo na trati (automaticky po 3 s daleko, ručně R nebo tlačítkem za 5 s)
       const [x, y] = T.xy[st.i], n = najdi(T, x, y, st.i);
-      Object.assign(st.c, { x, y, h: Math.atan2(n.ty, n.tx), vx: 0, vy: 0, u: 0, w: 0, r: 0, n: 1 }); st.pen += pen; st.mimoT = 0; zprava(`Zpět na trať, +${pen} s.`);
+      Object.assign(st.c, { x, y, h: Math.atan2(n.ty, n.tx), vx: 0, vy: 0, u: 0, w: 0, r: 0, n: 1, z: null, vz: 0, let: 0, zpet: false }); st.pen += pen; st.stojiT = 0; st.protiT = 0; st.mimoT = 0; zprava(`Zpět na trať, +${pen} s.`);
     };
     addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && hra.active && !e.repeat) zvukPrepni(); if ((e.key === 'r' || e.key === 'R') && hra.active && st?.faze === 'jede' && !e.repeat) reset(RESET_R); });
 
@@ -345,7 +345,7 @@
     let pultSt = '';
     const ukazPult = () => {                             // DOM jen při změně (volá se každý snímek)
       const k = hra.keys, f = st?.faze, sp = Math.round(Math.hypot(st?.c.vx || 0, st?.c.vy || 0) * 3.6), t = st ? st.t + st.pen : 0;
-      rst.hidden = !(f === 'jede' && Math.abs(st.d) > 10);
+      rst.hidden = !(f === 'jede' && (Math.abs(st.d) > 10 || st.stojiT > 2));
       const rpmB = Math.round((st?.c.rpm || 900) / 150), pr = st && T ? ((st.kolo - 1) * T.L + Math.min(T.L, st.sMax)) / (T.kola * T.L) : 0, od = duch && f === 'jede' ? odstupD() : null;
       const s = `${f}|${sp}|${st?.c.zpet ? 'R' : st?.c.n}|${rpmB}|${t.toFixed(1)}|${st?.steer.toFixed(1)}|${k.up}${k.down}${k.action}|${st?.k}|${Math.round(pr * 200)}|${od === null ? '' : od.toFixed(1)}`;
       if (s === pultSt) return; pultSt = s;
@@ -444,6 +444,12 @@
           st.t += dt;
           while (st.t >= st.trT) { st.tr.push(Math.round(c.x * 10), Math.round(c.y * 10), Math.round(c.h * 100)); st.trT += 0.1; }   // stopa jízdy po 0,1 s pro přízrak
           if (Math.abs(n.d) > 35) { if ((st.mimoT += dt) > 3) reset(RESET); } else st.mimoT = 0;
+          // protisměr (jede proti trati do 16 m od ní) a zaseknuté auto (plyn drží, stojí: opřené o strom nebo zeď) dostanou výzvu jako v Liberci
+          const vv = Math.hypot(c.vx, c.vy);
+          st.protiT = Math.abs(n.d) <= 16 && vv > 4 && (c.vx * n.tx + c.vy * n.ty) / vv < -0.3 && !c.zpet ? (st.protiT || 0) + dt : 0;
+          st.stojiT = vv < 1 && k.up ? (st.stojiT || 0) + dt : 0;
+          const vyz = st.protiT > 1.2 ? 'Protisměr!' : st.stojiT > 2 ? `Auto stojí? Zacouvej, nebo ${innerWidth < 640 ? 'ťukni na Na trať' : 'R = zpět na trať'} (+5 s).` : null;
+          if (vyz && st.msg !== vyz) zprava(vyz, 1.5);
           st.sMax = pokrok(st.sMax, n.s, Math.hypot(c.vx, c.vy), dt);
           while (st.k < T.cp.length && st.sMax >= T.cp[st.k] - 3) {   // kontrola: vynechaná (příliš daleko od trati) stojí 5 s
             const mimo = Math.abs(n.d) > 14, last = st.k === T.cp.length - 1;
