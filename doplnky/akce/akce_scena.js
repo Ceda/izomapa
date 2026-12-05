@@ -47,7 +47,7 @@
     const kramp = Array.from({ length: s.krampusu || 9 }, (_, i) => ({ i, r0: R * (0.35 + 0.5 * h(i)), w: (h(i + 50) < 0.5 ? -1 : 1) * (0.25 + 0.3 * h(i + 9)), f0: h(i + 3) * 6.28 }));
     const divaci = [];
     for (let i = 0, n = s.divaku || 120; i < n; i++) {   // prstenec diváků za ohni, hustší vepředu (k jihozápadu, kde je kamera)
-      const a = h(i + 200) * 6.28, d = R + 1.4 + Math.sqrt(h(i + 400)) * 5;
+      const a = h(i + 200) * 6.28, d = R + 1.4 + Math.sqrt(h(i + 400)) * (s.pas || 5);
       divaci.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, i, kid: h(i + 600) < 0.22 });
     }
     const ohne = [0, 1, 2, 3, 4, 5].map((k) => { const a = k * 1.0472 + 0.4; return { x: cx + Math.cos(a) * (R + 0.6), y: cy + Math.sin(a) * (R + 0.6) }; });
@@ -88,8 +88,9 @@
       if (!view.vis(C[2][0], C[2][1], 120)) continue;
       if (t - s.okT > 2) {                              // zakrytí stojících diváků a košů jednou za 2 s, ne každý snímek
         s.okT = t;
-        s.ok = s.divaci.map((d) => !api.occluded(d.x, d.y, gz(d.x, d.y) + 1));
-        s.okOhne = s.ohne.map((o) => !api.occluded(o.x, o.y, gz(o.x, o.y) + 0.8));
+        // zakryti: false = nádvoří uvnitř obrysu budovy (obrys je konvexní obal, nádvoří do U by schoval celé)
+        s.ok = s.divaci.map((d) => s.zakryti === false || !api.occluded(d.x, d.y, gz(d.x, d.y) + 1));
+        s.okOhne = s.ohne.map((o) => s.zakryti === false || !api.occluded(o.x, o.y, gz(o.x, o.y) + 0.8));
       }
       const faze = t % PERIODA, list = [];
       s.divaci.forEach((d, j) => { if (s.ok[j]) list.push({ typ: 'd', d, Y: scr(d.x, d.y, 0)[1] }); });
@@ -113,7 +114,8 @@
           const img = sprite(b[0] >= Sx[0] ? 1 : -1, krok, sw, u);
           const X = Math.round(Sx[0]), Y = Math.round(Sx[1] - p.hop * u), x0 = X - Math.round(9 * u) - 1, y0 = Y - Math.round(25 * u) - 1;
           ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(X - 3 * u, Math.round(Sx[1] - 0.6 * u), 6 * u, Math.max(1, u));
-          api.drawOccluded(img, (x0 - ox) / sx, (y0 - oy) / sx, img.width / sx, img.height / sx, p.x, p.y, z, view);
+          if (s.zakryti === false) ctx.drawImage(img, x0, y0);
+          else api.drawOccluded(img, (x0 - ox) / sx, (y0 - oy) / sx, img.width / sx, img.height / sx, p.x, p.y, z, view);
           drawn.push([X - 5 * u, Y - 24 * u, 10 * u, 24 * u, s]);
         }
       }

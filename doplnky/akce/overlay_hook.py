@@ -22,7 +22,7 @@ from statistics import median
 from typing import Any
 
 MAX_DNU = 120
-SCENY = {'krampus'}   # akce_scena.js; "sceny": [{vzor (regex názvu akce), typ, q?: [lat, lon] volné místo, r?, krampusu?, divaku?}]   # dál dopředu se akce do mapy nedávají (prohlížeč je nepotřebuje a overlay.json neroste)
+SCENY = {'krampus'}   # akce_scena.js; "sceny": [{vzor (regex názvu akce), typ, q?: [lat, lon] volné místo, r?, krampusu?, divaku?, pas? (hloubka davu m), zakryti?: false (nádvoří)}]   # dál dopředu se akce do mapy nedávají (prohlížeč je nepotřebuje a overlay.json neroste)
 
 
 def _norm(s: str) -> str:
@@ -129,7 +129,9 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         y = {'vzor': _orez(x['vzor'], 80), 'typ': x['typ']}
         if isinstance(x.get('q'), list) and len(x['q']) == 2:
             y['q'] = [float(x['q'][0]), float(x['q'][1])]
-        for k in ('r', 'krampusu', 'divaku'):
+        if x.get('zakryti') is False:
+            y['zakryti'] = False
+        for k in ('r', 'krampusu', 'divaku', 'pas'):
             if isinstance(x.get(k), (int, float)):
                 y[k] = max(1, min(int(x[k]), 200))
         sceny.append(y)
