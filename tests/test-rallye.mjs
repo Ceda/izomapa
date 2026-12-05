@@ -2,8 +2,8 @@
 // hledání polohy na trati v okně a čas závodu
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/rallye/rallye_hra.js', 'utf8');
-const NAMES = 'povrch, krok, najdi, budovy, vBudove, naraz, odraz, fmt, hladce, pokrok, KROK';
-const { povrch, krok, najdi, budovy, vBudove, naraz, odraz, fmt, hladce, pokrok, KROK } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + `return { ${NAMES} };`)();
+const NAMES = 'povrch, krok, najdi, budovy, vBudove, naraz, odraz, fmt, hladce, pokrok, KROK, zatacky';
+const { povrch, krok, najdi, budovy, vBudove, naraz, odraz, fmt, hladce, pokrok, KROK, zatacky } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + `return { ${NAMES} };`)();
 
 // povrchy: přilnavost asfalt > dlažba > šotolina > tráva, v zimě a v dešti hůř
 const A = povrch('a', 'summer', 'clear'), K = povrch('k', 'summer', 'clear'), S = povrch('s', 'summer', 'clear'), T = povrch('t', 'summer', 'clear');
@@ -72,6 +72,14 @@ let sm2 = 0; for (let i = 0; i < 60; i++) sm2 = pokrok(sm2, 150, 20, 1 / 60);
 assert(sm2 < 50, 'zkratka nepřeskočí kontroly: ' + sm2);
 assert.equal(pokrok(100, 100.3, 20, 1 / 60), 100.3); assert.equal(pokrok(100, 90, 20, 1 / 60), 100);
 assert(pokrok(0, 100, 0, 1) > 0, 'stojící auto u cíle postoupí');
+
+// rozpis zatáček: rovinka bez zatáčky; oblouk poloměru 30 m o 90° vlevo = jedna zatáčka vlevo stupně 3; půlkruh 8 m vpravo = vracák; esíčko dá dvě opačné
+const jedna = (h, krok, kz, n) => { const o = [[0, 0]]; let x = 0, y = 0, a = h; for (let i = 0; i < n; i++) { a += kz * krok; x += Math.cos(a) * krok; y += Math.sin(a) * krok; o.push([x, y]); } return o; };
+const spoj = (...casti) => { let x = 0, y = 0, a = 0; const o = [[0, 0]]; for (const [kz, d] of casti) for (let i = 0; i < Math.round(d / 5); i++) { a += kz * 5; x += Math.cos(a) * 5; y += Math.sin(a) * 5; o.push([x, y]); } return o; };
+assert.deepEqual(zatacky(spoj([0, 300])), [], 'rovinka');
+let z = zatacky(spoj([0, 100], [1 / 30, 47], [0, 100])); assert(z.length === 1 && z[0].dir === 1 && z[0].g === 3 && !z[0].vracak && z[0].s > 80 && z[0].s < 130, JSON.stringify(z));
+z = zatacky(spoj([0, 60], [-1 / 8, 25], [0, 60])); assert(z.length === 1 && z[0].dir === -1 && z[0].vracak && z[0].g === 1, JSON.stringify(z));
+z = zatacky(spoj([0, 80], [1 / 50, 80], [0, 60], [-1 / 50, 80], [0, 80])); assert(z.length === 2 && z[0].dir === 1 && z[1].dir === -1 && z[0].g === 4, JSON.stringify(z));
 
 assert.equal(fmt(65.43), '1:05.4'); assert.equal(fmt(9.96), '0:10.0'); assert.equal(fmt(0), '0:00.0');
 console.log('rallye OK');
