@@ -1,0 +1,10 @@
+{
+  "_pozn": "Minihra Rallye (ilustrační hra). Zapnutí: zkopíruj do assets/doplnky/rallye.json (stačí {}, hook pak vyrobí jednu smyčku z míst v mista.json). Vlastní trať: id (a-z, 0-9, _ -, nejvýš 32 znaků; tabulka žebříčku je rallye-<id>), nazev, body [lat, lon] uprostřed ulic (hook je přichytí na silnici a spojí po sjízdných silnicích), kola (výchozí 1), uzavrit (výchozí true = smyčka zpět na start). Vyzkoušení: ?hra=rallye v adrese mapy.",
+  "trate": [
+    {
+      "id": "doksy-nam",
+      "nazev": "Doksy: kolem náměstí Republiky",
+      "body": [[50.563887, 14.656412], [50.566029, 14.654544], [50.567433, 14.660476], [50.563501, 14.661464], [50.56322, 14.659158]]
+    }
+  ]
+}
