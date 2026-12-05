@@ -409,12 +409,12 @@
           const hit = naraz(T.B, c);
           if (hit) {
             const v = odraz(c, hit);
-            if (v > 2) { zvukRana(v); st.shake = Math.min(1, v / 14); if (st.narazT <= 0 && jede) { st.pen += KOLIZE; st.narazT = 1.5; zprava(`Náraz do budovy, +${KOLIZE} s.`); } }
+            if (v > 2) { zvukRana(v); st.shake = Math.min(1, v / 12); if (st.narazT <= 0 && jede) { st.pen += KOLIZE; st.narazT = 1.5; zprava(`Náraz do budovy, +${KOLIZE} s.`); } }
           }
         }
         if (st.acc > KROK) st.acc = 0;
         if (st.narazT > 0) st.narazT -= dt;
-        st.shake = Math.max(0, st.shake - dt * 2.5);
+        st.shake = Math.max(0, st.shake - dt * 3);
         if (jede) {
           st.t += dt;
           while (st.t >= st.trT) { st.tr.push(Math.round(c.x * 10), Math.round(c.y * 10), Math.round(c.h * 100)); st.trT += 0.1; }   // stopa jízdy po 0,1 s pro přízrak
@@ -580,12 +580,15 @@
         });
       }
       ctx.restore();
-      // kamera: kousek před autem, při rychlosti oddálenější (zoomM: m = metry na pixel obrazovky)
-      const kam = st.cam || (st.cam = { x: c.x, y: c.y }), kk = Math.min(1, 5 * dt);   // kamera míří před auto ve směru jízdy i přídě a plynule se dotahuje
-      kam.x += (c.x + c.vx * 0.3 + Math.cos(c.h) * sp * 0.2 - kam.x) * kk; kam.y += (c.y + c.vy * 0.3 + Math.sin(c.h) * sp * 0.2 - kam.y) * kk;
-      const [ix, iy] = toImg(kam.x, kam.y, gz(kam.x, kam.y)), tres = st.shake * 7 / sx;   // krátké zatřesení po nárazu
+      // kamera: kousek (0,7 s jízdy) před autem, s rychlostí se oddaluje. Šířka záběru: na počítači 100 m v klidu až 160 m v plné rychlosti;
+      // na telefonu 33 až 68 m přes kratší stranu displeje (na šířku 45 až 80 m), jinak je auto moc malé. Po nárazu se obraz zatřese.
+      const kam = st.cam || (st.cam = { x: c.x, y: c.y }), kd = Math.min(1, 2.2 * dt);
+      kam.x += (c.x + c.vx * 0.7 - kam.x) * kd; kam.y += (c.y + c.vy * 0.7 - kam.y) * kd;
+      st.cv = (st.cv || 0) + (sp - (st.cv || 0)) * Math.min(1, dt * 1.4);
+      const [ix, iy] = toImg(kam.x, kam.y, gz(kam.x, kam.y)), tres = st.shake * 6;   // otřes v pixelech obrazu
       st.cap = view.cw < 640 ? 100 : 250;
-      api.panTo(ix + (Math.random() - 0.5) * tres, iy + panelH / 2 / sx + (Math.random() - 0.5) * tres, hra.zoomM((0.075 + 0.003 * sp) * Math.max(0.55, Math.min(1, view.cw / 700)), dt), false);   // na telefonu panel zakrývá spodek obrazovky: auto výš nad něj
+      const mob = view.cw < 640, sirka = mob ? ((view.cw > view.ch ? 45 : 33) + st.cv * 0.7) * view.cw / Math.min(view.cw, view.ch) : 100 + st.cv * 1.3;   // šířka záběru v metrech
+      api.panTo(ix + (Math.random() - 0.5) * tres, iy + panelH / 2 / sx + (Math.random() - 0.5) * tres, hra.zoomM(sirka * 0.45 / 420, dt), false);   // na telefonu panel zakrývá spodek obrazovky: auto výš nad něj
     }
     const odstup = () => {                                // živý odstup proti přízraku: + jsem pozadu, − vedu
       const g = (st.kolo - 1) * T.S[T.S.length - 1] + st.sMax, d = st.t - duchCas(duch, g);
