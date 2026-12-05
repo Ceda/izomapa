@@ -26,9 +26,9 @@
     return { mu, crr: b.crr + (zima ? (pov === 't' ? 0.05 : 0.012) : 0), k2: b.k2 };
   }
   const tah = (n) => (n >= 1 ? 0 : (n < 0.45 ? 0.72 + 0.28 * n / 0.45 : n < 0.8 ? 1 : 1 - (n - 0.8)) * (n < 0.25 ? 0.4 + 0.6 * n / 0.25 : 1));   // průběh momentu podle otáček (0–1); na omezovači 0, pod 25 % (vysoký stupeň při nízké rychlosti) slabý tah, ale nikdy nezhasne
-  // poškození 0..1: náraz do 4 m/s (škrtnutí o zeď) se nepočítá, čelní náraz 60 km/h (16,7 m/s) dá +0,35, tři velké nárazy auto zničí. v = normálová rychlost nárazu (m/s)
-  const POSK_PRAH = 4, POSK_REF = 16.7;
-  const poskozeni = (d, v) => (v <= POSK_PRAH ? d : Math.min(1, d + 0.35 * ((v - POSK_PRAH) / (POSK_REF - POSK_PRAH)) ** 1.5));
+  // poškození 0..1: náraz do 6 m/s (škrtnutí o zeď, ťuknutí) se nepočítá, čelní náraz 60 km/h (16,7 m/s) dá +0,2, auto zničí až pět velkých nárazů. v = normálová rychlost nárazu (m/s)
+  const POSK_PRAH = 6, POSK_REF = 16.7;
+  const poskozeni = (d, v) => (v <= POSK_PRAH ? d : Math.min(1, d + 0.2 * ((v - POSK_PRAH) / (POSK_REF - POSK_PRAH)) ** 1.5));
   const vykon = (d) => 1 - 0.4 * d;                    // poškozený motor: až −40 % výkonu (a strop rychlosti stupňů −20 %, viz krok)
   const zonaNarazu = (c, hit) => { const s = (hit.px - c.x) * Math.cos(c.h) + (hit.py - c.y) * Math.sin(c.h); return s > 0.9 ? 0 : s < -0.9 ? 2 : 1; };   // 0 příď, 1 bok, 2 záď
   const stlac = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -148,7 +148,7 @@
     if (kdeBudova([b], best.qx + nx * 0.05, best.qy + ny * 0.05)) { nx = -nx; ny = -ny; }
     return { nx, ny, depth: best.d };
   }
-  const BODY = [[2.05, 0.9], [2.05, -0.9], [-2.05, 0.9], [-2.05, -0.9], [2.05, 0], [-2.05, 0], [0, 0.9], [0, -0.9]];   // body skříně auta (podél, napříč), 4,1 × 1,8 m
+  const BODY = [[1.85, 0.8], [1.85, -0.8], [-1.85, 0.8], [-1.85, -0.8], [1.85, 0], [-1.85, 0], [0, 0.8], [0, -0.8]];   // body skříně auta (podél, napříč), 3,7 × 1,6 m (jako kresba s KV 0,9, ať se vejde do úzkých ulic)
   // narazilo auto do budovy? Nejhlubší z osmi bodů dá normálu a hloubku, jinak null
   function naraz(B, c) {
     const cx = Math.cos(c.h), cy = Math.sin(c.h); let best = null;
@@ -196,7 +196,7 @@
   const hladce = (s, cil, dt) => s + Math.max(-(cil ? 12 : 16) * dt, Math.min((cil ? 12 : 16) * dt, cil - s));   // plný rejd za 1/12 s, zpět rychleji
 
   // ---- hra
-  const NDIR = 32, DELKA = 4.1, SIRKA = 1.8, KOLIZE = 3, MIMO = 5, RESET = 10, RESET_R = 5, ODPOCET = 3;   // s penalizace
+  const NDIR = 32, DELKA = 3.7, SIRKA = 1.6, KOLIZE = 3, MIMO = 5, RESET = 10, RESET_R = 5, ODPOCET = 3;   // s penalizace
   const SUNV = (() => { const v = [0.38, -0.68, 0.62], n = Math.hypot(...v); return v.map((q) => q / n); })();
   const E = (tag, css, txt) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (txt) e.textContent = txt; return e; };
 
@@ -399,7 +399,7 @@
     // ---- auto: hatchback soutěžní třídy Rally2 složený z ploch (karoserie z řezů, kabina, kola, křídlo, polepy), 32 směrů. Každá plocha se
     // zastíní sluncem map (po 4 stupních, jako pixel art) a vykreslí do plátna s hloubkovým bufferem, takže se díly kryjí správně z každého úhlu.
     // Plátno je SC× jemnější než pixel mapy (1 bod = 8 cm) a kreslí se zmenšené, takže na obrazovce je 1 bod ≈ 1 pixel a drží ostré hrany.
-    const SPR = new Map(), SC = 2.5, KV = 1.15;          // KV: zvětšení vozu proti skutečnosti (v ulicích by zanikl)
+    const SPR = new Map(), SC = 2.5, KV = 0.9;           // KV: velikost kresby proti skutečnosti (menší, ať se vejde do úzkých ulic; kolize BODY stejně)
     const SEKCE = [[-2.0, 0.78, 0.3, 0.9], [-1.85, 0.88, 0.26, 1.0], [-1.1, 0.9, 0.24, 1.02], [0.7, 0.9, 0.24, 0.98], [1.45, 0.88, 0.26, 0.86], [1.95, 0.78, 0.34, 0.72]];   // [s, půlšířka, spodek, vršek]
     const mezi = (s, i) => { for (let k = 1; k < SEKCE.length; k++) if (s <= SEKCE[k][0] || k === SEKCE.length - 1) { const a = SEKCE[k - 1], b = SEKCE[k], f = Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))); return a[i] + (b[i] - a[i]) * f; } };
     const pul = (s) => mezi(s, 1), horni = (s) => mezi(s, 3);

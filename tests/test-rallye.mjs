@@ -35,9 +35,9 @@ c = nove({ vx: 20, u: 20 }); jed(c, { brake: true, stop: true }, A, 6); const x0
 { const q = nove({ vx: 20, u: 20, man: true, n: 1 }); jed(q, { gas: true }, A, 0.5); assert(q.u < 20, 'přetočený motor po podřazení brzdí'); }
 { const q = nove({ vx: 20, u: 20 }); q.rq = 1; jed(q, { gas: true }, A, 0.1); assert(!q.man && q.n >= 1, 'automat žádost o řazení ignoruje'); const n0 = q.n; q.rq = -1; krok(q, { gas: true, steer: 0 }, KROK, A); assert(q.n >= n0 - 0 && q.rq === 0, 'automat řadí podle otáček'); }
 // poškození: škrábnutí o zeď (do 4 m/s) nic, 60 km/h čelně ≈ +0,35, roste s rychlostí, nejvýš 1; tři velké nárazy auto zničí
-assert.equal(poskozeni(0, 3), 0); assert(poskozeni(0, 5) > 0 && poskozeni(0, 5) < 0.08, `slabý náraz ${poskozeni(0, 5)}`);
-assert(Math.abs(poskozeni(0, 16.7) - 0.35) < 1e-9, 'čelní náraz 60 km/h'); assert(poskozeni(0, 25) > poskozeni(0, 16.7) && poskozeni(0, 12) < poskozeni(0, 16.7), 'roste s rychlostí');
-assert.equal(poskozeni(0.9, 40), 1); { let d = 0; for (let i = 0; i < 3; i++) d = poskozeni(d, 17); assert(d >= 1, `tři nárazy ${d}`); }
+assert.equal(poskozeni(0, 5), 0); assert(poskozeni(0, 8) > 0 && poskozeni(0, 8) < 0.05, `slabý náraz ${poskozeni(0, 8)}`);
+assert(Math.abs(poskozeni(0, 16.7) - 0.2) < 1e-9, 'čelní náraz 60 km/h'); assert(poskozeni(0, 25) > poskozeni(0, 16.7) && poskozeni(0, 12) < poskozeni(0, 16.7), 'roste s rychlostí');
+assert.equal(poskozeni(0.9, 40), 1); { let d = 0; for (let i = 0; i < 4; i++) d = poskozeni(d, 17); assert(d < 1, `čtyři nárazy auto ještě nezničí ${d}`); d = poskozeni(d, 17); assert(d >= 1, `pět nárazů ${d}`); }
 assert.equal(zonaNarazu({ x: 0, y: 0, h: 0 }, { px: 2, py: 0 }), 0); assert.equal(zonaNarazu({ x: 0, y: 0, h: 0 }, { px: -2, py: 0 }), 2); assert.equal(zonaNarazu({ x: 0, y: 0, h: 0 }, { px: 0, py: 1 }), 1);
 // poškozený motor: nižší výkon (0–60 km/h za delší dobu) a nižší nejvyšší rychlost; zakašlání (mf) přeruší tah
 assert(Math.abs(vykon(1) - 0.6) < 1e-9 && vykon(0) === 1);
@@ -87,7 +87,7 @@ jed(c, { gas: true, steer: 0 }, A, 1.5); assert(Math.abs(c.w) < 0.5 && c.u > 5, 
 const zed = budovy([[10, -30, 16, -30, 16, 30, 10, 30]]);
 for (const v of [42, 60]) {
   c = nove({ vx: v, u: v }); let maxX = -1e9, impact = 0;
-  for (let i = 0; i < 480; i++) { krok(c, { gas: true, brake: false, hb: false, steer: 0 }, KROK, A); const h = naraz(zed, c); if (h) impact = Math.max(impact, odraz(c, h)); maxX = Math.max(maxX, c.x + 2.05); }
+  for (let i = 0; i < 480; i++) { krok(c, { gas: true, brake: false, hb: false, steer: 0 }, KROK, A); const h = naraz(zed, c); if (h) impact = Math.max(impact, odraz(c, h)); maxX = Math.max(maxX, c.x + 1.85); }
   assert(maxX < 10.2, `proletělo zdí ${maxX} při ${v}`);
   assert(impact > v * 0.9, `náraz ${impact}`);
 }
@@ -109,11 +109,11 @@ assert(najdi(tr, 300, 0, 0).s <= 200, "skok dál než okno se nekoná");
 const sm = { xy: Array.from({ length: 81 }, (_, i) => (i <= 40 ? [i * 5, 0] : [(80 - i) * 5, 3])), S: Array.from({ length: 81 }, (_, i) => i * 5) };
 assert(najdi(sm, 100, 1, 60).i >= 52, 'smyčka: hledá se u posledního indexu, ne u začátku');
 
-// budovy: bod uvnitř čtverce 10×10, auto 4,1 m dlouhé narazí přídí
+// budovy: bod uvnitř čtverce 10×10, auto 3,7 m dlouhé narazí přídí
 const B = budovy([[10, 10, 20, 10, 20, 20, 10, 20]]);
 assert(vBudove(B, 15, 15) && !vBudove(B, 5, 15) && !vBudove(B, 15, 25));
 assert(naraz(B, { x: 8.5, y: 15, h: 0 }) && !naraz(B, { x: 5, y: 15, h: 0 }) && !naraz(B, { x: 5, y: 15, h: Math.PI }));
-const hit = naraz(B, { x: 8.5, y: 15, h: 0 }); assert(hit.nx === -1 && Math.abs(hit.ny) < 1e-9 && Math.abs(hit.depth - 0.55) < 1e-9, JSON.stringify(hit));
+const hit = naraz(B, { x: 8.5, y: 15, h: 0 }); assert(hit.nx === -1 && Math.abs(hit.ny) < 1e-9 && Math.abs(hit.depth - 0.35) < 1e-9, JSON.stringify(hit));   // 8,5 + 1,85 − 10
 
 // zkratka přes serpentinu: najdi() skočí o 150 m dál, postup jen o ujetou vzdálenost
 let sm2 = 0; for (let i = 0; i < 60; i++) sm2 = pokrok(sm2, 150, 20, 1 / 60);
