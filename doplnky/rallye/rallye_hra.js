@@ -71,7 +71,7 @@
 
   function start(J) {
     const { api, D } = J, toImg = api.toImg, gz = api.gz;
-    let TR = null, T = null, st = null, nacita = null, env = { season: 'summer', weather: 'clear', night: 0 }, envT = 0;
+    let panelH = 0, panelT = 0, TR = null, T = null, st = null, nacita = null, env = { season: 'summer', weather: 'clear', night: 0 }, envT = 0;
     const rekKlic = (id) => `izomapa-minihra-rallye-${id}`;
     const rekord = (id) => { try { const v = +localStorage.getItem(rekKlic(id)); return v > 0 ? v : null; } catch { return null; } };
     const rekordZapis = (id, t) => { const r = rekord(id); if (r === null || t < r) try { localStorage.setItem(rekKlic(id), String(t)); } catch {} };
@@ -97,6 +97,7 @@
       T = TR[idx]; T.idx = idx;
       if (!T.S) {
         T.S = [0]; for (let i = 1; i < T.xy.length; i++) T.S.push(T.S[i - 1] + Math.hypot(T.xy[i][0] - T.xy[i - 1][0], T.xy[i][1] - T.xy[i - 1][1]));
+        const k = T.S[T.S.length - 1] / T.L; T.cp = T.cp.map((q) => q * k);   // vzorky po 5 m zkracují zatáčky: kontroly na délku lomené čáry, cíl na posledním vzorku
         T.z = T.xy.map(([x, y]) => gz(x, y)); T.B = budovy(T.budovy);
       }
       const n = najdi(T, T.xy[0][0], T.xy[0][1], 0);
@@ -143,14 +144,13 @@
       for (const [txt, d] of [['◀', -1], ['▶', 1]]) { const b = E('button', 'min-height:44px;min-width:44px', txt); b.type = 'button'; b.className = 'px-btn'; b.setAttribute('aria-label', d < 0 ? 'Předchozí trať' : 'Další trať'); b.addEventListener('click', () => { if (st?.faze === 'priprava') nastav((T.idx + d + TR.length) % TR.length); }); vyber.append(b); }
       vyber.insertBefore(E('span', 'max-width:110px', ''), vyber.lastChild);
     } else vyber.hidden = true;
-    const css = E('style'); css.textContent = `.rl-pult .px-btn.on{filter:brightness(1.3)}
+    const css = E('style'); css.textContent = `.rl-pult .px-btn.on{filter:brightness(1.3)}.rl-pult .minihra-kl{flex-basis:100%;display:flex;justify-content:center;gap:14px;padding:0}
 @media (max-width:640px){
 .rl-pult{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px!important}
 .rl-volant{grid-column:1/8;width:auto!important;height:58px!important}.rl-info{grid-column:8/13;width:auto!important}
 .rl-brzda{grid-column:1/4}.rl-plyn{grid-column:4/9}.rl-hb{grid-column:9/13;min-width:0!important}.rl-vyber{grid-column:1/-1;justify-content:center}
 .rl-pult .px-btn{height:56px!important;min-width:44px;padding:0 4px!important}.rl-pult .minihra-kl{display:none}}`;
     pult.append(css, volant, info, brzda, plyn, hb, vyber); hra.ovladani(pult);
-    if (pult.lastChild.classList?.contains('minihra-kl')) pult.lastChild.style.cssText = 'flex-basis:100%;display:flex;justify-content:center;gap:14px;padding:0';
     let pultSt = '';
     const ukazPult = () => {                             // DOM jen při změně (volá se každý snímek)
       const k = hra.keys, f = st?.faze, sp = Math.round(Math.hypot(st?.c.vx || 0, st?.c.vy || 0) * 3.6), t = st ? st.t + st.pen : 0;
@@ -160,7 +160,7 @@
       volG.setAttribute('transform', `rotate(${Math.round((st?.steer || 0) * 100)})`);
       brzda.classList.toggle('on', k.down); plyn.classList.toggle('on', k.up); hb.classList.toggle('on', k.action);
       hb.textContent = f === 'priprava' ? '▶ Start' : f === 'cil' ? '↺ Znovu' : f === 'odpocet' ? '…' : 'Ruční brzda'; vyber.hidden = D.trate.length < 2 || f !== 'priprava';
-      if (T && f === 'priprava') vyber.querySelector('span').textContent = T.nazev;
+      if (T && f === 'priprava' && D.trate.length > 1) vyber.querySelector('span').textContent = T.nazev;
     };
 
     // ---- auto: skříň z kvádrů promítnutých do mapy (jako vozidla), 32 směrů; bílé s modročervenými pruhy a číslem 7 na střeše
@@ -301,6 +301,7 @@
           const a = Math.min(1, (view.night - 0.3) / 0.4), fx = Math.cos(c.h), fy = Math.sin(c.h), P = (s, t, h) => { const q = toImg(c.x + fx * s - fy * t, c.y + fy * s + fx * t, z + h); return [view.ox + q[0] * sx, view.oy + q[1] * sx]; };
           ctx.globalAlpha = a * 0.35; ctx.fillStyle = '#ffe7a3'; ctx.beginPath(); [P(2, -0.7, 0.5), P(20, -5, 0.1), P(20, 5, 0.1), P(2, 0.7, 0.5)].forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.fill(); ctx.globalAlpha = 1;
         }
+        ctx.globalAlpha = 0.3; ctx.drawImage(spr.c, Math.round(view.ox + (ix + spr.x0) * sx), Math.round(view.oy + (iy + spr.y0) * sx), Math.round(spr.c.width * sx), Math.round(spr.c.height * sx)); ctx.globalAlpha = 1;   // za domem je auto vidět jako přízrak
         api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, c.x, c.y, z, view);   // dům nebo strom před autem ho zakryje
         for (const q of st.castice) {                                               // prach, kouř, sníh
           const [qx, qy] = toImg(q.x, q.y, z + q.z), s = Math.max(2, sx * (1.6 + (0.5 - q.a) * 3));
@@ -313,10 +314,10 @@
       }
       ctx.restore();
       // kamera: kousek před autem, při rychlosti oddálenější (zoomM: m = metry na pixel obrazovky)
-      const [lx, ly] = [c.x + c.vx * 0.5, c.y + c.vy * 0.5];
-      hra.follow(lx, ly, gz(lx, ly), hra.zoomM(0.1 + 0.0035 * sp, dt));
+      const lx = c.x + c.vx * 0.25, ly = c.y + c.vy * 0.25, [ix, iy] = toImg(lx, ly, gz(lx, ly));
+      if ((panelT -= dt) <= 0) { panelT = 0.5; panelH = matchMedia('(max-width: 640px)').matches ? document.querySelector('.minihra-panel:not([hidden])')?.offsetHeight || 0 : 0; }
+      api.panTo(ix, iy + panelH / 2 / sx, hra.zoomM((0.075 + 0.003 * sp) * Math.max(0.55, Math.min(1, view.cw / 700)), dt), false);   // na telefonu panel zakrývá spodek obrazovky: auto výš nad něj
     }
-
     api.onFrame((ctx, view) => {
       if (!hra.active || !st || !T) return;
       const dt = Math.min(0.05, view.dt || 0);
