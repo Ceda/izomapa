@@ -81,7 +81,7 @@
         if (!zivy || document.hidden) return lista();
         fetch('api/akce', { signal: AbortSignal.timeout(12000) })
           .then((r) => { if (r.status === 404) zivy = false; return r.ok ? r.json() : null; })
-          .then((d) => { if (Array.isArray(d?.akce) && d.akce.length) { A = spolohou(d.akce); if (dlg.open) kresliOkno(); } })
+          .then((d) => { if (Array.isArray(d?.akce) && d.akce.length) { A = spolohou(d.akce); if (dlg.open) kresliOkno(); $box?.remove(); $box = null; karta(); } })
           .catch(() => {})
           .finally(lista);
       };
@@ -108,6 +108,37 @@
           document.head.append(s);
         }))).then((l) => l?.nastav(out));
       };
+      // karta místa (mista.json, budova): když se název karty shoduje s místem akcí ("Kino Máj" = "Kino Máj, Máchova 542, Doksy"),
+      // ukáže dnešní a zítřejší program (jinak nejbližší 3 akce) a odkaz na celý program; na ostatních kartách nic
+      const karta = () => {
+        $box?.remove(); $box = null; kartaPro = document.getElementById('cardTitle')?.textContent ?? null;
+        const card = document.getElementById('card'), title = document.getElementById('cardTitle'), links = document.getElementById('cardLinks');
+        if (!card || card.hidden || !title || !links) return;
+        const nazev = klic(title.firstChild?.textContent || '');
+        const t = ted(), dnes = t.slice(0, 10), zitra = posun(dnes, 1);
+        const tu = A.filter((a) => a.misto && klic(a.misto) === nazev && konec(a) >= (a.cely_den ? dnes : t));
+        if (!nazev || !tu.length) return;
+        const blizke = tu.filter((a) => a.od.slice(0, 10) <= zitra);
+        const ukaz = blizke.length ? blizke.slice(0, 8) : tu.slice(0, 3);
+        $box = el('div', 'akce-karta');
+        $box.append(el('h3', '', blizke.length ? 'Program dnes a zítra' : 'Nejbližší program'));
+        const ul = el('ul');
+        for (const a of ukaz) {
+          const d = a.od.slice(0, 10), den = d === dnes ? 'dnes' : d === zitra ? 'zítra' : KRAT.format(datum(d));
+          const li = el('li'); li.append(el('span', 'akce-kdy', a.cely_den ? (a.do ? `do ${KRAT.format(datum(a.do))}` : den) : `${den} ${cas(a)}`));
+          if (/^https:\/\//.test(a.url || '')) { const o = el('a', '', a.nazev); o.href = a.url; o.target = '_blank'; o.rel = 'noopener'; li.append(o); } else li.append(el('span', '', a.nazev));
+          ul.append(li);
+        }
+        $box.append(ul);
+        if (/^https:\/\//.test(D.zdroj?.url || '')) { const o = el('a', '', 'Celý program ↗'); o.href = D.zdroj.url; o.target = '_blank'; o.rel = 'noopener'; $box.append(o); }
+        else { const b = el('button', 'px-btn', 'Celý program 🎭'); b.type = 'button'; b.addEventListener('click', otevri); $box.append(b); }
+        links.before($box);
+      };
+      let $box = null, kartaPro = null;   // kartaPro: název karty, pro který je program spočítaný (jiná karta = přepočítat)
+      const cardEl = document.getElementById('card');
+      if (cardEl && globalThis.MutationObserver) new MutationObserver(() => { if (cardEl.hidden || document.getElementById('cardTitle')?.textContent !== kartaPro) karta(); })
+        .observe(cardEl, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true, characterData: true });
+
       lista(); obnov(); sceny();
       const t1 = setInterval(obnov, 10 * 60000), t2 = setInterval(sceny, 60000);   // nové akce a o půlnoci nový den; scény po minutě
       this.konec = () => { clearInterval(t1); clearInterval(t2); };

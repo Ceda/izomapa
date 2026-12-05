@@ -13,3 +13,9 @@ dialog.akce-dlg .akce-cas { font-size: .9rem; font-weight: 700; font-variant-num
 dialog.akce-dlg ul.novinky li { grid-template-columns: 46px 1fr; }
 dialog.akce-dlg .akce-odkazy { display: flex; flex-wrap: wrap; gap: 6px; }
 dialog.akce-dlg button.nov-akce { background: none; font: inherit; font-size: .82rem; cursor: pointer; }
+/* program v kartě místa (kino, zámek…) */
+.akce-karta { margin: 10px 0 6px; }
+.akce-karta h3 { margin: 0 0 4px; font-size: .95rem; }
+.akce-karta ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 3px; }
+.akce-karta li { display: grid; grid-template-columns: 82px 1fr; gap: 8px; font-size: .9rem; line-height: 1.35; }
+.akce-karta .akce-kdy { color: var(--muted); font-variant-numeric: tabular-nums; }
