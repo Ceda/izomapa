@@ -759,7 +759,9 @@
           q.p.forEach(([x, y, zz], i) => { const [mx, my] = toImg(x, y, zz); if (i) ctx.lineTo(view.ox + mx * sx, view.oy + my * sx); else ctx.moveTo(view.ox + mx * sx, view.oy + my * sx); });
           ctx.stroke();
         }
-        for (const q of st.castice) {                                               // prach, kouř, sníh
+        for (const q of st.castice) {                                               // prach, kouř, sníh; za domem nebo pod korunou schované (zakrytí se přepočítá jen každý 8. snímek)
+          if ((q.n = (q.n || 0) + 1) % 8 === 1) q.oc = api.occluded(q.x, q.y, z + q.z);
+          if (q.oc) continue;
           const [qx, qy] = toImg(q.x, q.y, z + q.z), s = q.mal ? Math.max(1.5, sx * 0.6) : q.fum ? sx * (2 + (0.65 - q.a) * 7) : Math.max(2, sx * (1.6 + (0.5 - q.a) * 3));
           ctx.fillStyle = `${q.col}${Math.max(0, q.a).toFixed(2)})`; ctx.fillRect(Math.round(view.ox + qx * sx - s / 2), Math.round(view.oy + qy * sx - s / 2), Math.round(s), Math.round(s));
         }
