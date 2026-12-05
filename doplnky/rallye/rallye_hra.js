@@ -328,11 +328,11 @@
         if ((x > 0 && solid[i - 1]) || (x < cw - 1 && solid[i + 1]) || (y > 0 && solid[i - cw]) || (y < chh - 1 && solid[i + cw])) d.set([27, 28, 34, 255], i * 4);
       }
       g.putImageData(im, 0, 0);
-      const ov = document.createElement('canvas'); ov.width = cw; ov.height = chh;   // tenká světlá silueta (bez výplně) pro auto za domem
+      const ov = document.createElement('canvas'); ov.width = cw; ov.height = chh;   // obrys bez výplně pro auto pod korunou nebo za domem (barva výběru domu)
       const og = ov.getContext('2d'), oi = og.createImageData(cw, chh), sil = (i) => d[i * 4 + 3] > 0;
       for (let y = 0; y < chh; y++) for (let x = 0; x < cw; x++) {
         const i = y * cw + x;
-        if (sil(i) && ((x === 0 || !sil(i - 1)) || (x === cw - 1 || !sil(i + 1)) || (y === 0 || !sil(i - cw)) || (y === chh - 1 || !sil(i + cw)))) oi.data.set([255, 236, 150, 255], i * 4);
+        if (sil(i) && ((x === 0 || !sil(i - 1)) || (x === cw - 1 || !sil(i + 1)) || (y === 0 || !sil(i - cw)) || (y === chh - 1 || !sil(i + cw)))) oi.data.set([242, 198, 109, 255], i * 4);
       }
       og.putImageData(oi, 0, 0);
       const spr = { c: cv, o: ov, x0, y0 }; SPR.set(dir, spr); return spr;
@@ -486,12 +486,11 @@
           }
         }
         api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, c.x, c.y, z, view);   // dům nebo strom před autem ho zakryje, auto se nikdy nekreslí přes střechu
-        if (api.occluded(c.x, c.y, z, 1.6, 1.4)) {                                  // celé za domem: jen slabá silueta a špendlík nad střechou
-          const X = Math.round(view.ox + (ix + spr.x0) * sx), Y = Math.round(view.oy + (iy + spr.y0) * sx);
-          ctx.globalAlpha = 0.5; ctx.drawImage(spr.o, X, Y, Math.round(spr.c.width * sx), Math.round(spr.c.height * sx)); ctx.globalAlpha = 1;
-          const px = view.ox + ix * sx, py = view.oy + iy * sx - 26;
-          ctx.fillStyle = '#ffd23c'; ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py + 12); ctx.lineTo(px - 7, py); ctx.lineTo(px + 7, py); ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.arc(px, py - 5, 5, 0, 7); ctx.fill(); ctx.stroke();
+        if (api.occluded(c.x, c.y, z + 0.7)) {                                      // střed auta pod korunou nebo za domem: obrys jako vybraný dům (89-kresleni.js #f2c66d)
+          const X = Math.round(view.ox + (ix + spr.x0) * sx), Y = Math.round(view.oy + (iy + spr.y0) * sx), W = Math.round(spr.c.width * sx), H = Math.round(spr.c.height * sx);
+          const hl = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) ctx.drawImage(spr.o, X + dx, Y + dy, W, H);
+          ctx.imageSmoothingEnabled = hl;
         }
         ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.5, sx * 1.6);
         for (const q of st.stopy) {                                                 // stopy pneumatik po zemi
