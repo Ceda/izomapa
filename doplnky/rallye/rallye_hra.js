@@ -12,6 +12,7 @@
   const POLOVINA = 4.0;                                // m od osy trati, kde končí silnice (dál je tráva)
   // ---- fyzika: pevný krok 1/240 s, arkádový model s příčným skluzem (zadní náprava drží, nebo klouže)
   const G = 9.81, KROK = 1 / 240, ROZVOR = 2.6, HMOTNOST = 1200, RKOLA = 0.32, KONCOVY = 4.1, PREVOD = [0, 3.4, 2.3, 1.7, 1.3, 1.0], OTACKY_MAX = 7400;
+  const REJD = 0.24, BOK = 1.8, DRZ = 14;               // křivost plného rejdu (1/m), zatáčení a srovnání skluzu (násobek mu·g, 1/s)
   const POV = { a: { mu: 1, crr: 0.015 }, k: { mu: 0.85, crr: 0.03 }, s: { mu: 0.62, crr: 0.05 }, t: { mu: 0.45, crr: 0.12 } };   // asfalt, dlažba, šotolina, tráva: přilnavost mu a valivý odpor crr
   // povrch podle období a počasí: sníh na zemi v zimě ×0,6, sněžení ×0,7, déšť ×0,8
   function povrch(pov, season, weather) {
@@ -21,7 +22,7 @@
   const moment = (rpm) => 300 * (0.45 + 0.55 * Math.sin(Math.PI * Math.min(1, Math.max(0, (rpm - 800) / 7600))));   // točivý moment motoru, Nm
   const otacky = (u, n) => Math.max(900, u / RKOLA * PREVOD[n] * KONCOVY * 9.549);
   // jeden krok: c {x, y, h, vx, vy, r (stáčení), n (rychlostní stupeň)}, k {gas, brake, hb, steer −1 vlevo … 1 vpravo}, p z povrch(), sk sklon terénu po směru jízdy (+ do kopce).
-  // Rychlost se rozloží na podélnou u a příčnou w. Stáčení je dané úhlem kol (klesá s rychlostí) a nejvýš mu·g/v; zadní náprava ruší w silou
+  // Rychlost se rozloží na podélnou u a příčnou w. Stáčení je nejvýš REJD·v (rejd) a BOK·mu·g/v (přilnavost); boční skluz w se srovnává
   // nejvýš mu·g, ruční brzda ji sníží na 22 % (zadek se uvolní a auto se smýká), po povolení se auto samo vyrovná. Couvat nejde.
   function krok(c, k, dt, p, sk = 0) {
     if (!c.n) { c.n = 1; c.sw = 0; c.r = 0; }
@@ -37,15 +38,15 @@
     a -= G * sl / Math.sqrt(1 + sl * sl);                                                  // kopec zpomaluje, svah zrychluje
     const odpor = 0.8 * u * u / HMOTNOST + p.crr * G * Math.min(1, u / 0.5) + (k.brake ? 0.9 * mg : 0) + (hb ? 2 : 0);
     u = Math.max(0, u + (a - odpor) * dt);
-    const dmax = 0.55 / (1 + (u / 16) ** 2);          // úhel kol: s rychlostí se zmenšuje
-    const rMax = (hb ? 1.5 : 1) * 0.95 * mg / Math.max(u, 4);
-    const rChci = Math.max(-rMax, Math.min(rMax, -k.steer * Math.tan(dmax) * u / ROZVOR * (hb ? 1.4 : 1)));
-    c.r += (rChci - c.r) * Math.min(1, (hb ? 5 : 12) * dt);
+    // stáčení: v malé rychlosti ho omezuje rejd (křivost REJD, poloměr ~4 m), nahoře přilnavost BOK·mu·g/v; ruční brzda pustí víc (smyk)
+    const rk = REJD * u, rg = BOK * mg / Math.max(u, 1), rMax = hb ? Math.min(rk * 1.3, 2.6) : Math.min(rk, rg);
+    c.r += (-k.steer * rMax - c.r) * Math.min(1, 10 * dt);
     const dh = c.r * dt, co = Math.cos(dh), si = Math.sin(dh);
     c.h += dh;
     const u2 = u * co + w * si; let w2 = -u * si + w * co;                                 // těleso se otočilo, rychlost ve světě ne
-    const aZad = mg * (hb ? 0.22 : 1) * (1 - 0.3 * Math.min(1, Math.max(0, a) / (0.92 * mg)));   // při plném plynu zadek o trochu míň drží
-    w2 -= Math.sign(w2) * Math.min(Math.abs(w2), Math.min(aZad, 12 * p.mu * Math.abs(w2)) * dt);
+    // boční skluz se srovná do směru přídě rychlostí DRZ (na kluzkém pomaleji), ruční brzda ji sníží; nejvýš 2,4·mu·g
+    const kd = hb ? 1.4 : DRZ * Math.min(1, p.mu) ** 1.5, dw = w2 * (1 - Math.exp(-kd * dt)), lim = 2.4 * mg * dt;
+    w2 -= Math.max(-lim, Math.min(lim, dw));
     const nx = Math.cos(c.h), ny = Math.sin(c.h);
     c.vx = u2 * nx - w2 * ny; c.vy = u2 * ny + w2 * nx; c.u = u2; c.w = w2;
     c.x += c.vx * dt; c.y += c.vy * dt;
@@ -122,7 +123,7 @@
   // klávesy: řízení se k cíli blíží rychlostí 5/s, ať šipka netrhá
   // postup po trati roste nejvýš rychlostí jízdy (+ 5 m/s rezerva, ať cíl dojede i stojící auto): zkratka přes trávu nepřeskočí kontroly
   const pokrok = (sMax, s, sp, dt) => Math.max(sMax, Math.min(s, sMax + (1.5 * sp + 5) * dt));
-  const hladce = (s, cil, dt) => s + Math.max(-5 * dt, Math.min(5 * dt, cil - s));
+  const hladce = (s, cil, dt) => s + Math.max(-(cil ? 6 : 9) * dt, Math.min((cil ? 6 : 9) * dt, cil - s));   // plný rejd za 1/6 s, zpět rychleji
 
   // ---- hra
   const NDIR = 32, DELKA = 4.1, SIRKA = 1.8, KOLIZE = 3, MIMO = 5, RESET = 10, RESET_R = 5, ODPOCET = 3;   // s penalizace

@@ -26,10 +26,10 @@ c = nove({ vx: 20, u: 20 }); jed(c, { brake: true }, A, 6); const x0 = c.x; jed(
 c = jed(nove({ vx: 20, u: 20 }), {}, A, 2); assert(c.u < 20 && c.u > 17, `dojíždění ${c.u}`);
 // svah: do kopce (sk > 0) zpomalí, z kopce zrychlí
 assert(jed(nove({ vx: 20, u: 20 }), {}, A, 2, 0.1).u < jed(nove({ vx: 20, u: 20 }), {}, A, 2, 0).u && jed(nove({ vx: 20, u: 20 }), {}, A, 2, -0.1).u > 20, 'svah');
-// zatáčka: vlevo (−1) zatočí přídí doleva (h roste), vpravo naopak; stáčení nepřekročí mu·g/v
+// zatáčka: vlevo (−1) zatočí přídí doleva (h roste), vpravo naopak; stáčení nepřekročí BOK·mu·g/v
 c = jed(nove({ vx: 20, u: 20 }), { gas: true, steer: -1 }, A, 1); assert(c.h > 0.3, `vlevo ${c.h}`);
 c = jed(nove({ vx: 20, u: 20 }), { gas: true, steer: 1 }, A, 1); assert(c.h < -0.3);
-c = jed(nove({ vx: 40, u: 40 }), { steer: 1 }, A, 0.5); assert(Math.abs(c.r) <= 0.95 * 9.81 / 38, `stáčení ${c.r}`);
+c = jed(nove({ vx: 40, u: 40 }), { steer: 1 }, A, 0.5); assert(Math.abs(c.r) <= 1.8 * 9.81 / 38 + 1e-9, `stáčení ${c.r}`);
 // při stejné akci klouže víc šotolina než asfalt; ruční brzda uvolní zadek
 const slip = (p, hb) => { const q = jed(nove({ vx: 20, u: 20 }), { gas: true, steer: 0.2, hb }, p, 1); return Math.abs(q.w) / Math.hypot(q.u, q.w); };
 assert(slip(S, false) > slip(A, false), 'šotolina klouže víc');
@@ -48,8 +48,8 @@ for (const v of [42, 60]) {
 }
 c = nove({ vx: 30, u: 30 }); const hz = naraz(zed, nove({ x: 8.5, vx: 30 })); const vA = Math.hypot(c.vx, c.vy); c.x = 8.5; odraz(c, naraz(zed, c)); assert(Math.hypot(c.vx, c.vy) < vA * 0.3 && c.vx < 0, 'odraz a ztráta rychlosti');
 assert(hz.nx === -1);
-// klávesové řízení se blíží k cíli rychlostí 5/s
-assert.equal(hladce(0, 1, 0.1), 0.5); assert.equal(hladce(0.9, 1, 0.1), 1); assert.equal(hladce(1, -1, 0.1), 0.5);
+// klávesové řízení: plný rejd za 1/6 s (6/s), k nule rychleji (9/s)
+assert(Math.abs(hladce(0, 1, 0.1) - 0.6) < 1e-9); assert.equal(hladce(0.9, 1, 0.1), 1); assert(Math.abs(hladce(1, -1, 0.1) - 0.4) < 1e-9); assert(Math.abs(hladce(1, 0, 0.1) - 0.1) < 1e-9);
 
 // poloha na trati: přímka podél x po 5 m; d > 0 vlevo od směru jízdy; hledá jen v okně kolem posledního indexu
 const tr = { xy: Array.from({ length: 81 }, (_, i) => [i * 5, 0]), S: Array.from({ length: 81 }, (_, i) => i * 5) };
