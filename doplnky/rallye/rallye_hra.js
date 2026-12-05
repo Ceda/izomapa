@@ -11,44 +11,85 @@
   // ---- logika (bez kreslení, testuje tests/test-rallye.mjs)
   const POLOVINA = 4.0;                                // m od osy trati, kde končí silnice (dál je tráva)
   // ---- fyzika: pevný krok 1/240 s, arkádový model s příčným skluzem (zadní náprava drží, nebo klouže)
-  const G = 9.81, KROK = 1 / 240, ROZVOR = 2.6, HMOTNOST = 1200, RKOLA = 0.32, KONCOVY = 4.1, PREVOD = [0, 3.4, 2.3, 1.7, 1.3, 1.0], OTACKY_MAX = 7400;
-  const REJD = 0.24, BOK = 1.8, DRZ = 14;               // křivost plného rejdu (1/m), zatáčení a srovnání skluzu (násobek mu·g, 1/s)
-  const POV = { a: { mu: 1, crr: 0.015 }, k: { mu: 0.85, crr: 0.03 }, s: { mu: 0.62, crr: 0.05 }, t: { mu: 0.45, crr: 0.12 } };   // asfalt, dlažba, šotolina, tráva: přilnavost mu a valivý odpor crr
-  // povrch podle období a počasí: sníh na zemi v zimě ×0,6, sněžení ×0,7, déšť ×0,8
+  const G = 9.81, KROK = 1 / 240, HMOTNOST = 1390, MOMENT_Z = 2050;   // hmotnost (kg) a moment setrvačnosti kolem svislé osy (nárazy roztáčejí auto)
+  const STUPNE = [15, 23, 31, 39, 47.5];               // rychlost (m/s) na omezovači v 1.–5. stupni (nejvýš 171 km/h)
+  const SILA = 400 * 0.9 * 785.4, CDA = 0.85;          // síla na kolech = tah × SILA / rychlost stupně; odpor vzduchu 0,6·CDA·u²
+  const REJD = 0.24, BOK = 1.8, DRZ = 14, BRZDY = 1.4, TAH = 0.9;   // křivost plného rejdu (1/m), zatáčení a srovnání skluzu, brzdy a rozjezd (násobek mu·g)
+  // povrchy: přilnavost mu, valivý odpor crr, k2 = odpor rostoucí s rychlostí (drny a hrboly: po trávě nejvýš ~110 km/h); asfalt, dlažba, šotolina, tráva
+  const POV = { a: { mu: 1.22, crr: 0.014, k2: 0 }, k: { mu: 1.02, crr: 0.02, k2: 0 }, s: { mu: 0.8, crr: 0.035, k2: 0.4 }, t: { mu: 0.54, crr: 0.085, k2: 5.5 } };
+  const MOKRO = { a: 0.8, k: 0.68, s: 0.9, t: 0.78 }, ZIMA = { a: 0.6, k: 0.52, s: 0.58, t: 0.72 };   // násobek přilnavosti v dešti a na sněhu podle povrchu
+  const MU0 = POV.a.mu;
+  // povrch podle období a počasí: sníh na zemi v zimě, sněžení ×0,9 navíc, déšť = mokro
   function povrch(pov, season, weather) {
-    const b = POV[pov] || POV.a, z = season === 'winter' ? 0.6 : weather === 'snow' ? 0.7 : weather === 'rain' ? 0.8 : 1;
-    return { mu: b.mu * z, crr: b.crr * (season === 'winter' ? 1.3 : 1) };
+    const b = POV[pov] || POV.a, zima = season === 'winter', mu = b.mu * (zima ? ZIMA[pov] : weather === 'rain' ? MOKRO[pov] : 1) * (weather === 'snow' ? 0.9 : 1);
+    return { mu, crr: b.crr + (zima ? (pov === 't' ? 0.05 : 0.012) : 0), k2: b.k2 };
   }
-  const moment = (rpm) => 300 * (0.45 + 0.55 * Math.sin(Math.PI * Math.min(1, Math.max(0, (rpm - 800) / 7600))));   // točivý moment motoru, Nm
-  const otacky = (u, n) => Math.max(900, u / RKOLA * PREVOD[n] * KONCOVY * 9.549);
-  // jeden krok: c {x, y, h, vx, vy, r (stáčení), n (rychlostní stupeň)}, k {gas, brake, hb, steer −1 vlevo … 1 vpravo}, p z povrch(), sk sklon terénu po směru jízdy (+ do kopce).
+  const tah = (n) => (n >= 1 ? 0 : n < 0.45 ? 0.72 + 0.28 * n / 0.45 : n < 0.8 ? 1 : 1 - (n - 0.8));   // průběh momentu podle otáček (0–1)
+  const stlac = (x, a, b) => (x < a ? a : x > b ? b : x);
+  // jeden krok: c {x, y, h, vx, vy, r (stáčení), n (rychlostní stupeň)}, k {gas, brake, hb, steer −1 vlevo … 1 vpravo}, p z povrch(), sk sklon terénu po směru jízdy (+ do kopce),
+  // zg výška terénu pod autem (m; bez ní se nepočítá vzduch). Převodovka je automat: stupeň má rychlostní strop (STUPNE), nahoru za 96 % stropu, dolů pod 78 % nižšího.
   // Rychlost se rozloží na podélnou u a příčnou w. Stáčení je nejvýš REJD·v (rejd) a BOK·mu·g/v (přilnavost); boční skluz w se srovnává
-  // nejvýš mu·g, ruční brzda ji sníží na 22 % (zadek se uvolní a auto se smýká), po povolení se auto samo vyrovná. Couvat nejde.
-  function krok(c, k, dt, p, sk = 0) {
-    if (!c.n) { c.n = 1; c.sw = 0; c.r = 0; }
+  // rychlostí DRZ, ruční brzda ji sníží (zadek se uvolní a auto se smýká), po povolení se auto samo vyrovná. Couvat nejde. Přes hřbet silnice auto
+  // vyletí (c.z nad terénem zg): ve vzduchu nejede, nebrzdí ani nezatáčí, dopad ho zbrzdí (c.dopad = síla).
+  function krok(c, k, dt, p, sk = 0, zg) {
+    if (c.nr === undefined) { c.n = c.n || 1; c.sw = 0; c.r = c.r || 0; c.nr = 0.15; c.z = null; c.vz = 0; c.let = 0; }
     const cx = Math.cos(c.h), cy = Math.sin(c.h), mg = p.mu * G, hb = !!k.hb;
     let u = c.vx * cx + c.vy * cy, w = -c.vx * cy + c.vy * cx;
-    c.sw = Math.max(0, c.sw - dt);                     // automat: nahoru nad 6600 ot., dolů pod 2600; po řazení 0,25 s, prvních 0,1 s bez tahu
-    let rpm = otacky(u, c.n);
-    if (!c.sw) { if (rpm > 6600 && c.n < 5) { c.n++; c.sw = 0.25; } else if (rpm < 2600 && c.n > 1) { c.n--; c.sw = 0.25; } rpm = otacky(u, c.n); }
-    c.rpm = rpm;
+    // výška: karoserie letí setrvačností, když jí terén za hřbetem uteče; do 30 cm nad zemí ji kola ještě drží (zlomy v datech silnice auto jen zhoupnou)
+    c.dopad = 0;
+    if (zg !== undefined) {
+      if (c.z === null) { c.z = zg; c.zg = zg; }
+      const zf = c.z + c.vz * dt - 0.5 * G * dt * dt; c.vz -= G * dt;
+      if (zf <= zg + 0.002) {                          // na zemi: výška i svislá rychlost podle terénu (schod v datech není katapult)
+        const vzg = (zg - c.zg) / dt;
+        if (c.let > 0.1 && vzg - c.vz > 1.5) { c.dopad = Math.min(15, vzg - c.vz); c.vz = Math.min(vzg, 12); }
+        else c.vz = Math.min(vzg, c.vz + G * dt + 25 * dt);   // nahoru nejvýš 25 m/s²: nájezd ano, schod ne
+        c.z = zg; c.let = 0;
+      } else c.z = zf;
+      c.zg = zg;
+    }
+    const vzduch = c.z !== null && zg !== undefined && c.z - zg > 0.3;
+    if (vzduch) c.let += dt;
+    c.vzduch = vzduch ? (c.vzduch || 0) + dt : 0;
+    // převodovka
+    c.sw = Math.max(0, c.sw - dt);
+    const V = STUPNE, nr = u / V[c.n - 1];
+    if (c.sw <= 0) {
+      if (c.n < 5 && nr > (k.gas ? 0.965 : 1.05)) { c.n++; c.sw = 0.06; } else if (c.n > 1 && u / V[c.n - 2] < 0.78) { c.n--; c.sw = 0.09; }
+    }
+    c.nr += (stlac(Math.max(nr, k.gas ? (c.n === 1 ? 0.5 : 0) + 0.15 : 0.15), 0.12, 1) - c.nr) * Math.min(1, dt * 14);
+    c.rpm = 900 + 6500 * c.nr;
+    let Fd = 0;
+    if (c.sw <= 0 && k.gas) Fd = tah(c.n === 1 ? Math.max(nr, 0.45) : nr) * SILA / V[c.n - 1];
     let a = 0;
-    if (k.gas && c.sw < 0.15 && rpm < OTACKY_MAX) a = Math.min(moment(rpm) * PREVOD[c.n] * KONCOVY * 0.9 / RKOLA / HMOTNOST, 0.92 * mg * (hb ? 0.5 : 1));   // tah omezený trakcí
-    const sl = Math.max(-0.22, Math.min(0.22, sk));
-    a -= G * sl / Math.sqrt(1 + sl * sl);                                                  // kopec zpomaluje, svah zrychluje
-    const odpor = 0.8 * u * u / HMOTNOST + p.crr * G * Math.min(1, u / 0.5) + (k.brake ? 0.9 * mg : 0) + (hb ? 2 : 0);
-    u = Math.max(0, u + (a - odpor) * dt);
-    // stáčení: v malé rychlosti ho omezuje rejd (křivost REJD, poloměr ~4 m), nahoře přilnavost BOK·mu·g/v; ruční brzda pustí víc (smyk)
+    if (!vzduch) {
+      const maxT = TAH * mg * HMOTNOST;                // tah nejvýš tolik, kolik kola přenesou (ruční brzda zadní náprava polovinu)
+      a = stlac(Fd * (hb ? 0.5 : 1), -maxT, maxT) / HMOTNOST;
+      if (!k.gas && u > 1) a -= (0.03 + 0.05 * nr) * G;   // brzdění motorem
+      const sl = stlac(sk, -0.22, 0.22);
+      a -= G * sl / Math.sqrt(1 + sl * sl);            // kopec zpomaluje, svah zrychluje (silnice nemá víc než ~20 %, strmější je zlom v datech)
+      a -= p.crr * G * Math.min(1, u / 0.5) + p.k2 * u * u / HMOTNOST + ((k.brake ? BRZDY * mg : 0) + (hb ? 0.45 * mg : 0));
+    }
+    a -= 0.6 * CDA * u * u / HMOTNOST;
+    u = Math.max(0, u + a * dt);
+    // stáčení: v malé rychlosti ho omezuje rejd (křivost REJD, poloměr ~4 m), nahoře přilnavost BOK·mu·g/v; ruční brzda pustí víc (smyk).
+    // Zatáčka na hraně přilnavosti auto přibrzďuje (dře gumy).
     const rk = REJD * u, rg = BOK * mg / Math.max(u, 1), rMax = hb ? Math.min(rk * 1.3, 2.6) : Math.min(rk, rg);
-    c.r += (-k.steer * rMax - c.r) * Math.min(1, 10 * dt);
+    if (!vzduch) {
+      c.r += (-k.steer * rMax - c.r) * Math.min(1, 10 * dt);
+      if (rk > rg && !hb) u = Math.max(0, u - 4 * k.steer * k.steer * (1 - rg / rk) * dt);
+    } else c.r *= 1 - 0.3 * dt;
     const dh = c.r * dt, co = Math.cos(dh), si = Math.sin(dh);
     c.h += dh;
     const u2 = u * co + w * si; let w2 = -u * si + w * co;                                 // těleso se otočilo, rychlost ve světě ne
-    // boční skluz se srovná do směru přídě rychlostí DRZ (na kluzkém pomaleji), ruční brzda ji sníží; nejvýš 2,4·mu·g
-    const kd = hb ? 1.4 : DRZ * Math.min(1, p.mu) ** 1.5, dw = w2 * (1 - Math.exp(-kd * dt)), lim = 2.4 * mg * dt;
-    w2 -= Math.max(-lim, Math.min(lim, dw));
+    if (!vzduch) {
+      // boční skluz se srovná do směru přídě rychlostí DRZ (na kluzkém pomaleji), ruční brzda ji sníží; nejvýš 2,4·mu·g
+      const kd = hb ? 1.4 : DRZ * Math.min(1, p.mu / MU0) ** 1.5, dw = w2 * (1 - Math.exp(-kd * dt)), lim = 2.4 * mg * dt;
+      w2 -= Math.max(-lim, Math.min(lim, dw));
+    }
     const nx = Math.cos(c.h), ny = Math.sin(c.h);
     c.vx = u2 * nx - w2 * ny; c.vy = u2 * ny + w2 * nx; c.u = u2; c.w = w2;
+    if (c.dopad) { c.vx *= Math.max(0.8, 1 - 0.012 * c.dopad); c.vy *= Math.max(0.8, 1 - 0.012 * c.dopad); }
     c.x += c.vx * dt; c.y += c.vy * dt;
   }
   // poloha na trati hledaná v okně kolem posledního indexu i0 (smyčka může vést blízko sama sebe, hledání přes celou trať by skočilo):
@@ -89,16 +130,21 @@
     const cx = Math.cos(c.h), cy = Math.sin(c.h); let best = null;
     for (const [s, t] of BODY) {
       const x = c.x + cx * s - cy * t, y = c.y + cy * s + cx * t, b = kdeBudova(B, x, y);
-      if (b) { const v = vystup(b, x, y); if (!best || v.depth > best.depth) best = v; }
+      if (b) { const v = vystup(b, x, y); if (!best || v.depth > best.depth) best = { ...v, px: x, py: y }; }
     }
     return best;
   }
-  // vytlačí auto z budovy po normále, odraz 25 % a tření o zeď; vrací rychlost nárazu (m/s)
+  // vytlačí auto z budovy po normále a dá mu impuls v místě dotyku (odraz 0,2, tření o zeď omezené 35 % normálového impulsu): čelní náraz zastaví,
+  // šikmý škrtne a roztočí. Vrací rychlost nárazu (m/s).
   function odraz(c, hit) {
     c.x += hit.nx * (hit.depth + 0.05); c.y += hit.ny * (hit.depth + 0.05);
-    const vn = c.vx * hit.nx + c.vy * hit.ny; if (vn >= 0) return 0;
-    const tx = -hit.ny, ty = hit.nx, vt = (c.vx * tx + c.vy * ty) * 0.8;
-    c.vx = -0.25 * vn * hit.nx + vt * tx; c.vy = -0.25 * vn * hit.ny + vt * ty; c.r *= 0.5;
+    const px = hit.px + hit.nx * (hit.depth + 0.05), py = hit.py + hit.ny * (hit.depth + 0.05);
+    const rx = px - c.x, ry = py - c.y, r = c.r || 0, vx = c.vx - r * ry, vy = c.vy + r * rx, vn = vx * hit.nx + vy * hit.ny;
+    if (vn >= 0) return 0;
+    const rn = rx * hit.ny - ry * hit.nx, j = -1.2 * vn / (1 / HMOTNOST + rn * rn / MOMENT_Z);
+    const tx = -hit.ny, ty = hit.nx, vt = vx * tx + vy * ty, rt = rx * ty - ry * tx;
+    const jt = stlac(-vt / (1 / HMOTNOST + rt * rt / MOMENT_Z), -0.35 * j, 0.35 * j), jx = j * hit.nx + jt * tx, jy = j * hit.ny + jt * ty;
+    c.vx += jx / HMOTNOST; c.vy += jy / HMOTNOST; c.r = stlac(r + (rx * jy - ry * jx) / MOMENT_Z, -4, 4);
     return -vn;
   }
   const fmt = (v) => { const d = Math.round(v * 10), m = Math.floor(d / 600), s = (d % 600) / 10; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; };   // totéž v rallye.js
@@ -358,7 +404,8 @@
         const fx = Math.cos(c.h), fy = Math.sin(c.h), sk = (gz(c.x + fx * 3, c.y + fy * 3) - gz(c.x - fx * 3, c.y - fy * 3)) / 6;
         st.acc += dt;
         for (let q = 0; st.acc >= KROK && q < 10; q++, st.acc -= KROK) {            // pevný krok fyziky, zbytek času se přenáší
-          krok(c, kk, KROK, p, sk);
+          krok(c, kk, KROK, p, sk, gz(c.x, c.y));
+          if (c.dopad > 2) { zvukRana(c.dopad); st.shake = Math.max(st.shake, Math.min(1, c.dopad / 12)); }   // dopad po skoku
           const hit = naraz(T.B, c);
           if (hit) {
             const v = odraz(c, hit);
@@ -460,7 +507,7 @@
       const [mx, my] = toImg(x, y, z + 1.5); return [view.ox + mx * view.sx, view.oy + my * view.sx];
     }
     function draw(ctx, view, dt) {
-      const c = st.c, sx = view.sx, z = gz(c.x, c.y), sp = Math.hypot(c.vx, c.vy);
+      const c = st.c, sx = view.sx, zt = gz(c.x, c.y), z = c.z != null ? c.z : zt, sp = Math.hypot(c.vx, c.vy);   // z = výška auta (nad terénem zt, když letí)
       ctx.save(); ocRozpocet = 60;
       if (sx > 0.12) {
         if (st.faze === 'priprava') cara(ctx, view, T.xy.map((_, i) => [i]), 'rgba(255,210,60,.55)', Math.max(1.5, sx * 1.4));
@@ -475,6 +522,10 @@
           ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-9, -10); ctx.lineTo(-9, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
         }
         const dir = ((Math.round(c.h / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, spr = sprite(dir), [ix, iy] = toImg(c.x, c.y, z);
+        if (z - zt > 0.3) {                                                         // ve vzduchu: stín na zemi pod autem
+          const [gx, gy] = toImg(c.x, c.y, zt); ctx.fillStyle = `rgba(0,0,0,${Math.max(0.15, 0.4 - (z - zt) * 0.05)})`; ctx.beginPath();
+          ctx.ellipse(view.ox + gx * sx, view.oy + gy * sx, 26 * sx * 0.6, 12 * sx * 0.6, 0, 0, 7); ctx.fill();
+        }
         if (view.night > 0.3) {                                                     // světlomety: kužel před přídí
           const a = Math.min(1, (view.night - 0.3) / 0.4), fx = Math.cos(c.h), fy = Math.sin(c.h), P = (s, t, h) => { const q = toImg(c.x + fx * s - fy * t, c.y + fy * s + fx * t, z + h); return [view.ox + q[0] * sx, view.oy + q[1] * sx]; };
           ctx.globalAlpha = a * 0.35; ctx.fillStyle = '#ffe7a3'; ctx.beginPath(); [P(2, -0.7, 0.5), P(20, -5, 0.1), P(20, 5, 0.1), P(2, 0.7, 0.5)].forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.fill(); ctx.globalAlpha = 1;

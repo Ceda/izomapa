@@ -7,8 +7,9 @@ const { povrch, krok, najdi, budovy, vBudove, naraz, odraz, fmt, hladce, pokrok,
 
 // povrchy: přilnavost asfalt > dlažba > šotolina > tráva, v zimě a v dešti hůř
 const A = povrch('a', 'summer', 'clear'), K = povrch('k', 'summer', 'clear'), S = povrch('s', 'summer', 'clear'), T = povrch('t', 'summer', 'clear');
-assert(A.mu === 1 && K.mu < A.mu && S.mu < K.mu && T.mu < S.mu && A.crr < K.crr && K.crr < S.crr && S.crr < T.crr, 'pořadí povrchů');
-assert(Math.abs(povrch('a', 'summer', 'rain').mu - 0.8) < 1e-9 && Math.abs(povrch('a', 'winter', 'clear').mu - 0.6) < 1e-9 && povrch('a', 'summer', 'snow').mu === 0.7);
+assert(A.mu === 1.22 && K.mu < A.mu && S.mu < K.mu && T.mu < S.mu && A.crr < K.crr && K.crr < S.crr && S.crr < T.crr, 'pořadí povrchů');
+assert(Math.abs(povrch('a', 'summer', 'rain').mu - 1.22 * 0.8) < 1e-9 && Math.abs(povrch('a', 'winter', 'clear').mu - 1.22 * 0.6) < 1e-9 && Math.abs(povrch('s', 'summer', 'snow').mu - 0.8 * 0.9) < 1e-9);
+assert(povrch('t', 'summer', 'clear').k2 > 0 && povrch('a', 'summer', 'clear').k2 === 0, 'tráva brzdí hrbolem');
 
 const nove = (o) => ({ x: 0, y: 0, h: 0, vx: 0, vy: 0, u: 0, w: 0, ...o });
 const jed = (c, k, p, t, sk = 0) => { for (let i = 0; i < Math.round(t / KROK); i++) krok(c, { gas: false, brake: false, hb: false, steer: 0, ...k }, KROK, p, sk); return c; };
@@ -20,16 +21,25 @@ const zrych = (p) => jed(nove(), { gas: true }, p, 3).u;
 assert(zrych(A) > zrych(K) && zrych(K) > zrych(S) && zrych(S) > zrych(T), 'zrychlení podle přilnavosti');
 // brzda: zastaví a necouvá; brzdná dráha z 25 m/s je na asfaltu kratší než na šotolině a ta kratší než na trávě
 const draha = (p) => { const q = nove({ vx: 25, u: 25 }); jed(q, { brake: true }, p, 8); assert.equal(q.u, 0); return q.x; };
-assert(draha(A) < draha(S) && draha(S) < draha(T) && draha(A) > 25 && draha(A) < 50, `brzdná dráha ${draha(A)} ${draha(S)} ${draha(T)}`);
+assert(draha(A) < draha(S) && draha(S) < draha(T) && draha(A) > 14 && draha(A) < 25, `brzdná dráha ${draha(A)} ${draha(S)} ${draha(T)}`);
 c = nove({ vx: 20, u: 20 }); jed(c, { brake: true }, A, 6); const x0 = c.x; jed(c, { brake: true }, A, 2); assert(c.x === x0 && c.vx === 0, 'couvá');
 // bez plynu dojíždí (odpor, valivý odpor)
 c = jed(nove({ vx: 20, u: 20 }), {}, A, 2); assert(c.u < 20 && c.u > 17, `dojíždění ${c.u}`);
 // svah: do kopce (sk > 0) zpomalí, z kopce zrychlí
-assert(jed(nove({ vx: 20, u: 20 }), {}, A, 2, 0.1).u < jed(nove({ vx: 20, u: 20 }), {}, A, 2, 0).u && jed(nove({ vx: 20, u: 20 }), {}, A, 2, -0.1).u > 20, 'svah');
+assert(jed(nove({ vx: 20, u: 20 }), {}, A, 2, 0.1).u < jed(nove({ vx: 20, u: 20 }), {}, A, 2, 0).u && jed(nove({ vx: 20, u: 20 }), {}, A, 2, -0.2).u > 20, 'svah');
+// stupně mají rychlostní strop: nejvyšší rychlost 47,5 m/s (171 km/h), 0–100 km/h za 3–4 s
+{ const q = nove(); let t100 = 0; for (let i = 0; i < 40 / KROK; i++) { krok(q, { gas: true, brake: false, hb: false, steer: 0 }, KROK, A); if (!t100 && q.u >= 100 / 3.6) t100 = i * KROK; }
+  assert(q.u > 46 && q.u <= 47.6 && q.n === 5, `strop ${q.u}`); assert(t100 > 2.8 && t100 < 4.2, `0–100 ${t100}`); }
+// tráva brzdí odporem rostoucím s rychlostí: po plném plynu zůstane pod ~120 km/h
+assert(jed(nove(), { gas: true }, T, 40).u < 33, 'tráva');
+// hřbet: když terén za ním uteče, auto vyletí (c.z nad terénem, c.vzduch > 0), dopadne a dopad ho zbrzdí
+{ const zgf = (x) => (x < 40 ? 0.12 * x : Math.max(0, 4.8 - 0.216 * (x - 40))); const q = nove({ vx: 35, u: 35 }); let vz = 0, dop = 0;
+  for (let i = 0; i < 720; i++) { krok(q, { gas: true, brake: false, hb: false, steer: 0 }, KROK, A, 0.12, zgf(q.x)); vz = Math.max(vz, q.vzduch || 0); dop = Math.max(dop, q.dopad); }
+  assert(vz > 0.5 && dop > 3, `skok ${vz} ${dop}`); assert(q.z - zgf(q.x) < 0.01, 'po dopadu na zemi'); }
 // zatáčka: vlevo (−1) zatočí přídí doleva (h roste), vpravo naopak; stáčení nepřekročí BOK·mu·g/v
 c = jed(nove({ vx: 20, u: 20 }), { gas: true, steer: -1 }, A, 1); assert(c.h > 0.3, `vlevo ${c.h}`);
 c = jed(nove({ vx: 20, u: 20 }), { gas: true, steer: 1 }, A, 1); assert(c.h < -0.3);
-c = jed(nove({ vx: 40, u: 40 }), { steer: 1 }, A, 0.5); assert(Math.abs(c.r) <= 1.8 * 9.81 / 38 + 1e-9, `stáčení ${c.r}`);
+c = jed(nove({ vx: 40, u: 40 }), { steer: 1 }, A, 0.5); assert(Math.abs(c.r) <= 1.8 * 1.22 * 9.81 / Math.max(c.u, 1) + 1e-3, `stáčení ${c.r}`);
 // při stejné akci klouže víc šotolina než asfalt; ruční brzda uvolní zadek
 const slip = (p, hb) => { const q = jed(nove({ vx: 20, u: 20 }), { gas: true, steer: 0.2, hb }, p, 1); return Math.abs(q.w) / Math.hypot(q.u, q.w); };
 assert(slip(S, false) > slip(A, false), 'šotolina klouže víc');
@@ -46,7 +56,10 @@ for (const v of [42, 60]) {
   assert(maxX < 10.2, `proletělo zdí ${maxX} při ${v}`);
   assert(impact > v * 0.9, `náraz ${impact}`);
 }
-c = nove({ vx: 30, u: 30 }); const hz = naraz(zed, nove({ x: 8.5, vx: 30 })); const vA = Math.hypot(c.vx, c.vy); c.x = 8.5; odraz(c, naraz(zed, c)); assert(Math.hypot(c.vx, c.vy) < vA * 0.3 && c.vx < 0, 'odraz a ztráta rychlosti');
+c = nove({ vx: 30, u: 30 }); const hz = naraz(zed, nove({ x: 8.5, vx: 30 })); const vA = Math.hypot(c.vx, c.vy); c.x = 8.5; odraz(c, naraz(zed, c));
+assert(Math.abs(c.r) > 1, `náraz mimo osu roztočí auto (r=${c.r})`);          // impuls v rohu auta má páku, auto se otočí
+for (let q = 0; q < 40; q++) { const h = naraz(zed, c); if (!h) break; odraz(c, h); }
+assert(Math.hypot(c.vx, c.vy) < vA * 0.5, `ztráta rychlosti ${Math.hypot(c.vx, c.vy)}`);
 assert(hz.nx === -1);
 // klávesové řízení: plný rejd za 1/6 s (6/s), k nule rychleji (9/s)
 assert(Math.abs(hladce(0, 1, 0.1) - 0.6) < 1e-9); assert.equal(hladce(0.9, 1, 0.1), 1); assert(Math.abs(hladce(1, -1, 0.1) - 0.4) < 1e-9); assert(Math.abs(hladce(1, 0, 0.1) - 0.1) < 1e-9);
