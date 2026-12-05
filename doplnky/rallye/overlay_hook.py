@@ -22,6 +22,7 @@ KROK = 5.0                       # m mezi vzorky trati
 KONTROLA = 250.0                 # m mezi kontrolami
 DELKA_AUTO = (1500.0, 3000.0)    # m, automatická trať
 ROZESTUP = 300.0                 # m, nejmenší vzdálenost bodů automatické smyčky (když je smyčka krátká, zkusí se víc)
+DELKA_MIN = 300.0                # m, kratší trať dává nulové časy v žebříčku
 OKOLI_BUDOV = 25.0               # m od trati, odtud se budovy posílají hře
 ID_RE = re.compile(r'^[a-z0-9_-]{1,32}$')   # tabulka žebříčku rallye-<id> musí projít ^[a-z0-9_-]{1,40}$
 NESPEVNENE = {'unpaved', 'dirt', 'gravel', 'fine_gravel', 'compacted', 'ground', 'grass', 'sand', 'mud', 'earth', 'pebblestone'}
@@ -46,11 +47,6 @@ def kontroly(L: float, krok: float = KONTROLA) -> list[float]:
     """vzdálenosti kontrol po trati: po ~krok m rovnoměrně, poslední (cíl) = L"""
     n = max(1, round(L / krok))
     return [round(L * i / n, 1) for i in range(1, n + 1)]
-
-
-def zpetne_otocky(line: list) -> int:
-    """kolikrát trať jede zpátky po stejném bodě (otočka na místě, např. slepá odbočka u zastávky)"""
-    return sum(1 for a, c in zip(line, line[2:]) if a == c)
 
 
 def bez_otocek(line: list) -> list:
@@ -79,11 +75,12 @@ def zdroj_povrchu(seg: Path, to_xy) -> list:
     import pyarrow.parquet as pq
     import shapely
     out = []
-    for r in pq.read_table(seg, columns=['subtype', 'geometry', 'road_surface']).to_pylist():
+    sloupce = ['subtype', 'geometry'] + (['road_surface'] if 'road_surface' in pq.read_schema(seg).names else [])   # starší data ho nemají: vše asfalt
+    for r in pq.read_table(seg, columns=sloupce).to_pylist():
         if r['subtype'] != 'road':
             continue
         g = shapely.from_wkb(r['geometry'])
-        pov = next((q['value'] for q in r['road_surface'] or [] if not q.get('between')), None)
+        pov = next((q['value'] for q in r.get('road_surface') or [] if not q.get('between')), None)
         for ls in getattr(g, 'geoms', [g]):
             out.append(([tuple(map(float, to_xy(la, lo))) for lo, la in ls.coords], pov))
     return out
@@ -106,14 +103,24 @@ def budovy_u_trate(body, budovy: list, okoli: float = OKOLI_BUDOV) -> list[list[
     return out
 
 
-def pres_budovy(trasa_xy: list, budovy: list, tol: float = 1.0) -> list[tuple[int, float]]:
-    """úseky trati přes půdorysy budov (budova zmenšená o tol: silnice těsně u zdi nevadí): [(index budovy, délka m)]"""
+def zmensene(budovy: list, tol: float = 1.0):
+    """budovy zmenšené o tol (silnice těsně u zdi nevadí) a jejich index; dělá se jednou, ne pro každou trať"""
     import shapely
     if not budovy:
+        return None
+    P = shapely.buffer(shapely.make_valid(budovy), -tol)
+    return P, shapely.STRtree(P)
+
+
+def pres_budovy(trasa_xy: list, zm) -> list[tuple[int, float]]:
+    """úseky trati přes půdorysy budov z `zmensene`: [(index budovy, délka m)]"""
+    import shapely
+    if zm is None:
         return []
-    line, P = shapely.LineString(trasa_xy), shapely.buffer(shapely.make_valid(budovy), -tol)
+    P, strom = zm
+    line = shapely.LineString(trasa_xy)
     out = [(int(i), round(float(shapely.length(shapely.intersection(line, P[i]))), 1))
-           for i in shapely.STRtree(P).query(line, predicate='intersects')]
+           for i in strom.query(line, predicate='intersects')]
     return [q for q in out if q[1] > 0]
 
 
@@ -152,15 +159,17 @@ def trasa(graf: Any, body: list, uzavrit: bool = True) -> tuple[list | None, str
     return line, ''
 
 
-def postav_trat(graf: Any, popis: dict, budovy: list, zdroj: list, mista: list) -> tuple[dict | None, str]:
+def postav_trat(graf: Any, popis: dict, budovy: list, zdroj: list, mista: list, zm=None) -> tuple[dict | None, str]:
     """jedna trať z `popis` {id, nazev, body: [[x, y]] (metry), uzavrit?}; bez bodů automatická z `mista`"""
     ruc = bool(popis.get('body'))
+    zm = zm or zmensene(budovy)
+    uzavrit = popis.get('uzavrit', True)
     kandidati = [popis['body']] if ruc else [auto_body(graf, mista, n, r, k) for k in range(8) for r in (ROZESTUP, 500.0, 700.0) for n in range(6, 2, -1)]
     duvod = 'málo míst na silnici pro automatickou trať'
     for body in kandidati:
         if len(body) < 3 and not ruc:
             continue
-        line, duvod = trasa(graf, body, popis.get('uzavrit', True))
+        line, duvod = trasa(graf, body, uzavrit)
         if line is None:
             continue
         xy, s = vzorkuj(line)
@@ -168,14 +177,26 @@ def postav_trat(graf: Any, popis: dict, budovy: list, zdroj: list, mista: list) 
         if not ruc and not DELKA_AUTO[0] <= L <= DELKA_AUTO[1]:
             duvod = f'automatická trať má {L:.0f} m'
             continue
-        if pres_budovy(line, budovy):
+        if L < DELKA_MIN:
+            duvod = f'trať má jen {L:.0f} m (nejméně {DELKA_MIN:.0f} m)'
+            continue
+        if pres_budovy(line, zm):
             duvod = 'trať vede přes budovu'
             continue
         pov = povrch_bodu(xy, zdroj)
-        return {'id': popis['id'], 'nazev': popis['nazev'], 'L': round(L, 1), 'kola': int(popis.get('kola', 1)),
+        return {'id': popis['id'], 'nazev': popis['nazev'], 'L': round(L, 1), 'kola': kola(popis, uzavrit),
                 'xy': [[round(float(x), 1), round(float(y), 1)] for x, y in xy], 'pov': pov, 'cp': kontroly(L),
                 'budovy': budovy_u_trate(line, budovy)}, ''
     return None, duvod
+
+
+def kola(popis: dict, uzavrit: bool) -> int:
+    """počet kol 1-10; otevřená trať (A -> B) se jede jednou, po prvním kole by se auto vracelo na start"""
+    try:
+        k = int(popis.get('kola', 1))
+    except (TypeError, ValueError):
+        return 1
+    return max(1, min(10, k)) if uzavrit else 1
 
 
 def _budovy_xy(root: Path, to_xy) -> list:
@@ -205,6 +226,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     mf = root / 'mista.json'
     mista = [to_xy(m['lat'], m['lon']) for m in json.loads(mf.read_text(encoding='utf-8'))] if mf.is_file() else []
     budovy, zdroj = _budovy_xy(root, lambda la, lo: geo.to_local(lo, la)), zdroj_povrchu(seg, to_xy)
+    zm = zmensene(budovy)
     popisy = raw.get('trate') or [{'id': 'smycka', 'nazev': 'Smyčka městem'}]
     hotove = []
     for p in popisy:
@@ -214,7 +236,7 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
             continue
         p['nazev'] = p.get('nazev') or p['id']
         p['body'] = [to_xy(la, lo) for la, lo in p.get('body') or []]
-        t, duvod = postav_trat(graf, p, budovy, zdroj, mista)
+        t, duvod = postav_trat(graf, p, budovy, zdroj, mista, zm)
         if t is None:
             print(f'rallye: trať {p["id"]} se vynechává: {duvod}')
             continue
@@ -264,19 +286,20 @@ def samotest() -> None:
     assert abs(s[-1] - 150) < 1e-9 and np.allclose(np.diff(s), 5.0) and tuple(xy[-1]) == (100.0, 50.0)
     cp = kontroly(2400)
     assert cp[-1] == 2400 and len(cp) == 10 and max(np.diff([0] + cp)) <= 260
-    assert zpetne_otocky([(0, 0), (1, 0), (0, 0)]) == 1 and zpetne_otocky([(0, 0), (1, 0), (1, 1)]) == 0
+    assert kola({'kola': 'x'}, True) == 1 and kola({'kola': 99}, True) == 10 and kola({'kola': 3}, False) == 1 and kola({'kola': 3}, True) == 3
     # povrch: šotolinový segment u x = 100, asfalt u x = 0
     zdroj = [([(0, 0), (0, 100)], 'paved'), ([(100, 0), (100, 100)], 'gravel'), ([(0, 200), (100, 200)], None)]
     assert povrch_bodu([(1, 10), (99, 10), (50, 190)], zdroj) == 'asa' and povrch_bodu([(1, 10)], []) == 'a'
     import shapely
     dum = shapely.box(40, 40, 60, 60)
-    assert pres_budovy([(0, 50), (100, 50)], [dum]) and not pres_budovy([(0, 0), (100, 0)], [dum])
+    zm = zmensene([dum])
+    assert pres_budovy([(0, 50), (100, 50)], zm) and not pres_budovy([(0, 0), (100, 0)], zm)
     assert len(budovy_u_trate([(0, 30), (100, 30)], [dum, shapely.box(40, 500, 60, 520)])) == 1
     g = _Mrizka()
     line, d = trasa(g, [(50, 50), (250, 50), (250, 250), (50, 250)])
-    assert line and not d and line[0] == line[-1] and zpetne_otocky(line) == 0, d
+    assert line and not d and line[0] == line[-1] and all(a != c for a, c in zip(line, line[2:])), d
     assert trasa(g, [(50, 50), (9999, 50)])[0] is None
-    assert bez_otocek([(0, 0), (1, 0), (2, 0), (1, 0), (1, 1)]) == [(0, 0), (1, 0), (1, 1)] and zpetne_otocky(bez_otocek([(0, 0), (5, 0), (9, 0), (5, 0), (0, 0), (0, 5)])) == 0
+    assert bez_otocek([(0, 0), (1, 0), (2, 0), (1, 0), (1, 1)]) == [(0, 0), (1, 0), (1, 1)]
     assert trasa(g, [(50, 50), (150, 50), (250, 50), (150, 50), (150, 150)], uzavrit=False)[0][-1] == (150.0, 150.0)
     # automatická smyčka z míst: dvě vzdálená místa mimo kotvu se vynechají, délka musí vyjít 1,5-3 km
     mista = [(100, 100), (300, 100), (300, 300), (100, 300), (200, 200), (5000, 5000)]
@@ -290,6 +313,10 @@ def samotest() -> None:
     assert t and t['L'] == 2000 and t['kola'] == 1, d
     t, d = postav_trat(g, {'id': 'd', 'nazev': 'D'}, [], [], [(200, 200), (300, 200), (300, 300), (200, 300)])
     assert t is None, d     # smyčka 400 m je kratší než 1,5 km
+    g = _Mrizka()
+    assert postav_trat(g, {'id': 'k', 'nazev': 'K', 'body': [(50, 50), (100, 50), (100, 100)], 'uzavrit': False}, [], [], [])[0] is None   # 100 m
+    t, d = postav_trat(g, {'id': 'o', 'nazev': 'O', 'body': [(50, 50), (350, 50), (350, 150)], 'uzavrit': False, 'kola': 3}, [], [], [])
+    assert t and t['kola'] == 1, d
     print('rallye hook OK')
 
 

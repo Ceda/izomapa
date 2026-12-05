@@ -2,7 +2,7 @@
 // budovy a čas závodu
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/rallye/rallye_hra.js', 'utf8');
-const { povrch, krok, najdi, budovy, vBudove, naraz, fmt, hladce } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { povrch, krok, najdi, budovy, vBudove, naraz, fmt, hladce };')();
+const { povrch, krok, najdi, budovy, vBudove, naraz, fmt, hladce, pokrok } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + 'return { povrch, krok, najdi, budovy, vBudove, naraz, fmt, hladce, pokrok };')();
 
 // povrch: asfalt nejlepší, šotolina a zima horší, tráva nejhorší a pomalá
 const A = povrch('a', 'summer', 'clear'), S = povrch('s', 'summer', 'clear'), T = povrch('t', 'summer', 'clear');
@@ -49,6 +49,12 @@ assert(najdi(sm, 100, 1, 60).i >= 52, 'smyčka: hledá se u posledního indexu, 
 const B = budovy([[10, 10, 20, 10, 20, 20, 10, 20]]);
 assert(vBudove(B, 15, 15) && !vBudove(B, 5, 15) && !vBudove(B, 15, 25));
 assert(naraz(B, { x: 8.5, y: 15, h: 0 }) && !naraz(B, { x: 5, y: 15, h: 0 }) && !naraz(B, { x: 5, y: 15, h: Math.PI }));
+
+// zkratka přes serpentinu: najdi() skočí o 150 m dál, postup jen o ujetou vzdálenost
+let sm2 = 0; for (let i = 0; i < 60; i++) sm2 = pokrok(sm2, 150, 20, 1 / 60);
+assert(sm2 < 50, 'zkratka nepřeskočí kontroly: ' + sm2);
+assert.equal(pokrok(100, 100.3, 20, 1 / 60), 100.3); assert.equal(pokrok(100, 90, 20, 1 / 60), 100);
+assert(pokrok(0, 100, 0, 1) > 0, 'stojící auto u cíle postoupí');
 
 assert.equal(fmt(65.43), '1:05.4'); assert.equal(fmt(9.96), '0:10.0'); assert.equal(fmt(0), '0:00.0');
 console.log('rallye OK');

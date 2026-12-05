@@ -61,6 +61,8 @@
   const naraz = (B, c) => [1.9, 0, -1.9].some((o) => vBudove(B, c.x + Math.cos(c.h) * o, c.y + Math.sin(c.h) * o));
   const fmt = (v) => { const d = Math.round(v * 10), m = Math.floor(d / 600), s = (d % 600) / 10; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; };   // totéž v rallye.js
   // klávesy: řízení se k cíli blíží rychlostí 5/s, ať šipka netrhá
+  // postup po trati roste nejvýš rychlostí jízdy (+ 5 m/s rezerva, ať cíl dojede i stojící auto): zkratka přes trávu nepřeskočí kontroly
+  const pokrok = (sMax, s, sp, dt) => Math.max(sMax, Math.min(s, sMax + (1.5 * sp + 5) * dt));
   const hladce = (s, cil, dt) => s + Math.max(-5 * dt, Math.min(5 * dt, cil - s));
 
   // ---- hra
@@ -71,7 +73,7 @@
 
   function start(J) {
     const { api, D } = J, toImg = api.toImg, gz = api.gz;
-    let panelH = 0, panelT = 0, TR = null, T = null, st = null, nacita = null, env = { season: 'summer', weather: 'clear', night: 0 }, envT = 0;
+    let rek = null, panelH = 0, panelT = 0, TR = null, T = null, st = null, nacita = null, env = { season: 'summer', weather: 'clear', night: 0 }, envT = 0;
     const rekKlic = (id) => `izomapa-minihra-rallye-${id}`;
     const rekord = (id) => { try { const v = +localStorage.getItem(rekKlic(id)); return v > 0 ? v : null; } catch { return null; } };
     const rekordZapis = (id, t) => { const r = rekord(id); if (r === null || t < r) try { localStorage.setItem(rekKlic(id), String(t)); } catch {} };
@@ -101,6 +103,7 @@
         T.z = T.xy.map(([x, y]) => gz(x, y)); T.B = budovy(T.budovy);
       }
       const n = najdi(T, T.xy[0][0], T.xy[0][1], 0);
+      rek = rekord(T.id);
       st = { faze: 'priprava', c: { x: T.xy[0][0] + n.tx * 2.5, y: T.xy[0][1] + n.ty * 2.5, h: Math.atan2(n.ty, n.tx), vx: 0, vy: 0, u: 0, w: 0 }, i: 0, sMax: 0, k: 0, kolo: 1, t: 0, pen: 0, steer: 0, cd: 0, narazT: 0, mimoT: 0, msg: '', msgT: 0, castice: [], posl: null, pov: 'a', d: 0 };
       hra.hint(`${T.nazev}, ${(T.L / 1000).toFixed(1).replace('.', ',')} km${T.kola > 1 ? `, ${T.kola} kola` : ''}. Stiskni Start, po odpočtu jeď. Esc konec.`);
     }
@@ -231,7 +234,7 @@
         if (jede) {
           st.t += dt;
           if (Math.abs(n.d) > 35) { if ((st.mimoT += dt) > 3) reset(); } else st.mimoT = 0;
-          st.sMax = Math.max(st.sMax, n.s);
+          st.sMax = pokrok(st.sMax, n.s, Math.hypot(c.vx, c.vy), dt);
           while (st.k < T.cp.length && st.sMax >= T.cp[st.k] - 3) {   // kontrola: vynechaná (příliš daleko od trati) stojí 5 s
             const mimo = Math.abs(n.d) > 14, last = st.k === T.cp.length - 1;
             if (mimo) { st.pen += MIMO; zprava(`Vynechaná kontrola ${st.k + 1}, +${MIMO} s.`); }
@@ -254,8 +257,8 @@
       st.castice = st.castice.filter((q) => q.a > 0);
     }
     const konec = () => {                               // cíl: čas, rekord, zápis do žebříčku
-      const celkem = Math.round((st.t + st.pen) * 10) / 10, rek = rekord(T.id), nej = rek === null || celkem < rek;
-      rekordZapis(T.id, celkem);
+      const celkem = Math.round((st.t + st.pen) * 10) / 10, nej = rek === null || celkem < rek;
+      rekordZapis(T.id, celkem); rek = rekord(T.id);
       zprava(`Cíl! ${fmt(celkem)}${st.pen ? ` (penalizace ${st.pen} s)` : ''}${nej ? ' – nový rekord' : ''}.`, 600);
       setTimeout(() => { if (hra.active && st?.faze === 'cil') hra.vysledek(celkem, { tabulka: `rallye-${T.id}`, nadpis: T.nazev, text: fmt(celkem) }); }, 1200);
     };
@@ -268,18 +271,23 @@
       ctx.stroke();
     }
     const indexKontroly = (kk) => { const i = T.S.findIndex((s) => s >= T.cp[kk] - 0.1); return i < 0 ? T.xy.length - 1 : i; };
-    function brana(ctx, view, i, cil, barva) {            // dva sloupky a stuha přes silnici v bodě trati i; cil = šachovnice
+    // brána se kreslí do pomocného plátna (3 px na pixel mapy) a přes api.drawOccluded, takže ji dům nebo strom před ní zakryje
+    const BR = document.createElement('canvas'); BR.width = 240; BR.height = 270;
+    function brana(ctx, view, i, cil, barva) {            // dva sloupky a stuha přes silnici v bodě trati i; cil = šachovnice; vrací bod stuhy na obrazovce
       const [x, y] = T.xy[i];
       const j = Math.min(T.xy.length - 1, i + 1), k = Math.max(0, i - 1), tx = T.xy[j][0] - T.xy[k][0], ty = T.xy[j][1] - T.xy[k][1], l = Math.hypot(tx, ty) || 1, px = -ty / l * 5, py = tx / l * 5, z = T.z[i];
-      const P = (s, h) => { const [ix, iy] = toImg(x + px * s, y + py * s, z + h); return [view.ox + ix * view.sx, view.oy + iy * view.sx]; };
-      const q = Math.max(1, view.sx * 1.2);
+      const [gx, gy] = toImg(x, y, z), ox = gx - 40, oy = gy - 70, M = 3;      // výřez mapy 80 × 90 px kolem paty brány
+      const P = (s, h) => { const [ix, iy] = toImg(x + px * s, y + py * s, z + h); return [(ix - ox) * M, (iy - oy) * M]; };
+      const g = BR.getContext('2d'), q = Math.max(1, view.sx * 1.2) / view.sx * M;
+      g.clearRect(0, 0, BR.width, BR.height);
       if (cil) {
-        for (let s = 0; s < 10; s++) { const a = P(-1 + s * 0.2, 0.05), b = P(-1 + (s + 1) * 0.2, 0.05); ctx.strokeStyle = s % 2 ? '#111' : '#fff'; ctx.lineWidth = q * 3; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
+        for (let s = 0; s < 10; s++) { const a = P(-1 + s * 0.2, 0.05), b = P(-1 + (s + 1) * 0.2, 0.05); g.strokeStyle = s % 2 ? '#111' : '#fff'; g.lineWidth = q * 3; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }
       }
-      ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = q * 2.4; ctx.beginPath(); for (const s of [-1, 1]) { ctx.moveTo(...P(s, 0)); ctx.lineTo(...P(s, 3.2)); } ctx.stroke();
-      ctx.strokeStyle = barva; ctx.lineWidth = q * 1.4; ctx.beginPath(); for (const s of [-1, 1]) { ctx.moveTo(...P(s, 0)); ctx.lineTo(...P(s, 3.2)); } ctx.stroke();
-      ctx.lineWidth = q * 2.2; ctx.beginPath(); ctx.moveTo(...P(-1, 3.0)); ctx.lineTo(...P(1, 3.0)); ctx.stroke();
-      return P(0, 1.5);
+      g.strokeStyle = '#1b1c22'; g.lineWidth = q * 2.4; g.beginPath(); for (const s of [-1, 1]) { g.moveTo(...P(s, 0)); g.lineTo(...P(s, 3.2)); } g.stroke();
+      g.strokeStyle = barva; g.lineWidth = q * 1.4; g.beginPath(); for (const s of [-1, 1]) { g.moveTo(...P(s, 0)); g.lineTo(...P(s, 3.2)); } g.stroke();
+      g.lineWidth = q * 2.2; g.beginPath(); g.moveTo(...P(-1, 3.0)); g.lineTo(...P(1, 3.0)); g.stroke();
+      api.drawOccluded(BR, ox, oy, BR.width / M, BR.height / M, x, y, z, view);
+      const [mx, my] = toImg(x, y, z + 1.5); return [view.ox + mx * view.sx, view.oy + my * view.sx];
     }
     function draw(ctx, view, dt) {
       const c = st.c, sx = view.sx, z = gz(c.x, c.y), sp = Math.hypot(c.vx, c.vy);
@@ -301,7 +309,7 @@
           const a = Math.min(1, (view.night - 0.3) / 0.4), fx = Math.cos(c.h), fy = Math.sin(c.h), P = (s, t, h) => { const q = toImg(c.x + fx * s - fy * t, c.y + fy * s + fx * t, z + h); return [view.ox + q[0] * sx, view.oy + q[1] * sx]; };
           ctx.globalAlpha = a * 0.35; ctx.fillStyle = '#ffe7a3'; ctx.beginPath(); [P(2, -0.7, 0.5), P(20, -5, 0.1), P(20, 5, 0.1), P(2, 0.7, 0.5)].forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.fill(); ctx.globalAlpha = 1;
         }
-        ctx.globalAlpha = 0.3; ctx.drawImage(spr.c, Math.round(view.ox + (ix + spr.x0) * sx), Math.round(view.oy + (iy + spr.y0) * sx), Math.round(spr.c.width * sx), Math.round(spr.c.height * sx)); ctx.globalAlpha = 1;   // za domem je auto vidět jako přízrak
+        ctx.globalAlpha = 0.6; ctx.shadowColor = '#ffd23c'; ctx.shadowBlur = 5; ctx.drawImage(spr.c, Math.round(view.ox + (ix + spr.x0) * sx), Math.round(view.oy + (iy + spr.y0) * sx), Math.round(spr.c.width * sx), Math.round(spr.c.height * sx)); ctx.globalAlpha = 1; ctx.shadowBlur = 0;   // za domem je auto vidět jako přízrak
         api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, c.x, c.y, z, view);   // dům nebo strom před autem ho zakryje
         for (const q of st.castice) {                                               // prach, kouř, sníh
           const [qx, qy] = toImg(q.x, q.y, z + q.z), s = Math.max(2, sx * (1.6 + (0.5 - q.a) * 3));
@@ -322,7 +330,7 @@
       if (!hra.active || !st || !T) return;
       const dt = Math.min(0.05, view.dt || 0);
       update(dt); draw(ctx, view, dt); ukazPult();
-      hra.hud(`${T.nazev} · kontrola ${Math.min(st.k + 1, T.cp.length)}/${T.cp.length}${st.pen ? ` · +${st.pen} s` : ''}${rekord(T.id) ? ` · rekord ${fmt(rekord(T.id))}` : ''}`);
+      hra.hud(`${T.nazev} · kontrola ${Math.min(st.k + 1, T.cp.length)}/${T.cp.length}${st.pen ? ` · +${st.pen} s` : ''}${rek ? ` · rekord ${fmt(rek)}` : ''}`);
     }, { layer: 'world' });
   }
 
