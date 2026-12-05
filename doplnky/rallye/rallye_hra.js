@@ -575,6 +575,15 @@
           for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) ctx.drawImage(spr.o, X + dx, Y + dy, W, H);
           ctx.imageSmoothingEnabled = hl;
         }
+        const brz = (hra.keys.down && c.u > 0.5 && !c.zpet) || (st.faze === 'cil' && c.u > 0.5);
+        if ((brz || c.zpet) && Math.abs(c.u) > 0.2 && !api.occluded(c.x, c.y, z + 0.7)) {   // zadní světla: červená při brzdění, bílá při couvání (záře vidět z každé strany)
+          const fx = Math.cos(c.h), fy = Math.sin(c.h);
+          for (const e of [-1, 1]) {
+            const [lx, ly] = toImg(c.x - fx * DELKA / 2 - fy * e * 0.6, c.y - fy * DELKA / 2 + fx * e * 0.6, z + 0.55), X = view.ox + lx * sx, Y = view.oy + ly * sx, r = Math.max(3, sx * 3.2);
+            const gr = ctx.createRadialGradient(X, Y, 0, X, Y, r); gr.addColorStop(0, brz ? 'rgba(255,70,50,.95)' : 'rgba(255,255,235,.95)'); gr.addColorStop(1, brz ? 'rgba(255,70,50,0)' : 'rgba(255,255,235,0)');
+            ctx.fillStyle = gr; ctx.fillRect(X - r, Y - r, 2 * r, 2 * r);
+          }
+        }
         ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.5, sx * 1.6);
         for (const q of st.stopy) {                                                 // stopy pneumatik po zemi
           if (q.p.length < 2) continue;
