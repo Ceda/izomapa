@@ -25,7 +25,7 @@
     const b = POV[pov] || POV.a, zima = season === 'winter', mu = b.mu * (zima ? ZIMA[pov] : weather === 'rain' ? MOKRO[pov] : 1) * (weather === 'snow' ? 0.9 : 1);
     return { mu, crr: b.crr + (zima ? (pov === 't' ? 0.05 : 0.012) : 0), k2: b.k2 };
   }
-  const tah = (n) => (n >= 1 ? 0 : n < 0.45 ? 0.72 + 0.28 * n / 0.45 : n < 0.8 ? 1 : 1 - (n - 0.8));   // průběh momentu podle otáček (0–1)
+  const tah = (n) => (n >= 1 ? 0 : (n < 0.45 ? 0.72 + 0.28 * n / 0.45 : n < 0.8 ? 1 : 1 - (n - 0.8)) * (n < 0.25 ? 0.4 + 0.6 * n / 0.25 : 1));   // průběh momentu podle otáček (0–1); na omezovači 0, pod 25 % (vysoký stupeň při nízké rychlosti) slabý tah, ale nikdy nezhasne
   const stlac = (x, a, b) => (x < a ? a : x > b ? b : x);
   // jeden krok: c {x, y, h, vx, vy, r (stáčení), n (rychlostní stupeň)}, k {gas, brake, hb, steer −1 vlevo … 1 vpravo}, p z povrch(), sk sklon terénu po směru jízdy (+ do kopce),
   // zg výška terénu pod autem (m; bez ní se nepočítá vzduch). Převodovka je automat: stupeň má rychlostní strop (STUPNE), nahoru za 96 % stropu, dolů pod 78 % nižšího.
@@ -58,14 +58,21 @@
       if (u < -0.5) { zpet = true; [gas, brake] = [brake, gas]; } else if (u <= 0.5 && brake && !gas) { zpet = true; gas = true; brake = false; }
     }
     c.zpet = zpet;
+    if (c.man === undefined) c.man = false;
     // převodovka (couvání: zpátečka R)
     c.sw = Math.max(0, c.sw - dt);
     const V = STUPNE, nr = Math.max(0, u) / V[c.n - 1];
-    if (!zpet && c.sw <= 0) {
+    if (c.rq) {                                        // ruční převodovka: žádost o řazení (+1 nahoru, −1 dolů), řazení trvá 0,15 s bez tahu; mimo 1.–5. stupeň a při couvání nic
+      if (c.man && !zpet && c.sw <= 0 && c.n + c.rq >= 1 && c.n + c.rq <= 5) { c.n += c.rq; c.sw = 0.15; }
+      c.rq = 0;
+    }
+    if (!c.man && !zpet && c.sw <= 0) {                // automat: nahoru za 96 % stropu stupně, dolů pod 78 % nižšího
       if (c.n < 5 && nr > (gas ? 0.965 : 1.05)) { c.n++; c.sw = 0.06; } else if (c.n > 1 && Math.max(0, u) / V[c.n - 2] < 0.78) { c.n--; c.sw = 0.09; }
     }
     c.nr += (stlac(zpet ? 0.3 : Math.max(nr, gas ? (c.n === 1 ? 0.5 : 0) + 0.15 : 0.15), 0.12, 1) - c.nr) * Math.min(1, dt * 14);
     c.rpm = 900 + 6500 * c.nr;
+    c.lim = !!c.man && !zpet && gas && nr >= 0.97;     // omezovač: řez a zvuk i otáčky v budíku „drnčí“
+    if (c.lim) { c.lt = (c.lt || 0) + dt; c.rpm = 7100 + (c.lt * 24 % 2 < 1 ? 300 : 0); } else c.lt = 0;
     let Fd = 0;
     if (zpet) { if (gas && u > -ZPET) Fd = -4200; }
     else if (c.sw <= 0 && gas) Fd = tah(c.n === 1 ? Math.max(nr, 0.45) : nr) * SILA / V[c.n - 1];
@@ -74,6 +81,7 @@
       const maxT = TAH * mg * HMOTNOST;                // tah nejvýš tolik, kolik kola přenesou (ruční brzda zadní náprava polovinu)
       a = stlac(Fd * (hb ? 0.5 : 1), -maxT, maxT) / HMOTNOST;
       if (!gas && u > 1) odpor += (0.03 + 0.05 * nr) * G;   // brzdění motorem
+      if (c.man && nr > 1.02) odpor += Math.min(8, (nr - 1) * 20);   // přetočený motor po podřazení brzdí navíc
       const sl = stlac(sk, -0.22, 0.22);
       a -= G * sl / Math.sqrt(1 + sl * sl);            // kopec zpomaluje, svah zrychluje (silnice nemá víc než ~20 %, strmější je zlom v datech)
       odpor += p.crr * G * Math.min(1, Math.abs(u) / 0.5) + p.k2 * u * u / HMOTNOST + ((brake ? BRZDY * mg : 0) + (hb ? 0.45 * mg : 0));
@@ -269,7 +277,8 @@
     function zvukUpd(c, jede, plyn, slip, pevny) {       // motor podle otáček, kvílení podle příčné rychlosti (na pevném povrchu)
       if (!au || au.x.state !== 'running') return; const t = au.x.currentTime, hz = (c.rpm || 900) / 30;
       au.o1.frequency.setTargetAtTime(hz, t, 0.03); au.o2.frequency.setTargetAtTime(hz * 0.502, t, 0.03); au.lp.frequency.setTargetAtTime(400 + (c.rpm || 900) * 0.12, t, 0.05);
-      au.eg.gain.setTargetAtTime(jede ? 0.05 + (plyn ? 0.08 : 0.02) : 0.02, t, 0.05); au.sg.gain.setTargetAtTime(pevny ? Math.min(0.09, Math.max(0, slip - 1.5) / 6 * 0.09) : 0, t, 0.04);
+      au.eg.gain.setTargetAtTime(jede ? (0.05 + (plyn ? 0.08 : 0.02)) * (c.lim && (c.lt * 24) % 2 < 1 ? 0.3 : 1) : 0.02, t, 0.05);   // omezovač: motor krátce přerušuje
+      au.sg.gain.setTargetAtTime(pevny ? Math.min(0.09, Math.max(0, slip - 1.5) / 6 * 0.09) : 0, t, 0.04);
     }
     function zvukRana(v) {
       if (!au || au.x.state !== 'running') return; const x = au.x, t = x.currentTime, g = x.createGain(), src = x.createBufferSource(), lp = x.createBiquadFilter(), o = x.createOscillator();
@@ -308,14 +317,17 @@
       const ang = (-135 + 27 * i) * Math.PI / 180, bod = (r) => [(100 + r * Math.sin(ang)).toFixed(1), (100 - r * Math.cos(ang)).toFixed(1)], [x1, y1] = bod(84), [x2, y2] = bod(i % 2 ? 74 : 68);
       return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${i % 2 ? '#7d8aa3' : '#e8ecf4'}" stroke-width="${i % 2 ? 4 : 6}"/>`;
     }).join('');
-    const info = E('div', `display:flex;align-items:center;gap:6px;padding:2px 6px;${BOX};width:190px;font-size:.7rem;line-height:1.2`); info.className = 'rl-info';
+    const info = E('div', `display:flex;align-items:center;gap:6px;padding:2px 6px;${BOX};width:210px;font-size:.7rem;line-height:1.15`); info.className = 'rl-info';
     info.innerHTML = `<svg class="rl-bud" viewBox="0 0 200 200" width="60" height="60" aria-hidden="true" style="flex:none"><circle cx="100" cy="100" r="96" fill="#141a28" stroke="#3a4762" stroke-width="6"/>`
       + `<circle data-o cx="100" cy="100" r="90" fill="none" stroke="#6fae5a" stroke-width="9" pathLength="360" stroke-dasharray="0 360" transform="rotate(135 100 100)"/>${DILKY}`
-      + `<text data-v x="100" y="138" text-anchor="middle" font-size="46" font-weight="700" fill="#e8ecf4">0</text><text data-g x="100" y="176" text-anchor="middle" font-size="32" fill="#d4a64a">1</text>`
+      + `<text data-v x="100" y="150" text-anchor="middle" font-size="58" font-weight="700" fill="#e8ecf4">0</text><text x="100" y="176" text-anchor="middle" font-size="24" fill="#a9b3c4">km/h</text>`
       + `<line data-r x1="100" y1="112" x2="100" y2="22" stroke="#ff6a4a" stroke-width="7" stroke-linecap="round" transform="rotate(-135 100 100)"/><circle cx="100" cy="100" r="9" fill="#e8ecf4"/></svg>`
-      + `<div style="display:grid;gap:1px;min-width:0;flex:1"><div class="rl-cas" style="font-size:.85rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap">0:00.0</div><div class="rl-kp" style="white-space:nowrap;color:var(--muted,#a9b3c4)"></div>`
-      + `<div class="rl-od" style="white-space:nowrap;font-weight:700;min-height:1.2em"></div><div style="height:5px;background:#141a28;border:1px solid #3a4762;position:relative"><i style="position:absolute;left:0;top:0;bottom:0;background:#d4a64a;width:0"></i></div></div>`;
-    const [rV, rG, rR, rO, rCas, rKp, rOd, rB] = ['[data-v]', '[data-g]', '[data-r]', '[data-o]', '.rl-cas', '.rl-kp', '.rl-od', 'i'].map((q) => info.querySelector(q));
+      + `<div style="display:grid;gap:1px;min-width:0;flex:1"><div class="rl-cas" style="font-size:.85rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap">0:00.0</div>`
+      + `<div style="display:flex;align-items:baseline;gap:4px;white-space:nowrap"><b class="rl-st" style="font-size:1.4rem;line-height:1;color:#d4a64a;min-width:.7em;text-align:center">1</b><span class="rl-ot" style="font-size:.85rem;font-weight:700;font-variant-numeric:tabular-nums">0.9k</span><span class="rl-ol" style="font-size:.55rem;color:var(--muted,#a9b3c4)">ot/min</span></div>`
+      + `<div class="rl-led" style="display:flex;gap:2px;height:6px">${'<i style="flex:1;background:#2a3348"></i>'.repeat(5)}</div>`
+      + `<div style="display:flex;gap:6px;white-space:nowrap;color:var(--muted,#a9b3c4)"><span class="rl-kp"></span><b class="rl-od" style="min-height:1.15em"></b></div>`
+      + `<div style="height:3px;background:#141a28;position:relative"><i class="rl-pr" style="position:absolute;left:0;top:0;bottom:0;background:#d4a64a;width:0"></i></div></div>`;
+    const [rV, rR, rO, rCas, rSt, rOt, rKp, rOd, rB] = ['[data-v]', '[data-r]', '[data-o]', '.rl-cas', '.rl-st', '.rl-ot', '.rl-kp', '.rl-od', '.rl-pr'].map((q) => info.querySelector(q)), rLed = [...info.querySelectorAll('.rl-led i')];
     const tlac = (txt, k, title, cls) => {
       const b = E('button', 'min-height:0;height:56px;padding:0 10px;font-size:.85rem;touch-action:none;white-space:nowrap', txt); b.type = 'button'; b.className = `px-btn ${cls}`; b.title = title;
       let id = null;
@@ -331,28 +343,45 @@
       for (const [txt, d] of [['◀', -1], ['▶', 1]]) { const b = E('button', 'min-height:44px;min-width:44px', txt); b.type = 'button'; b.className = 'px-btn'; b.setAttribute('aria-label', d < 0 ? 'Předchozí trať' : 'Další trať'); b.addEventListener('click', () => { if (st?.faze === 'priprava' || st?.faze === 'cil') nastav((T.idx + d + TR.length) % TR.length); }); vyber.append(b); }
       vyber.insertBefore(E('span', 'max-width:110px', ''), vyber.lastChild);
     }
-    const snd = E('button', 'min-height:44px;min-width:44px;font-size:.75rem', zvOn ? '🔊 Zvuk' : '🔇 Zvuk'); snd.type = 'button'; snd.className = 'px-btn'; snd.title = 'Zvuk (M): motor, kvílení gum, náraz'; snd.setAttribute('aria-pressed', zvOn); snd.addEventListener('click', zvukPrepni); vyber.append(snd);
+    // převodovka: automat (výchozí), nebo manuál (Shift/E nahoru, Ctrl/Q dolů, na telefonu tlačítka ▼ ▲); volba se pamatuje
+    const PV = 'izomapa-rallye-prevodovka'; let manual = false; try { manual = localStorage.getItem(PV) === 'man'; } catch {}
+    const rad = (d) => { if (st?.faze === 'jede') st.c.rq = d; };
+    const gbtn = (txt, d, title, cls) => { const b = E('button', 'min-height:0;min-width:44px;height:56px;padding:0 4px;font-size:1rem;touch-action:none;font-weight:700', txt); b.type = 'button'; b.className = `px-btn ${cls}`; b.title = title; b.hidden = !manual; b.setAttribute('aria-label', title); b.addEventListener('pointerdown', (e) => { e.preventDefault(); rad(d); }); b.addEventListener('contextmenu', (e) => e.preventDefault()); return b; };
+    const gDol = gbtn('▼', -1, 'Podřadit (Ctrl, Q)', 'rl-gd'), gHor = gbtn('▲', 1, 'Zařadit výš (Shift, E)', 'rl-gu');
+    const prev = E('button', 'min-height:44px;min-width:44px;font-size:.75rem'); prev.type = 'button'; prev.className = 'px-btn'; prev.title = 'Převodovka: automat, nebo manuál (Shift/E výš, Ctrl/Q níž)';
+    const prevUkaz = () => { prev.textContent = manual ? '⚙ Manuál' : '⚙ Automat'; prev.setAttribute('aria-pressed', manual); pult.classList.toggle('rl-man', manual); gDol.hidden = gHor.hidden = !manual; if (st) st.c.man = manual; };
+    prev.addEventListener('click', () => { manual = !manual; try { localStorage.setItem(PV, manual ? 'man' : 'aut'); } catch {} prevUkaz(); });
+    addEventListener('keydown', (e) => {
+      if (!hra.active || !manual || e.repeat) return;
+      if (e.key === 'Shift' || e.key === 'e' || e.key === 'E') rad(1); else if (e.key === 'Control' || e.key === 'q' || e.key === 'Q') rad(-1);
+    });
+    const snd = E('button', 'min-height:44px;min-width:44px;font-size:.75rem', zvOn ? '🔊 Zvuk' : '🔇 Zvuk'); snd.type = 'button'; snd.className = 'px-btn'; snd.title = 'Zvuk (M): motor, kvílení gum, náraz'; snd.setAttribute('aria-pressed', zvOn); snd.addEventListener('click', zvukPrepni); vyber.append(prev, snd);
     const css = E('style'); css.textContent = `.rl-pult .px-btn.on{filter:brightness(1.3)}.rl-pult .minihra-kl{flex-basis:100%;display:flex;justify-content:center;gap:14px;padding:0}
 @media (max-width:640px){
 .rl-pult{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px!important}
-.rl-volant{grid-column:1/8;width:auto!important;height:64px!important}.rl-info{grid-column:8/13;width:auto!important;height:64px}
+.rl-volant{grid-column:1/8;width:auto!important;height:70px!important}.rl-info{grid-column:8/13;width:auto!important;height:70px;overflow:hidden}.rl-ol{display:none}
 .rl-brzda{grid-column:1/4}.rl-plyn{grid-column:4/9}.rl-hb{grid-column:9/13;min-width:0!important}.rl-vyber{grid-column:1/-1;justify-content:center}
+.rl-man .rl-brzda{grid-column:1/4}.rl-man .rl-plyn{grid-column:4/7}.rl-man .rl-gd{grid-column:7/9}.rl-man .rl-gu{grid-column:9/11}.rl-man .rl-hb{grid-column:11/13;white-space:normal!important;font-size:.7rem!important;line-height:1.1}
 .rl-pult .px-btn{height:56px!important;min-width:44px;padding:0 4px!important}.rl-pult .minihra-kl{display:none}}`;
     const rst = E('button', 'min-height:44px;grid-column:1/-1;background:#8a2a22;color:#fff', '↩ Na trať (R), +5 s'); rst.type = 'button'; rst.className = 'px-btn rl-reset'; rst.hidden = true;
     rst.addEventListener('click', () => { if (st?.faze === 'jede') reset(RESET_R); });
-    pult.append(css, volant, info, brzda, plyn, hb, vyber, rst); hra.ovladani(pult);
+    pult.append(css, volant, info, brzda, plyn, gDol, gHor, hb, vyber, rst); hra.ovladani(pult); prevUkaz();
     let pultSt = '';
     const ukazPult = () => {                             // DOM jen při změně (volá se každý snímek)
       const k = hra.keys, f = st?.faze, sp = Math.round(Math.hypot(st?.c.vx || 0, st?.c.vy || 0) * 3.6), t = st ? st.t + st.pen : 0;
       rst.hidden = !(f === 'jede' && (Math.abs(st.d) > 10 || st.stojiT > 2));
-      const rpmB = Math.round((st?.c.rpm || 900) / 150), pr = st && T ? ((st.kolo - 1) * T.L + Math.min(T.L, st.sMax)) / (T.kola * T.L) : 0, od = duch && f === 'jede' ? odstupD() : null;
-      const s = `${f}|${sp}|${st?.c.zpet ? 'R' : st?.c.n}|${rpmB}|${t.toFixed(1)}|${st?.steer.toFixed(1)}|${k.up}${k.down}${k.action}|${st?.k}|${Math.round(pr * 200)}|${od === null ? '' : od.toFixed(1)}`;
+      const rpmB = Math.round((st?.c.rpm || 900) / 100), pr = st && T ? ((st.kolo - 1) * T.L + Math.min(T.L, st.sMax)) / (T.kola * T.L) : 0, od = duch && f === 'jede' ? odstupD() : null, blik = Math.floor(Date.now() / 110) % 2;
+      const s = `${f}|${sp}|${st?.c.zpet ? 'R' : st?.c.n}|${rpmB}|${rpmB >= 71 ? blik : ''}|${t.toFixed(1)}|${st?.steer.toFixed(1)}|${k.up}${k.down}${k.action}|${st?.k}|${Math.round(pr * 200)}|${od === null ? '' : od.toFixed(1)}|${manual}`;
       if (s === pultSt) return; pultSt = s;
       const rpm = st?.c.rpm || 900;
-      rV.textContent = sp; rG.textContent = st?.c.zpet ? 'R' : st?.c.n || 1; rR.setAttribute('transform', `rotate(${-135 + 1.35 * Math.min(200, sp)} 100 100)`);
+      rV.textContent = sp; rSt.textContent = st?.c.zpet ? 'R' : st?.c.n || 1; rR.setAttribute('transform', `rotate(${-135 + 1.35 * Math.min(200, sp)} 100 100)`);
       rO.setAttribute('stroke-dasharray', `${Math.max(0, Math.min(270, (rpm - 900) / 6500 * 270))} 360`); rO.setAttribute('stroke', rpm > 7000 ? '#d8352a' : '#6fae5a');
-      rCas.textContent = fmt(t); rKp.textContent = `⚑ ${st?.k ?? 0}/${T?.cp.length ?? 0}${T && T.kola > 1 ? ` · kolo ${st?.kolo}/${T.kola}` : ''}`; rB.style.width = `${Math.min(100, pr * 100)}%`;
-      rOd.textContent = od === null ? '' : `${od > 0 ? '+' : '−'}${Math.abs(od).toFixed(1)} s`; rOd.style.color = od === null ? '' : od > 0 ? '#e0705f' : '#6fae5a';
+      rOt.textContent = `${(rpm / 1000).toFixed(1)}k`;
+      const MEZE = [5000, 5700, 6300, 6800], lim = rpm >= 7100;                 // řadicí světla: 2 zelená, 2 oranžová, červená; u omezovače vše červeně bliká
+      rLed.forEach((l, i) => { const on = lim ? blik : i < 4 ? rpm > MEZE[i] : false; l.style.background = !on ? '#2a3348' : lim || i === 4 ? '#e03a2a' : i < 2 ? '#6fae5a' : '#e8a23a'; });
+      if (!lim && rpm > 7000) rLed[4].style.background = '#e03a2a';
+      rCas.textContent = fmt(t); rKp.textContent = `⚑ ${st?.k ?? 0}/${T?.cp.length ?? 0}${T && T.kola > 1 ? ` · ${st?.kolo}/${T.kola}` : ''}`; rB.style.width = `${Math.min(100, pr * 100)}%`;
+      rOd.textContent = od === null ? '' : `${od > 0 ? '+' : '−'}${Math.abs(od).toFixed(1)}`; rOd.style.color = od === null ? '' : od > 0 ? '#e0705f' : '#6fae5a';
       volG.setAttribute('transform', `rotate(${Math.round((st?.steer || 0) * 100)})`);
       brzda.classList.toggle('on', k.down); plyn.classList.toggle('on', k.up); hb.classList.toggle('on', k.action);
       hb.textContent = f === 'priprava' ? '▶ Start' : f === 'cil' ? '↺ Znovu' : f === 'odpocet' ? '…' : 'Ruční brzda'; vyber.hidden = f !== 'priprava' && f !== 'cil';
@@ -495,7 +524,7 @@
       else if (f === 'cil' && Date.now() - st.cilT > 1500 && hra.pressed('action')) znovu();
       if (f === 'odpocet' && (st.cd -= dt) <= 0) { st.faze = 'jede'; zprava('Jeď!', 1.5); hra.pressed('action'); }
       if (st.msgT > 0 && (st.msgT -= dt) <= 0) hra.hint(st.faze === 'jede' ? `${T.nazev}: kontrola ${st.k + 1}/${T.cp.length}. Esc konec.` : '');
-      const jede = st.faze === 'jede', k = hra.keys;
+      const jede = st.faze === 'jede', k = hra.keys; c.man = manual;
       st.steer = wVal !== null ? wVal : hladce(st.steer, (k.right ? 1 : 0) - (k.left ? 1 : 0), dt);
       const n = najdi(T, c.x, c.y, st.i); st.i = n.i; st.d = n.d;
       st.pov = Math.abs(n.d) > POLOVINA ? 't' : T.pov[n.i];

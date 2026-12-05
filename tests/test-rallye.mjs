@@ -23,6 +23,17 @@ assert(zrych(A) > zrych(K) && zrych(K) > zrych(S) && zrych(S) > zrych(T), 'zrych
 const draha = (p) => { const q = nove({ vx: 25, u: 25 }); jed(q, { brake: true, stop: true }, p, 8); assert.equal(q.u, 0); return q.x; };
 assert(draha(A) < draha(S) && draha(S) < draha(T) && draha(A) > 14 && draha(A) < 25, `brzdná dráha ${draha(A)} ${draha(S)} ${draha(T)}`);
 c = nove({ vx: 20, u: 20 }); jed(c, { brake: true, stop: true }, A, 6); const x0 = c.x; jed(c, { brake: true, stop: true }, A, 2); assert(c.x === x0 && c.vx === 0, 'bez couvání (stop) zůstane stát');
+// ruční převodovka: neřadí sama (omezovač v 1. stupni ~15 m/s), řadí jen na žádost (rq), nejvýš 5. a nejméně 1., 0,15 s bez tahu, automat žádost ignoruje
+{ const q = nove({ man: true }); jed(q, { gas: true }, A, 4); assert(q.n === 1 && q.u > 14 && q.u < 15.2 && q.lim && q.rpm >= 7100, `omezovač ${q.u} ${q.n} ${q.rpm}`);
+  q.rq = -1; jed(q, { gas: true }, A, 0.05); assert(q.n === 1, 'pod 1. stupeň se neřadí');
+  q.rq = 1; krok(q, { gas: true, steer: 0 }, KROK, A); assert(q.n === 2 && q.sw > 0.14, 'řazení nahoru');
+  const u0 = q.u; jed(q, { gas: true }, A, 0.1); assert(q.u <= u0 + 0.01, `při řazení bez tahu ${u0} ${q.u}`);
+  jed(q, { gas: true }, A, 0.3); assert(q.u > u0 + 0.5, 'po řazení tah');
+  for (let i = 0; i < 6; i++) { q.rq = 1; jed(q, { gas: true }, A, 0.2); } assert(q.n === 5, `nejvýš 5. ${q.n}`);
+  q.rq = -1; jed(q, { gas: true }, A, 0.2); assert(q.n === 4, 'podřazení'); }
+{ const q = nove({ man: true, n: 5 }); const t5 = jed(q, { gas: true }, A, 3).u, w = jed(nove({ man: true }), { gas: true }, A, 3).u; assert(t5 < 15 && w > 14, `příliš vysoký stupeň z místa: slabý tah, nezhasne (${t5} vs ${w})`); }
+{ const q = nove({ vx: 20, u: 20, man: true, n: 1 }); jed(q, { gas: true }, A, 0.5); assert(q.u < 20, 'přetočený motor po podřazení brzdí'); }
+{ const q = nove({ vx: 20, u: 20 }); q.rq = 1; jed(q, { gas: true }, A, 0.1); assert(!q.man && q.n >= 1, 'automat žádost o řazení ignoruje'); const n0 = q.n; q.rq = -1; krok(q, { gas: true, steer: 0 }, KROK, A); assert(q.n >= n0 - 0 && q.rq === 0, 'automat řadí podle otáček'); }
 // couvání: brzda držená ve stoje rozjede auto dozadu (do 1 s je u < 0, nejvýš ~15 km/h), plyn při couvání nejdřív brzdí a pak jede dopředu
 c = jed(nove(), { brake: true }, A, 1); assert(c.u < -0.5 && c.u >= -4.3 && c.zpet && c.vx < 0, `couvání ${c.u}`);
 jed(c, { brake: true }, A, 4); assert(c.u >= -4.3 && c.u < -3.5, `strop couvání ${c.u}`);
