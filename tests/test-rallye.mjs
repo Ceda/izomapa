@@ -61,7 +61,7 @@ assert(jed(nove(), { gas: true }, T, 40).u < 33, 'tráva');
 // zatáčka: vlevo (−1) zatočí přídí doleva (h roste), vpravo naopak; stáčení nepřekročí BOK·mu·g/v
 c = jed(nove({ vx: 20, u: 20 }), { gas: true, steer: -1 }, A, 1); assert(c.h > 0.3, `vlevo ${c.h}`);
 c = jed(nove({ vx: 20, u: 20 }), { gas: true, steer: 1 }, A, 1); assert(c.h < -0.3);
-c = jed(nove({ vx: 40, u: 40 }), { steer: 1 }, A, 0.5); assert(Math.abs(c.r) <= 1.8 * 1.22 * 9.81 / Math.max(c.u, 1) + 1e-3, `stáčení ${c.r}`);
+c = jed(nove({ vx: 40, u: 40 }), { steer: 1 }, A, 0.5); assert(Math.abs(c.r) <= 2.4 * 1.22 * 9.81 / Math.max(c.u, 1) + 1e-3, `stáčení ${c.r}`);   // asfalt: √(mu·mu0) = mu0 = 1,22
 // při stejné akci klouže víc šotolina než asfalt; ruční brzda uvolní zadek
 const slip = (p, hb) => { const q = jed(nove({ vx: 20, u: 20 }), { gas: true, steer: 0.2, hb }, p, 1); return Math.abs(q.w) / Math.hypot(q.u, q.w); };
 assert(slip(S, false) > slip(A, false), 'šotolina klouže víc');
@@ -83,8 +83,8 @@ assert(Math.abs(c.r) > 1, `náraz mimo osu roztočí auto (r=${c.r})`);         
 for (let q = 0; q < 40; q++) { const h = naraz(zed, c); if (!h) break; odraz(c, h); }
 assert(Math.hypot(c.vx, c.vy) < vA * 0.5, `ztráta rychlosti ${Math.hypot(c.vx, c.vy)}`);
 assert(hz.nx === -1);
-// klávesové řízení: plný rejd za 1/6 s (6/s), k nule rychleji (9/s)
-assert(Math.abs(hladce(0, 1, 0.1) - 0.6) < 1e-9); assert.equal(hladce(0.9, 1, 0.1), 1); assert(Math.abs(hladce(1, -1, 0.1) - 0.4) < 1e-9); assert(Math.abs(hladce(1, 0, 0.1) - 0.1) < 1e-9);
+// klávesové řízení: plný rejd za 1/12 s (12/s), k nule rychleji (16/s)
+assert(Math.abs(hladce(0, 1, 0.05) - 0.6) < 1e-9); assert.equal(hladce(0.9, 1, 0.05), 1); assert(Math.abs(hladce(1, -1, 0.05) - 0.4) < 1e-9); assert(Math.abs(hladce(1, 0, 0.05) - 0.2) < 1e-9);
 
 // poloha na trati: přímka podél x po 5 m; d > 0 vlevo od směru jízdy; hledá jen v okně kolem posledního indexu
 const tr = { xy: Array.from({ length: 81 }, (_, i) => [i * 5, 0]), S: Array.from({ length: 81 }, (_, i) => i * 5) };
@@ -117,4 +117,10 @@ z = zatacky(spoj([0, 60], [-1 / 8, 25], [0, 60])); assert(z.length === 1 && z[0]
 z = zatacky(spoj([0, 80], [1 / 50, 80], [0, 60], [-1 / 50, 80], [0, 80])); assert(z.length === 2 && z[0].dir === 1 && z[1].dir === -1 && z[0].g === 4, JSON.stringify(z));
 
 assert.equal(fmt(65.43), '1:05.4'); assert.equal(fmt(9.96), '0:10.0'); assert.equal(fmt(0), '0:00.0');
+// odezva řízení: v 50 km/h na asfaltu změní auto směr jízdy o 15° do 0,3 s od stisku (klávesa přes hladce), v zimě do 0,4 s
+for (const [p, lim] of [[A, 0.3], [povrch('a', 'winter', 'clear'), 0.4]]) {
+  const q = nove({ vx: 14, u: 14 }); let s = 0, t = 0;
+  while (Math.abs(Math.atan2(q.vy, q.vx)) < 0.26 && t < 2) { s = hladce(s, 1, KROK); krok(q, { gas: true, brake: false, hb: false, steer: s }, KROK, p); t += KROK; }
+  assert(t < lim, `odezva řízení ${t.toFixed(2)} s`);
+}
 console.log('rallye OK');

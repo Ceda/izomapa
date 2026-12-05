@@ -15,7 +15,7 @@
   const ZPET = 4.2;                                    // nejvyšší rychlost couvání (m/s, ~15 km/h)
   const STUPNE = [15, 23, 31, 39, 47.5];               // rychlost (m/s) na omezovači v 1.–5. stupni (nejvýš 171 km/h)
   const SILA = 400 * 0.9 * 785.4, CDA = 0.85;          // síla na kolech = tah × SILA / rychlost stupně; odpor vzduchu 0,6·CDA·u²
-  const REJD = 0.24, BOK = 1.8, DRZ = 14, BRZDY = 1.4, TAH = 0.9;   // křivost plného rejdu (1/m), zatáčení a srovnání skluzu, brzdy a rozjezd (násobek mu·g)
+  const REJD = 0.28, BOK = 2.4, DRZ = 18, BRZDY = 1.4, TAH = 0.9;   // křivost plného rejdu (1/m), zatáčení a srovnání skluzu, brzdy a rozjezd (násobek mu·g)
   // povrchy: přilnavost mu, valivý odpor crr, k2 = odpor rostoucí s rychlostí (drny a hrboly: po trávě nejvýš ~110 km/h); asfalt, dlažba, šotolina, tráva
   const POV = { a: { mu: 1.22, crr: 0.014, k2: 0 }, k: { mu: 1.02, crr: 0.02, k2: 0 }, s: { mu: 0.8, crr: 0.035, k2: 0.4 }, t: { mu: 0.54, crr: 0.085, k2: 5.5 } };
   const MOKRO = { a: 0.8, k: 0.68, s: 0.9, t: 0.78 }, ZIMA = { a: 0.6, k: 0.52, s: 0.58, t: 0.72 };   // násobek přilnavosti v dešti a na sněhu podle povrchu
@@ -90,11 +90,11 @@
     u += a * dt;
     u = Math.abs(u) <= odpor * dt ? 0 : u - Math.sign(u) * odpor * dt;
     if (Math.abs(u) < 0.35 && !gas && !vzduch) { u = 0; w = 0; c.r = 0; }   // stojící auto drží na místě (i ve svahu), dokud řidič nepřidá
-    // stáčení: v malé rychlosti ho omezuje rejd (křivost REJD, poloměr ~4 m), nahoře přilnavost BOK·mu·g/v; ruční brzda pustí víc (smyk), couvající auto zatáčí opačně.
+    // stáčení: v malé rychlosti ho omezuje rejd (křivost REJD, poloměr ~4 m), nahoře přilnavost BOK·g·√(mu·mu0)/v (arkáda: sníh zatáčení ubere jen odmocninou); ruční brzda pustí víc (smyk), couvající auto zatáčí opačně.
     // Zatáčka na hraně přilnavosti auto přibrzďuje (dře gumy).
-    const ua = Math.abs(u), rk = REJD * ua, rg = BOK * mg / Math.max(ua, 1), rMax = hb ? Math.min(rk * 1.3, 2.6) : Math.min(rk, rg);
+    const ua = Math.abs(u), rk = REJD * ua, rg = BOK * G * Math.sqrt(p.mu * MU0) / Math.max(ua, 1), rMax = hb ? Math.min(rk * 1.3, 2.6) : Math.min(rk, rg);
     if (!vzduch) {
-      c.r += (-k.steer * rMax * (u < 0 ? -1 : 1) - c.r) * Math.min(1, 10 * dt);
+      c.r += (-k.steer * rMax * (u < 0 ? -1 : 1) - c.r) * Math.min(1, 22 * dt);   // stáčení naběhne za ~0,05 s
       if (rk > rg && !hb) u -= Math.sign(u) * Math.min(ua, 4 * k.steer * k.steer * (1 - rg / rk) * dt);
     } else c.r *= 1 - 0.3 * dt;
     const dh = c.r * dt, co = Math.cos(dh), si = Math.sin(dh);
@@ -102,7 +102,7 @@
     const u2 = u * co + w * si; let w2 = -u * si + w * co;                                 // těleso se otočilo, rychlost ve světě ne
     if (!vzduch) {
       // boční skluz se srovná do směru přídě rychlostí DRZ (na kluzkém pomaleji), ruční brzda ji sníží; nejvýš 2,4·mu·g
-      const kd = hb ? 1.4 : DRZ * Math.min(1, p.mu / MU0) ** 1.5, dw = w2 * (1 - Math.exp(-kd * dt)), lim = 2.4 * mg * dt;
+      const kd = hb ? 1.4 : DRZ * Math.min(1, p.mu / MU0) ** 0.75, dw = w2 * (1 - Math.exp(-kd * dt)), lim = 2.4 * mg * dt;
       w2 -= Math.max(-lim, Math.min(lim, dw));
     }
     const nx = Math.cos(c.h), ny = Math.sin(c.h);
@@ -187,7 +187,7 @@
   // klávesy: řízení se k cíli blíží rychlostí 5/s, ať šipka netrhá
   // postup po trati roste nejvýš rychlostí jízdy (+ 5 m/s rezerva, ať cíl dojede i stojící auto): zkratka přes trávu nepřeskočí kontroly
   const pokrok = (sMax, s, sp, dt) => Math.max(sMax, Math.min(s, sMax + (1.5 * sp + 5) * dt));
-  const hladce = (s, cil, dt) => s + Math.max(-(cil ? 6 : 9) * dt, Math.min((cil ? 6 : 9) * dt, cil - s));   // plný rejd za 1/6 s, zpět rychleji
+  const hladce = (s, cil, dt) => s + Math.max(-(cil ? 12 : 16) * dt, Math.min((cil ? 12 : 16) * dt, cil - s));   // plný rejd za 1/12 s, zpět rychleji
 
   // ---- hra
   const NDIR = 32, DELKA = 4.1, SIRKA = 1.8, KOLIZE = 3, MIMO = 5, RESET = 10, RESET_R = 5, ODPOCET = 3;   // s penalizace
