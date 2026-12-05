@@ -1,0 +1,9 @@
+{
+  "id": "rallye",
+  "name": "Rallye",
+  "version": "1.0.0",
+  "description": "Minihra: rychlostní zkouška rallye po skutečných silnicích mapy (kontroly, penalizace, smyk ruční brzdou, žebříček). Kód hry se stáhne až po Hrát, ilustrační hra.",
+  "hook": "overlay_hook.py",
+  "libs": ["minihra"],
+  "scripts": ["rallye.js"]
+}

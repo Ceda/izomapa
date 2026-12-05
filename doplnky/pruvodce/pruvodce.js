@@ -61,7 +61,7 @@
       nabidka.append(el('p', '', data.nabidka || `${data.nazev} (${Z.length} zastávek)?`), ano, ne);
       ano.addEventListener('click', zacni);
       ne.addEventListener('click', () => { pamet.set(); nabidka.remove(); stat(`${data.nazev}: odmítnuto`); });
-      if (!pamet.get() && !location.hash.includes('@') && !location.hash.includes('heat') && !navigator.webdriver) setTimeout(() => panel.hidden && document.body.appendChild(nabidka), 2500);
+      if (!pamet.get() && !location.hash.includes('@') && !location.hash.includes('heat') && !navigator.webdriver && !/[?&]hra=/.test(location.search)) setTimeout(() => panel.hidden && !document.querySelector('.minihra-panel:not([hidden])') && document.body.appendChild(nabidka), 2500);   // ne z odkazu ?hra= a ne při běžící minihře
     },
   });
 })();
