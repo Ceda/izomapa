@@ -104,7 +104,11 @@
       if (!b.dataset.popis && b.title) { b.dataset.popis = b.title; b.removeAttribute('title'); }
       b.style.order = b.dataset.poradi || 50;
     }
+    slotPreteka();
   }).observe($('pluginTabsSlot'), { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
+  // na telefonu je lišta posuvná: třída preteka (a konec po dojetí dolů) řídí zeslabení spodního okraje v 40-mobil.css
+  const slotPreteka = () => { const t = $('pluginTabsSlot'); if (!t) return; t.classList.toggle('preteka', t.scrollHeight > t.clientHeight + 2); t.classList.toggle('konec', t.scrollTop + t.clientHeight >= t.scrollHeight - 2); };
+  if (globalThis.ResizeObserver && $('pluginTabsSlot')) { new ResizeObserver(slotPreteka).observe($('pluginTabsSlot')); $('pluginTabsSlot').addEventListener('scroll', slotPreteka, { passive: true }); }
   if (OV.doplnky && Object.keys(OV.doplnky).length) {
     const loadedStyles = new Set(), loadedScripts = new Map();
     const loadStyle = (href) => {
