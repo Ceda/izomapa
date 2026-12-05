@@ -429,7 +429,7 @@
       let run = [], skryt = null;
       const flush = () => {
         if (run.length < 2) return;
-        ctx.setLineDash(skryt ? [3, 7] : []); ctx.globalAlpha = skryt ? 0.35 : 1; ctx.strokeStyle = barva; ctx.lineWidth = sirka; ctx.beginPath();
+        ctx.setLineDash(skryt ? [6, 6] : []); ctx.globalAlpha = skryt ? 0.6 : 1; ctx.strokeStyle = barva; ctx.lineWidth = sirka; ctx.beginPath();
         run.forEach(([X, Y], j) => (j ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y))); ctx.stroke();
       };
       for (const [i] of pts) {
