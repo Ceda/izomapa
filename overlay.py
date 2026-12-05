@@ -321,11 +321,22 @@ for chunk in chunks:
           [shapely.LineString([(x, y) for x, y, _ in l]) for l in src.get('trams', []) + src.get('pistes', []) if len(l) > 1] + \
             [shapely.Point(*(np.subtract(to_local(lo, la), OFF))) for la, lo, *_ in ROZC_]   # rozcestníky: za korunou se schovají
     vtrees = []
-    if ln_ and T_:
+    if (ln_ or sc_.get('lines', {}).get('rail')) and T_:
         # vysoký strom zakryje i silnici daleko za sebou (pohled shora z jihozápadu): bere se strom, který je od cesty blíž než 1,7 × výška
         _lt = shapely.STRtree(ln_); _pt = shapely.points([(t[0], t[1]) for t in T_])
         hit_ = _lt.query(_pt, predicate='dwithin', distance=45)
-        _ok = sorted({int(i) for i, k in zip(*hit_) if ln_[k].distance(_pt[i]) < max(9.0, 1.7 * T_[i][3])})
+        _ok = {int(i) for i, k in zip(*hit_) if ln_[k].distance(_pt[i]) < max(9.0, 1.7 * T_[i][3])}
+        # železnice (vlaky z jízdních řádů): trať vede dlouho lesem, proto jen stromy, které vlak opravdu zakryjí: na straně kamery
+        # (jihozápad, pohled míří na severovýchod) nebo s korunou nad tratí; stromy za tratí by jen zvětšily data čtverce
+        _rl = [shapely.LineString([(x, y) for x, y, *_ in l]) for l in sc_.get('lines', {}).get('rail', []) if len(l) > 1]
+        if _rl:
+            _rt = shapely.STRtree(_rl)
+            for i, k in zip(*_rt.query(_pt, predicate='dwithin', distance=45)):
+                i = int(i); t = T_[i]; d = _rl[k].distance(_pt[i])
+                if d >= max(9.0, 1.7 * t[3]): continue
+                q = _rl[k].interpolate(_rl[k].project(_pt[i]))
+                if ((t[0] - q.x) + (t[1] - q.y)) / 1.4142 < 0.45 * t[3]: _ok.add(i)   # před tratí z pohledu kamery, nebo korunou nad ní
+        _ok = sorted(_ok)
         _bor = any(t[4] == 2 for t in sc_['trees'] if len(t) < 6 or t[5] != 2)       # scéna s borovicemi z dat (i v okrajovém pásu): ostatní jehličnany jsou smrky (3), stejně jako v render.html
         vtrees = [[round(T_[i][0] + OFF[0], 2), round(T_[i][1] + OFF[1], 2), round(T_[i][2], 1), T_[i][3], 3 if _bor and T_[i][4] == 1 else T_[i][4], T_[i][5] if len(T_[i]) > 5 else 0, *T_[i][6:7]] for i in _ok]   # 2 desetinná místa: prohlížeč podle nich vybere stejnou kresbu stromu jako renderer
     # svíčky na hrobech (prohlížeč je rozsvítí večer; kolem Dušiček a na Štědrý den skoro na každém hrobě): bod na desce před náhrobkem,
