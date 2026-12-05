@@ -7,7 +7,10 @@
   .panel.closed .sub { display: none; }
   h1 { font-size: 1.2rem; }
   .minimap, .fold { display: none; }
-  .izomapa-slot-tabs { left: auto; right: 0; top: calc(env(safe-area-inset-top, 0px) + 84px); align-items: flex-end; }
+  /* dlouhá lišta doplňků končí nad tlačítky vpravo dole (.controls: 3 × 44 px + mezery od spodku 12 px) a přeteče do druhého sloupce doleva */
+  .izomapa-slot-tabs { left: auto; right: 0; top: calc(env(safe-area-inset-top, 0px) + 84px); bottom: calc(env(safe-area-inset-bottom, 0px) + 172px); align-items: flex-end; flex-wrap: wrap-reverse; align-content: flex-start; pointer-events: none; }
+  .izomapa-slot-tabs > * { pointer-events: auto; }
+  .izomapa-slot-tabs > button { height: 44px; }
   .folded .izomapa-slot-tabs { left: auto; }
   .izomapa-slot-tabs > button { border-left: 2px solid var(--edge); border-right: 0; }
   .izomapa-slot-tabs > [data-popis]::after { left: auto; right: calc(100% + 8px); }

@@ -19,5 +19,6 @@
 .akt-x { flex: none; width: 36px; height: 36px; padding: 0; border-width: 0 0 0 2px; }
 @keyframes akt-jede { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .akt-track.jede { animation: none; } .akt-view { overflow-x: auto; } }
-@media (max-width: 640px) { .akt { top: var(--akt-top, 120px); left: 10px; right: 10px; width: auto; transform: none; } .akt-run { height: 34px; } }
+@media (max-width: 640px) { .akt { top: var(--akt-top, 120px); left: 10px; right: 58px; width: auto; transform: none; } .akt-run { height: 34px; } }   /* vpravo je lišta tlačítek doplňků (44 px) */
+@media (max-width: 640px) and (max-height: 760px) { .akt { right: 106px; } }   /* nízký telefon: lišta doplňků má dva sloupce (40-mobil.css) */
 @media (max-width: 640px) { body.minihra-hraje .akt { display: none !important; } }   /* na telefonu by při hře zabíral místo nad mapou */
