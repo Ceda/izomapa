@@ -26,6 +26,11 @@
     return { mu, crr: b.crr + (zima ? (pov === 't' ? 0.05 : 0.012) : 0), k2: b.k2 };
   }
   const tah = (n) => (n >= 1 ? 0 : (n < 0.45 ? 0.72 + 0.28 * n / 0.45 : n < 0.8 ? 1 : 1 - (n - 0.8)) * (n < 0.25 ? 0.4 + 0.6 * n / 0.25 : 1));   // průběh momentu podle otáček (0–1); na omezovači 0, pod 25 % (vysoký stupeň při nízké rychlosti) slabý tah, ale nikdy nezhasne
+  // poškození 0..1: náraz do 4 m/s (škrtnutí o zeď) se nepočítá, čelní náraz 60 km/h (16,7 m/s) dá +0,35, tři velké nárazy auto zničí. v = normálová rychlost nárazu (m/s)
+  const POSK_PRAH = 4, POSK_REF = 16.7;
+  const poskozeni = (d, v) => (v <= POSK_PRAH ? d : Math.min(1, d + 0.35 * ((v - POSK_PRAH) / (POSK_REF - POSK_PRAH)) ** 1.5));
+  const vykon = (d) => 1 - 0.4 * d;                    // poškozený motor: až −40 % výkonu (a strop rychlosti stupňů −20 %, viz krok)
+  const zonaNarazu = (c, hit) => { const s = (hit.px - c.x) * Math.cos(c.h) + (hit.py - c.y) * Math.sin(c.h); return s > 0.9 ? 0 : s < -0.9 ? 2 : 1; };   // 0 příď, 1 bok, 2 záď
   const stlac = (x, a, b) => (x < a ? a : x > b ? b : x);
   // jeden krok: c {x, y, h, vx, vy, r (stáčení), n (rychlostní stupeň)}, k {gas, brake, hb, steer −1 vlevo … 1 vpravo}, p z povrch(), sk sklon terénu po směru jízdy (+ do kopce),
   // zg výška terénu pod autem (m; bez ní se nepočítá vzduch). Převodovka je automat: stupeň má rychlostní strop (STUPNE), nahoru za 96 % stropu, dolů pod 78 % nižšího.
@@ -61,13 +66,13 @@
     if (c.man === undefined) c.man = false;
     // převodovka (couvání: zpátečka R)
     c.sw = Math.max(0, c.sw - dt);
-    const V = STUPNE, nr = Math.max(0, u) / V[c.n - 1];
+    const dm = c.dm || 0, V = STUPNE, vf = 1 - 0.2 * dm, nr = Math.max(0, u) / (V[c.n - 1] * vf);   // dm = poškození auta: nižší strop rychlosti a výkon
     if (c.rq) {                                        // ruční převodovka: žádost o řazení (+1 nahoru, −1 dolů), řazení trvá 0,15 s bez tahu; mimo 1.–5. stupeň a při couvání nic
       if (c.man && !zpet && c.sw <= 0 && c.n + c.rq >= 1 && c.n + c.rq <= 5) { c.n += c.rq; c.sw = 0.15; }
       c.rq = 0;
     }
     if (!c.man && !zpet && c.sw <= 0) {                // automat: nahoru za 96 % stropu stupně, dolů pod 78 % nižšího
-      if (c.n < 5 && nr > (gas ? 0.965 : 1.05)) { c.n++; c.sw = 0.06; } else if (c.n > 1 && Math.max(0, u) / V[c.n - 2] < 0.78) { c.n--; c.sw = 0.09; }
+      if (c.n < 5 && nr > (gas ? 0.965 : 1.05)) { c.n++; c.sw = 0.06; } else if (c.n > 1 && Math.max(0, u) / (V[c.n - 2] * vf) < 0.78) { c.n--; c.sw = 0.09; }
     }
     c.nr += (stlac(zpet ? 0.3 : Math.max(nr, gas ? (c.n === 1 ? 0.5 : 0) + 0.15 : 0.15), 0.12, 1) - c.nr) * Math.min(1, dt * 14);
     c.rpm = 900 + 6500 * c.nr;
@@ -75,7 +80,8 @@
     if (c.lim) { c.lt = (c.lt || 0) + dt; c.rpm = 7100 + (c.lt * 24 % 2 < 1 ? 300 : 0); } else c.lt = 0;
     let Fd = 0;
     if (zpet) { if (gas && u > -ZPET) Fd = -4200; }
-    else if (c.sw <= 0 && gas) Fd = tah(c.n === 1 ? Math.max(nr, 0.45) : nr) * SILA / V[c.n - 1];
+    else if (c.sw <= 0 && gas) Fd = tah(c.n === 1 ? Math.max(nr, 0.45) : nr) * SILA / (V[c.n - 1] * vf) * vykon(dm);
+    if (c.mf > 0) { c.mf -= dt; Fd = 0; }              // zakašlání poškozeného motoru: krátký výpadek tahu (spouští ho hra)
     let a = 0, odpor = 0;                              // a = hnací síla a svah (se znaménkem), odpor jen zpomaluje (nikdy neotočí směr jízdy)
     if (!vzduch) {
       const maxT = TAH * mg * HMOTNOST;                // tah nejvýš tolik, kolik kola přenesou (ruční brzda zadní náprava polovinu)
@@ -94,7 +100,7 @@
     // Zatáčka na hraně přilnavosti auto přibrzďuje (dře gumy).
     const ua = Math.abs(u), rk = REJD * ua, rg = BOK * G * Math.sqrt(p.mu * MU0) / Math.max(ua, 1), rMax = hb ? Math.min(rk * 1.3, 2.6) : Math.min(rk, rg);
     if (!vzduch) {
-      c.r += (-k.steer * rMax * (u < 0 ? -1 : 1) - c.r) * Math.min(1, 22 * dt);   // stáčení naběhne za ~0,05 s
+      c.r += (-k.steer * rMax * (u < 0 ? -1 : 1) + (c.ps || 0) * 0.03 * stlac((dm - 0.4) / 0.6, 0, 1) * Math.min(1, ua / 8) - c.r) * Math.min(1, 22 * dt);   // od 0,4 poškození auto lehce táhne na stranu nejhoršího nárazu   // stáčení naběhne za ~0,05 s
       if (rk > rg && !hb) u -= Math.sign(u) * Math.min(ua, 4 * k.steer * k.steer * (1 - rg / rk) * dt);
     } else c.r *= 1 - 0.3 * dt;
     const dh = c.r * dt, co = Math.cos(dh), si = Math.sin(dh);
@@ -247,7 +253,7 @@
       }
       const n = najdi(T, T.xy[0][0], T.xy[0][1], 0);
       rek = rekord(T.id); const dd = duchNacti()[T.id]; duch = dd && dd.s?.length > 30 ? duchPrip(dd) : null;
-      st = { faze: 'priprava', c: { x: T.xy[0][0] + n.tx * 2.5, y: T.xy[0][1] + n.ty * 2.5, h: Math.atan2(n.ty, n.tx), vx: 0, vy: 0, u: 0, w: 0, r: 0, n: 1, sw: 0 }, acc: 0, shake: 0, mezi: [], tr: [], trT: 0, delta: null, cap: 250, stopy: [], sl: [null, null], cam: null, i: 0, sMax: 0, k: 0, kolo: 1, t: 0, pen: 0, steer: 0, cd: 0, narazT: 0, mimoT: 0, msg: '', msgT: 0, castice: [], posl: null, pov: 'a', d: 0 };
+      st = { faze: 'priprava', c: { x: T.xy[0][0] + n.tx * 2.5, y: T.xy[0][1] + n.ty * 2.5, h: Math.atan2(n.ty, n.tx), vx: 0, vy: 0, u: 0, w: 0, r: 0, n: 1, sw: 0, dm: 0, dz: [0, 0, 0], ps: 0, mf: 0 }, acc: 0, shake: 0, mezi: [], tr: [], trT: 0, delta: null, cap: 250, stopy: [], sl: [null, null], cam: null, i: 0, sMax: 0, k: 0, kolo: 1, t: 0, pen: 0, steer: 0, cd: 0, narazT: 0, mimoT: 0, msg: '', msgT: 0, castice: [], posl: null, pov: 'a', d: 0 };
       hra.hint(`${T.nazev}, ${(T.L / 1000).toFixed(1).replace('.', ',')} km${T.kola > 1 ? `, ${T.kola} kola` : ''}. Stiskni Start, po odpočtu jeď. Esc konec.`);
     }
     const zprava = (m, t = 2.5) => { st.msg = m; st.msgT = t; hra.hint(m); };
@@ -277,7 +283,7 @@
     function zvukUpd(c, jede, plyn, slip, pevny) {       // motor podle otáček, kvílení podle příčné rychlosti (na pevném povrchu)
       if (!au || au.x.state !== 'running') return; const t = au.x.currentTime, hz = (c.rpm || 900) / 30;
       au.o1.frequency.setTargetAtTime(hz, t, 0.03); au.o2.frequency.setTargetAtTime(hz * 0.502, t, 0.03); au.lp.frequency.setTargetAtTime(400 + (c.rpm || 900) * 0.12, t, 0.05);
-      au.eg.gain.setTargetAtTime(jede ? (0.05 + (plyn ? 0.08 : 0.02)) * (c.lim && (c.lt * 24) % 2 < 1 ? 0.3 : 1) : 0.02, t, 0.05);   // omezovač: motor krátce přerušuje
+      au.eg.gain.setTargetAtTime(jede ? (0.05 + (plyn ? 0.08 : 0.02)) * ((c.lim && (c.lt * 24) % 2 < 1) || c.mf > 0 ? 0.3 : 1) : 0.02, t, 0.05);   // omezovač: motor krátce přerušuje
       au.sg.gain.setTargetAtTime(pevny ? Math.min(0.09, Math.max(0, slip - 1.5) / 6 * 0.09) : 0, t, 0.04);
     }
     function zvukRana(v) {
@@ -317,7 +323,7 @@
       const ang = (-135 + 27 * i) * Math.PI / 180, bod = (r) => [(100 + r * Math.sin(ang)).toFixed(1), (100 - r * Math.cos(ang)).toFixed(1)], [x1, y1] = bod(84), [x2, y2] = bod(i % 2 ? 74 : 68);
       return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${i % 2 ? '#7d8aa3' : '#e8ecf4'}" stroke-width="${i % 2 ? 4 : 6}"/>`;
     }).join('');
-    const info = E('div', `display:flex;align-items:center;gap:6px;padding:2px 6px;${BOX};width:210px;font-size:.7rem;line-height:1.15`); info.className = 'rl-info';
+    const info = E('div', `position:relative;display:flex;align-items:center;gap:6px;padding:2px 14px 2px 6px;${BOX};width:210px;font-size:.7rem;line-height:1.15`); info.className = 'rl-info';
     info.innerHTML = `<svg class="rl-bud" viewBox="0 0 200 200" width="60" height="60" aria-hidden="true" style="flex:none"><circle cx="100" cy="100" r="96" fill="#141a28" stroke="#3a4762" stroke-width="6"/>`
       + `<circle data-o cx="100" cy="100" r="90" fill="none" stroke="#6fae5a" stroke-width="9" pathLength="360" stroke-dasharray="0 360" transform="rotate(135 100 100)"/>${DILKY}`
       + `<text data-v x="100" y="150" text-anchor="middle" font-size="58" font-weight="700" fill="#e8ecf4">0</text><text x="100" y="176" text-anchor="middle" font-size="24" fill="#a9b3c4">km/h</text>`
@@ -326,8 +332,9 @@
       + `<div style="display:flex;align-items:baseline;gap:4px;white-space:nowrap"><b class="rl-st" style="font-size:1.4rem;line-height:1;color:#d4a64a;min-width:.7em;text-align:center">1</b><span class="rl-ot" style="font-size:.85rem;font-weight:700;font-variant-numeric:tabular-nums">0.9k</span><span class="rl-ol" style="font-size:.55rem;color:var(--muted,#a9b3c4)">ot/min</span></div>`
       + `<div class="rl-led" style="display:flex;gap:2px;height:6px">${'<i style="flex:1;background:#2a3348"></i>'.repeat(5)}</div>`
       + `<div style="display:flex;gap:6px;white-space:nowrap;color:var(--muted,#a9b3c4)"><span class="rl-kp"></span><b class="rl-od" style="min-height:1.15em"></b></div>`
-      + `<div style="height:3px;background:#141a28;position:relative"><i class="rl-pr" style="position:absolute;left:0;top:0;bottom:0;background:#d4a64a;width:0"></i></div></div>`;
-    const [rV, rR, rO, rCas, rSt, rOt, rKp, rOd, rB] = ['[data-v]', '[data-r]', '[data-o]', '.rl-cas', '.rl-st', '.rl-ot', '.rl-kp', '.rl-od', '.rl-pr'].map((q) => info.querySelector(q)), rLed = [...info.querySelectorAll('.rl-led i')];
+      + `<div style="height:3px;background:#141a28;position:relative"><i class="rl-pr" style="position:absolute;left:0;top:0;bottom:0;background:#d4a64a;width:0"></i></div></div>`
+      + `<div class="rl-dmb" title="Poškození auta" role="img" aria-label="Poškození auta" style="position:absolute;right:3px;top:4px;bottom:4px;width:6px;background:#141a28;border:1px solid #3a4762;display:flex;align-items:flex-end"><i style="width:100%;height:0;background:#6fae5a"></i></div>`;
+    const [rV, rR, rO, rCas, rSt, rOt, rKp, rOd, rB] = ['[data-v]', '[data-r]', '[data-o]', '.rl-cas', '.rl-st', '.rl-ot', '.rl-kp', '.rl-od', '.rl-pr'].map((q) => info.querySelector(q)), rLed = [...info.querySelectorAll('.rl-led i')], rDm = info.querySelector('.rl-dmb i');
     const tlac = (txt, k, title, cls) => {
       const b = E('button', 'min-height:0;height:56px;padding:0 10px;font-size:.85rem;touch-action:none;white-space:nowrap', txt); b.type = 'button'; b.className = `px-btn ${cls}`; b.title = title;
       let id = null;
@@ -371,7 +378,7 @@
       const k = hra.keys, f = st?.faze, sp = Math.round(Math.hypot(st?.c.vx || 0, st?.c.vy || 0) * 3.6), t = st ? st.t + st.pen : 0;
       rst.hidden = !(f === 'jede' && (Math.abs(st.d) > 10 || st.stojiT > 2));
       const rpmB = Math.round((st?.c.rpm || 900) / 100), pr = st && T ? ((st.kolo - 1) * T.L + Math.min(T.L, st.sMax)) / (T.kola * T.L) : 0, od = duch && f === 'jede' ? odstupD() : null, blik = Math.floor(Date.now() / 110) % 2;
-      const s = `${f}|${sp}|${st?.c.zpet ? 'R' : st?.c.n}|${rpmB}|${rpmB >= 71 ? blik : ''}|${t.toFixed(1)}|${st?.steer.toFixed(1)}|${k.up}${k.down}${k.action}|${st?.k}|${Math.round(pr * 200)}|${od === null ? '' : od.toFixed(1)}|${manual}`;
+      const s = `${f}|${sp}|${st?.c.zpet ? 'R' : st?.c.n}|${rpmB}|${rpmB >= 71 ? blik : ''}|${t.toFixed(1)}|${st?.steer.toFixed(1)}|${k.up}${k.down}${k.action}|${st?.k}|${Math.round(pr * 200)}|${od === null ? '' : od.toFixed(1)}|${manual}|${Math.round((st?.c.dm || 0) * 40)}`;
       if (s === pultSt) return; pultSt = s;
       const rpm = st?.c.rpm || 900;
       rV.textContent = sp; rSt.textContent = st?.c.zpet ? 'R' : st?.c.n || 1; rR.setAttribute('transform', `rotate(${-135 + 1.35 * Math.min(200, sp)} 100 100)`);
@@ -380,11 +387,12 @@
       const MEZE = [5000, 5700, 6300, 6800], lim = rpm >= 7100;                 // řadicí světla: 2 zelená, 2 oranžová, červená; u omezovače vše červeně bliká
       rLed.forEach((l, i) => { const on = lim ? blik : i < 4 ? rpm > MEZE[i] : false; l.style.background = !on ? '#2a3348' : lim || i === 4 ? '#e03a2a' : i < 2 ? '#6fae5a' : '#e8a23a'; });
       if (!lim && rpm > 7000) rLed[4].style.background = '#e03a2a';
+      const dmg = st?.c.dm || 0; rDm.style.height = `${Math.round(dmg * 100)}%`; rDm.style.background = dmg >= 0.65 ? '#e03a2a' : dmg >= 0.3 ? '#e8c23a' : '#6fae5a'; info.title = `Poškození auta ${Math.round(dmg * 100)} %`;
       rCas.textContent = fmt(t); rKp.textContent = `⚑ ${st?.k ?? 0}/${T?.cp.length ?? 0}${T && T.kola > 1 ? ` · ${st?.kolo}/${T.kola}` : ''}`; rB.style.width = `${Math.min(100, pr * 100)}%`;
       rOd.textContent = od === null ? '' : `${od > 0 ? '+' : '−'}${Math.abs(od).toFixed(1)}`; rOd.style.color = od === null ? '' : od > 0 ? '#e0705f' : '#6fae5a';
       volG.setAttribute('transform', `rotate(${Math.round((st?.steer || 0) * 100)})`);
       brzda.classList.toggle('on', k.down); plyn.classList.toggle('on', k.up); hb.classList.toggle('on', k.action);
-      hb.textContent = f === 'priprava' ? '▶ Start' : f === 'cil' ? '↺ Znovu' : f === 'odpocet' ? '…' : 'Ruční brzda'; vyber.hidden = f !== 'priprava' && f !== 'cil';
+      hb.textContent = f === 'priprava' ? '▶ Start' : f === 'cil' || f === 'odpis' ? '↺ Znovu' : f === 'odpocet' ? '…' : 'Ruční brzda'; vyber.hidden = f !== 'priprava' && f !== 'cil' && f !== 'odpis';
       if (T && (f === 'priprava' || f === 'cil') && D.trate.length > 1) vyber.querySelector('span').textContent = T.nazev;
     };
 
@@ -396,7 +404,7 @@
     const mezi = (s, i) => { for (let k = 1; k < SEKCE.length; k++) if (s <= SEKCE[k][0] || k === SEKCE.length - 1) { const a = SEKCE[k - 1], b = SEKCE[k], f = Math.max(0, Math.min(1, (s - a[0]) / (b[0] - a[0]))); return a[i] + (b[i] - a[i]) * f; } };
     const pul = (s) => mezi(s, 1), horni = (s) => mezi(s, 3);
     const BIL = [238, 238, 232], MOD = [34, 74, 170], CER = [208, 44, 40], DK = [30, 30, 34], SK = [54, 66, 88], SKL = [128, 156, 192], GUMA = [22, 22, 26], RAF = [206, 210, 214], ZLU = [244, 200, 60], KAR = [58, 60, 68], SVE = [250, 236, 160], ZAD = [150, 24, 24];
-    function modelAuta() {                                // plochy v souřadnicích vozu [s vpřed, t vlevo, h nahoru] (m): { p: body, rgb, b: příklon hloubky u polepů, c: střed dílu (ven) }
+    function modelAuta(qf = 0, qs = 0, qr = 0) {         // qf, qs, qr = stav poškození přídě, boku a zádě (0 nic, 1 škrábance, 2 těžké)                                // plochy v souřadnicích vozu [s vpřed, t vlevo, h nahoru] (m): { p: body, rgb, b: příklon hloubky u polepů, c: střed dílu (ven) }
       const F = [], ST = [0, 0, 0.6];
       const add = (p, rgb, b = 0, c = ST) => F.push({ p, rgb, b, c });
       const box = (s0, s1, t0, t1, h0, h1, rgb, top) => {
@@ -457,13 +465,15 @@
         const oknoCast = (u0, u1) => add([L(u0, 0.1), L(u1, 0.1), L(u1, 0.8), L(u0, 0.8)].map((p) => [p[0], p[1] + z * 0.006, p[2]]), SK, 0.05, kc);
         oknoCast(0.06, 0.46); oknoCast(0.52, 0.92);
         add([L(0.06, 0.1), L(0.2, 0.1), L(0.34, 0.8), L(0.2, 0.8)].map((p) => [p[0], p[1] + z * 0.008, p[2]]), SKL, 0.07, kc);   // odlesk
-        box(0.42, 0.56, z * 0.9, z * 1.05, 0.98, 1.1, DK);                                                // zrcátko
+        if (!(qs >= 1 && z > 0)) box(0.42, 0.56, z * 0.9, z * 1.05, 0.98, 1.1, DK);                      // zrcátko (po nárazu do boku chybí)
       }
       add([Pk(0.45, -0.5, wh + 0.002), Pk(0.3, -0.45, wh + 0.28), Pk(0.28, -0.1, wh + 0.4), Pk(0.4, -0.2, wh + 0.05)], SKL, 0.08, kc);   // odlesk na čelním skle
-      // zadní křídlo: dvě nohy, list a koncové desky
-      for (const z of [1, -1]) box(-1.85, -1.7, z * 0.5 - 0.04, z * 0.5 + 0.04, 0.98, 1.24, KAR);
-      box(-2.0, -1.65, -0.8, 0.8, 1.22, 1.27, MOD, MOD);
-      for (const z of [1, -1]) box(-2.0, -1.65, z * 0.8 - (z > 0 ? 0 : 0.04), z * 0.8 + (z > 0 ? 0.04 : 0), 1.1, 1.36, KAR);
+      // zadní křídlo: dvě nohy, list a koncové desky (po těžkém nárazu zádě chybí)
+      if (qr < 2) {
+        for (const z of [1, -1]) box(-1.85, -1.7, z * 0.5 - 0.04, z * 0.5 + 0.04, 0.98, 1.24, KAR);
+        box(-2.0, -1.65, -0.8, 0.8, 1.22, 1.27, MOD, MOD);
+        for (const z of [1, -1]) box(-2.0, -1.65, z * 0.8 - (z > 0 ? 0 : 0.04), z * 0.8 + (z > 0 ? 0.04 : 0), 1.1, 1.36, KAR);
+      }
       // kola: tmavá pneumatika, disk s hvězdou, vnitřní a vnější strana, běhoun
       for (const ws of [1.3, -1.3]) for (const z of [1, -1]) {
         const R0 = 0.35, cy = 0.35, to = z * (pul(ws) + 0.05), ti = z * (pul(ws) - 0.22), c = [ws, z * (pul(ws) - 0.08), cy];
@@ -474,12 +484,36 @@
         add([[ws - 0.2, to + z * 0.008, cy - 0.03], [ws + 0.2, to + z * 0.008, cy - 0.03], [ws + 0.2, to + z * 0.008, cy + 0.03], [ws - 0.2, to + z * 0.008, cy + 0.03]], DK, 0.08, c);
         add([[ws - 0.03, to + z * 0.008, cy - 0.2], [ws + 0.03, to + z * 0.008, cy - 0.2], [ws + 0.03, to + z * 0.008, cy + 0.2], [ws - 0.03, to + z * 0.008, cy + 0.2]], DK, 0.08, c);
       }
+      // poškození: škrábance a promáčklina na kapotě, prasklé čelní sklo a vyražený světlomet, škrábance na bocích, zadní nárazník visí
+      const dh = (s0, t0, s1, t1, rgb, b = 0.07) => add([hl(s0, t0), hl(s1, t0 + 0.02), hl(s1, t1), hl(s0, t1 - 0.02)], rgb, b);
+      if (qf >= 1) {
+        dh(1.1, -0.5, 1.55, 0.1, [150, 152, 150]); dh(1.2, -0.35, 1.5, -0.3, [58, 58, 64], 0.09); dh(1.3, -0.1, 1.6, -0.04, [58, 58, 64], 0.09);
+        add([[n, -0.5, 0.34], [n, 0.2, 0.34], [n, 0.3, 0.44], [n, -0.4, 0.46]], [70, 70, 76], 0.09);
+      }
+      if (qf >= 2) {
+        const Lw = (u, v) => [0, 1, 2].map((i) => { const a = Pk(Bp, -bw, wh)[i] * (1 - u) + Pk(Bp, bw, wh)[i] * u, b = Pk(Rp, -rw, rh)[i] * (1 - u) + Pk(Rp, rw, rh)[i] * u; return a * (1 - v) + b * v; });
+        const ln = (u0, v0, u1, v1) => add([Lw(u0 - 0.025, v0), Lw(u1 - 0.025, v1), Lw(u1 + 0.025, v1), Lw(u0 + 0.025, v0)], [226, 233, 240], 0.1, kc);
+        ln(0.55, 0.3, 0.2, 0.9); ln(0.55, 0.3, 0.85, 0.85); ln(0.55, 0.3, 0.5, 0.05); ln(0.55, 0.3, 0.95, 0.35); ln(0.55, 0.3, 0.1, 0.25);
+        add([[n, -0.76, 0.5], [n, -0.4, 0.5], [n, -0.4, 0.66], [n, -0.7, 0.68]], DK, 0.1);
+        dh(1.0, 0.1, 1.45, 0.55, [40, 40, 46], 0.08);
+      }
+      for (const z of [1, -1]) if (qs >= 1) {
+        bok(z, [[-0.6, 0.52], [1.25, 0.46], [1.25, 0.5], [-0.6, 0.56]], [66, 66, 72], 0.11); bok(z, [[-0.2, 0.7], [1.0, 0.62], [1.0, 0.65], [-0.2, 0.73]], [66, 66, 72], 0.11);
+        if (qs >= 2) bok(z, [[0.2, 0.55], [1.0, 0.4], [1.0, 0.85], [0.2, 0.9]], [120, 122, 124], 0.1);
+      }
+      if (qr >= 1) {
+        add([[-z0, -0.5, 0.45], [-z0, 0.1, 0.45], [-z0, 0.2, 0.6], [-z0, -0.4, 0.62]], [66, 66, 72], 0.09);
+        box(-2.16, -1.98, -0.55, 0.72, 0.1, 0.28, KAR);                                                 // visící zadní nárazník
+      }
+      if (qr >= 2) add([[-z0, 0.36, 0.66], [-z0, 0.74, 0.66], [-z0, 0.7, 0.82], [-z0, 0.36, 0.82]], DK, 0.1);
       return F;
     }
-    let MODEL = null;
-    function sprite(dir) {
-      if (SPR.has(dir)) return SPR.get(dir);
-      if (!MODEL) MODEL = modelAuta();
+    const MODELY = new Map(), qd = (x) => (x < 0.08 ? 0 : x < 0.25 ? 1 : 2);   // stav poškození zóny 0–2: do mezipaměti jdou jen tyto tři stavy
+    function sprite(dir, dz = [0, 0, 0]) {
+      const qf = qd(dz[0]), qs = qd(dz[1]), qr = qd(dz[2]), mk3 = `${qf}${qs}${qr}`, key = `${dir}|${mk3}`;
+      if (SPR.has(key)) return SPR.get(key);
+      if (!MODELY.has(mk3)) MODELY.set(mk3, modelAuta(qf, qs, qr));
+      const MODEL = MODELY.get(mk3);
       const a = dir / NDIR * Math.PI * 2, fx = Math.cos(a), fy = Math.sin(a), O = toImg(0, 0, 0);
       const W3 = (s, t, h) => [KV * (fx * s - fy * t), KV * (fy * s + fx * t), KV * h];                   // souřadnice vozu -> svět (m)
       const V = (p) => { const [wx, wy, wh] = W3(p[0], p[1], p[2]), q = toImg(wx, wy, wh); return [(q[0] - O[0]) * SC, (q[1] - O[1]) * SC, -(0.612 * wx + 0.612 * wy - 0.5 * wh)]; };
@@ -512,16 +546,30 @@
       }
       for (let i = 0; i < cw * chh; i++) if (sol(i) && ((i % cw === 0 || !sol(i - 1)) || (i % cw === cw - 1 || !sol(i + 1)) || i < cw || i >= cw * (chh - 1) || !sol(i - cw) || !sol(i + cw))) ob.set([242, 198, 109, 255], i * 4);
       const mk = (data) => { const cv = document.createElement('canvas'); cv.width = cw; cv.height = chh; cv.getContext('2d').putImageData(new ImageData(data, cw, chh), 0, 0); return cv; };
-      const spr = { c: mk(out), o: mk(ob), x0: x0 / SC, y0: y0 / SC, w: cw / SC, h: chh / SC }; SPR.set(dir, spr); return spr;
+      const spr = { c: mk(out), o: mk(ob), x0: x0 / SC, y0: y0 / SC, w: cw / SC, h: chh / SC }; SPR.set(key, spr); return spr;
     }
 
+    // jiskry a úlomky při tvrdém nárazu (do stejného seznamu částic, mimo strop se nepřidávají)
+    function jiskry(c, v, hit) {
+      const n = Math.min(14, Math.round(v));
+      for (let q = 0; q < n && st.castice.length < st.cap; q++) {
+        const jis = q % 3 !== 2, an = Math.random() * 6.28, sp = 2 + Math.random() * 5;
+        st.castice.push({ x: hit.px, y: hit.py, z: 0.5 + Math.random() * 0.5, vx: Math.cos(an) * sp + hit.nx * 3, vy: Math.sin(an) * sp + hit.ny * 3, vz: 1 + Math.random() * 3, a: jis ? 0.9 : 0.7, da: jis ? 2.2 : 1.2, col: jis ? 'rgba(255,200,80,' : 'rgba(70,70,76,', mal: 1 });
+      }
+    }
+    // kouř z motoru: od 0,3 poškození světle šedé chuchvalce, od 0,6 tmavý hustý kouř, s plynem víc
+    function koure(c, jede, plyn) {
+      const d = c.dm; if (d < 0.3 || !(jede || st.faze === 'odpis') || st.castice.length >= st.cap) return;
+      const tmavy = d >= 0.6, sance = (tmavy ? 1.4 : 0.5) * (plyn ? 1.5 : 0.8);
+      for (let q = tmavy ? 2 : 1; q > 0; q--) if (Math.random() < sance * 0.6) st.castice.push({ x: c.x + Math.cos(c.h) * 1.4 + (Math.random() - 0.5) * 0.4, y: c.y + Math.sin(c.h) * 1.4 + (Math.random() - 0.5) * 0.4, z: 0.9, vx: c.vx * 0.5 + (Math.random() - 0.5) * 0.8, vy: c.vy * 0.5 + (Math.random() - 0.5) * 0.8, vz: 1.2 + Math.random(), a: tmavy ? 0.65 : 0.4, da: 0.45, fum: 1, col: tmavy ? 'rgba(38,38,42,' : 'rgba(205,205,210,' });
+    }
     // ---- krok hry
     const KRAJ = { a: 'rgba(200,200,205,', k: 'rgba(190,190,195,', s: 'rgba(196,170,120,', t: 'rgba(110,130,70,' };   // prach a kouř podle povrchu
     function update(dt) {
       const c = st.c, f = st.faze;
       if ((envT -= dt) <= 0) { envT = 0.5; env = api.getEnvironment(); }
       if (f === 'priprava' && hra.pressed('action')) zacatek();
-      else if (f === 'cil' && Date.now() - st.cilT > 1500 && hra.pressed('action')) znovu();
+      else if ((f === 'cil' || f === 'odpis') && Date.now() - st.cilT > 1500 && hra.pressed('action')) znovu();
       if (f === 'odpocet' && (st.cd -= dt) <= 0) { st.faze = 'jede'; zprava('Jeď!', 1.5); hra.pressed('action'); }
       if (st.msgT > 0 && (st.msgT -= dt) <= 0) hra.hint(st.faze === 'jede' ? `${T.nazev}: kontrola ${st.k + 1}/${T.cp.length}. Esc konec.` : '');
       const jede = st.faze === 'jede', k = hra.keys; c.man = manual;
@@ -529,8 +577,8 @@
       const n = najdi(T, c.x, c.y, st.i); st.i = n.i; st.d = n.d;
       st.pov = Math.abs(n.d) > POLOVINA ? 't' : T.pov[n.i];
       const p = povrch(st.pov, env.season, env.weather);
-      if (jede || st.faze === 'cil') {
-        const kk = { gas: jede && k.up, brake: st.faze === 'cil' || k.down, stop: st.faze === 'cil', hb: jede && k.action, steer: jede ? st.steer : 0 };
+      if (jede || st.faze === 'cil' || st.faze === 'odpis') {
+        const kon = st.faze !== 'jede', kk = { gas: jede && k.up, brake: kon || k.down, stop: kon, hb: jede && k.action, steer: jede ? st.steer : 0 };
         const fx = Math.cos(c.h), fy = Math.sin(c.h), sk = (gz(c.x + fx * 3, c.y + fy * 3) - gz(c.x - fx * 3, c.y - fy * 3)) / 6;
         st.acc += dt;
         for (let q = 0; st.acc >= KROK && q < 10; q++, st.acc -= KROK) {            // pevný krok fyziky, zbytek času se přenáší
@@ -539,7 +587,16 @@
           const hit = naraz(T.B, c);
           if (hit) {
             const v = odraz(c, hit);
+            let zpPosk = null;
+            if (jede && v > POSK_PRAH) {                                            // poškození podle nárazu: zóna (příď, bok, záď) a strana pro tah řízení
+              const d0 = c.dm, d1 = poskozeni(d0, v), z = zonaNarazu(c, hit), t = -(hit.px - c.x) * Math.sin(c.h) + (hit.py - c.y) * Math.cos(c.h);
+              c.dz[z] += d1 - d0; c.dm = Math.min(1, c.dz[0] + c.dz[1] + c.dz[2]); c.ps = t >= 0 ? 1 : -1;
+              jiskry(c, v, hit);
+              if (c.dm >= 1) { st.faze = 'odpis'; st.cilT = Date.now(); zprava('Auto je na odpis! Znovu: mezerník nebo tlačítko.', 60); }
+              else if (d1 - d0 >= 0.12) zpPosk = c.dm >= 0.7 ? 'Motor kašle, auto je rozbité!' : c.dm >= 0.3 ? 'Poškozený motor, kouří!' : 'Poškozené auto!';
+            }
             if (v > 2) { zvukRana(v); st.shake = Math.min(1, v / 12); if (st.narazT <= 0 && jede) { st.pen += KOLIZE; st.narazT = 1.5; zprava(`Náraz do budovy, +${KOLIZE} s.`); } }
+            if (zpPosk) zprava(zpPosk, 2.5);
           }
         }
         if (st.acc > KROK) st.acc = 0;
@@ -574,12 +631,12 @@
       }
       // prach, kouř a sníh od kol: při smyku, ruční brzdě a jízdě mimo silnici
       const sp = Math.hypot(c.vx, c.vy), slip = Math.abs(c.w);
-      if ((jede || st.faze === 'cil') && sp > 3 && (slip > 2.5 || (k.action && jede) || st.pov === 't' || (st.pov === 's' && sp > 8) || (k.down && sp > 14)) && st.castice.length < st.cap) {
+      if ((jede || st.faze === 'cil' || st.faze === 'odpis') && sp > 3 && (slip > 2.5 || (k.action && jede) || st.pov === 't' || (st.pov === 's' && sp > 8) || (k.down && sp > 14)) && st.castice.length < st.cap) {
         const zim = env.season === 'winter' && st.pov !== 't';
         for (let q = 0; q < 2; q++) st.castice.push({ x: c.x - Math.cos(c.h) * 1.8 + (Math.random() - 0.5), y: c.y - Math.sin(c.h) * 1.8 + (Math.random() - 0.5), z: 0.2, vx: c.vx * 0.15 + (Math.random() - 0.5) * 2, vy: c.vy * 0.15 + (Math.random() - 0.5) * 2, vz: 0.6 + Math.random(), a: 0.5, col: zim ? 'rgba(245,248,250,' : env.weather === 'rain' && st.pov !== 't' ? 'rgba(170,190,215,' : KRAJ[st.pov] || KRAJ.a });
       }
       // stopy pneumatik: při smyku, ruční brzdě a prudkém brzdění, na zpevněném povrchu; bod za domem čáru přeruší, nejvýš 500 bodů
-      const stopa = (jede || f === 'cil') && sp > 4 && st.pov !== 't' && (slip > 2 || (k.action && jede && sp > 6) || (k.down && sp > 14));
+      const stopa = (jede || f === 'cil' || f === 'odpis') && sp > 4 && st.pov !== 't' && (slip > 2 || (k.action && jede && sp > 6) || (k.down && sp > 14));
       for (let e = 0; e < 2; e++) {
         if (!stopa) { st.sl[e] = null; continue; }
         const o = e ? 0.8 : -0.8, x = c.x - Math.cos(c.h) * 1.4 - Math.sin(c.h) * o, y = c.y - Math.sin(c.h) * 1.4 + Math.cos(c.h) * o, z = gz(x, y), cur = st.sl[e];
@@ -589,8 +646,10 @@
         st.sl[e].p.push([x, y, z]);
       }
       for (let tot = st.stopy.reduce((a, q) => a + q.p.length, 0); tot > 500 && st.stopy.length; tot -= st.stopy.shift().p.length);
-      for (const q of st.castice) { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.a -= dt * 0.7; }
+      for (const q of st.castice) { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.a -= dt * (q.da || 0.7); if (q.mal) q.vz -= 9 * dt; }
       st.castice = st.castice.filter((q) => q.a > 0);
+      koure(c, jede, k.up);
+      if (jede && c.dm > 0.7 && k.up && c.mf <= 0 && Math.random() < dt * (c.dm - 0.6) * 2.5) c.mf = 0.18;   // motor občas zakašle
       zvukUpd(c, jede, k.up, slip, st.pov !== 't');
     }
     const konec = () => {                               // cíl: čas, rekord, zápis do žebříčku
@@ -657,7 +716,7 @@
           ctx.save(); ctx.translate(ax + Math.cos(an) * r, ay + Math.sin(an) * r); ctx.rotate(an); ctx.fillStyle = '#ffd23c'; ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-9, -10); ctx.lineTo(-9, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
         }
-        const dir = ((Math.round(c.h / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, spr = sprite(dir), [ix, iy] = toImg(c.x, c.y, z);
+        const dir = ((Math.round(c.h / (Math.PI * 2) * NDIR) % NDIR) + NDIR) % NDIR, spr = sprite(dir, c.dz), [ix, iy] = toImg(c.x, c.y, z);
         if (!api.occluded(c.x, c.y, z + 0.7)) {                                     // měkký stín na zemi pod autem (od slunce), ve vzduchu menší a světlejší
           const fx = Math.cos(c.h), fy = Math.sin(c.h), v = z - zt, al = Math.max(0.12, 0.3 - v * 0.04), k = 1 / (1 + v * 0.15);
           for (const [kk, aa] of [[1, al * 0.55], [0.72, al * 0.6]]) {
@@ -684,7 +743,7 @@
           for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) ctx.drawImage(spr.o, X + dx, Y + dy, W, H);
           ctx.imageSmoothingEnabled = hl;
         }
-        const brz = (hra.keys.down && c.u > 0.5 && !c.zpet) || (st.faze === 'cil' && c.u > 0.5);
+        const brz = (hra.keys.down && c.u > 0.5 && !c.zpet) || (st.faze !== 'jede' && c.u > 0.5);
         if ((brz || c.zpet) && Math.abs(c.u) > 0.2 && !api.occluded(c.x, c.y, z + 0.7)) {   // zadní světla: červená při brzdění, bílá při couvání (záře vidět z každé strany)
           const fx = Math.cos(c.h), fy = Math.sin(c.h);
           for (const e of [-1, 1]) {
@@ -701,7 +760,7 @@
           ctx.stroke();
         }
         for (const q of st.castice) {                                               // prach, kouř, sníh
-          const [qx, qy] = toImg(q.x, q.y, z + q.z), s = Math.max(2, sx * (1.6 + (0.5 - q.a) * 3));
+          const [qx, qy] = toImg(q.x, q.y, z + q.z), s = q.mal ? Math.max(1.5, sx * 0.6) : q.fum ? sx * (2 + (0.65 - q.a) * 7) : Math.max(2, sx * (1.6 + (0.5 - q.a) * 3));
           ctx.fillStyle = `${q.col}${Math.max(0, q.a).toFixed(2)})`; ctx.fillRect(Math.round(view.ox + qx * sx - s / 2), Math.round(view.oy + qy * sx - s / 2), Math.round(s), Math.round(s));
         }
       }

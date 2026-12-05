@@ -2,8 +2,8 @@
 // hledání polohy na trati v okně a čas závodu
 import fs from 'fs'; import assert from 'assert';
 const src = fs.readFileSync('doplnky/rallye/rallye_hra.js', 'utf8');
-const NAMES = 'povrch, krok, najdi, budovy, vBudove, naraz, odraz, fmt, hladce, pokrok, KROK, zatacky';
-const { povrch, krok, najdi, budovy, vBudove, naraz, odraz, fmt, hladce, pokrok, KROK, zatacky } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + `return { ${NAMES} };`)();
+const NAMES = 'povrch, krok, najdi, budovy, vBudove, naraz, odraz, fmt, hladce, pokrok, KROK, zatacky, poskozeni, vykon, zonaNarazu';
+const { povrch, krok, najdi, budovy, vBudove, naraz, odraz, fmt, hladce, pokrok, KROK, zatacky, poskozeni, vykon, zonaNarazu } = new Function(src.slice(src.indexOf('// ---- logika'), src.indexOf('// ---- hra')) + `return { ${NAMES} };`)();
 
 // povrchy: přilnavost asfalt > dlažba > šotolina > tráva, v zimě a v dešti hůř
 const A = povrch('a', 'summer', 'clear'), K = povrch('k', 'summer', 'clear'), S = povrch('s', 'summer', 'clear'), T = povrch('t', 'summer', 'clear');
@@ -34,6 +34,19 @@ c = nove({ vx: 20, u: 20 }); jed(c, { brake: true, stop: true }, A, 6); const x0
 { const q = nove({ man: true, n: 5 }); const t5 = jed(q, { gas: true }, A, 3).u, w = jed(nove({ man: true }), { gas: true }, A, 3).u; assert(t5 < 15 && w > 14, `příliš vysoký stupeň z místa: slabý tah, nezhasne (${t5} vs ${w})`); }
 { const q = nove({ vx: 20, u: 20, man: true, n: 1 }); jed(q, { gas: true }, A, 0.5); assert(q.u < 20, 'přetočený motor po podřazení brzdí'); }
 { const q = nove({ vx: 20, u: 20 }); q.rq = 1; jed(q, { gas: true }, A, 0.1); assert(!q.man && q.n >= 1, 'automat žádost o řazení ignoruje'); const n0 = q.n; q.rq = -1; krok(q, { gas: true, steer: 0 }, KROK, A); assert(q.n >= n0 - 0 && q.rq === 0, 'automat řadí podle otáček'); }
+// poškození: škrábnutí o zeď (do 4 m/s) nic, 60 km/h čelně ≈ +0,35, roste s rychlostí, nejvýš 1; tři velké nárazy auto zničí
+assert.equal(poskozeni(0, 3), 0); assert(poskozeni(0, 5) > 0 && poskozeni(0, 5) < 0.08, `slabý náraz ${poskozeni(0, 5)}`);
+assert(Math.abs(poskozeni(0, 16.7) - 0.35) < 1e-9, 'čelní náraz 60 km/h'); assert(poskozeni(0, 25) > poskozeni(0, 16.7) && poskozeni(0, 12) < poskozeni(0, 16.7), 'roste s rychlostí');
+assert.equal(poskozeni(0.9, 40), 1); { let d = 0; for (let i = 0; i < 3; i++) d = poskozeni(d, 17); assert(d >= 1, `tři nárazy ${d}`); }
+assert.equal(zonaNarazu({ x: 0, y: 0, h: 0 }, { px: 2, py: 0 }), 0); assert.equal(zonaNarazu({ x: 0, y: 0, h: 0 }, { px: -2, py: 0 }), 2); assert.equal(zonaNarazu({ x: 0, y: 0, h: 0 }, { px: 0, py: 1 }), 1);
+// poškozený motor: nižší výkon (0–60 km/h za delší dobu) a nižší nejvyšší rychlost; zakašlání (mf) přeruší tah
+assert(Math.abs(vykon(1) - 0.6) < 1e-9 && vykon(0) === 1);
+{ const t60 = (dm) => { const q = nove({ dm }); for (let i = 0; i < 20 / KROK; i++) { krok(q, { gas: true, steer: 0 }, KROK, A); if (q.u >= 60 / 3.6) return i * KROK; } return 99; };
+  assert(t60(1) > t60(0) * 1.1, `výkon ${t60(0)} ${t60(1)}`);
+  const top = (dm) => jed(nove({ dm }), { gas: true }, A, 40).u; assert(top(1) < top(0) * 0.9, `strop ${top(0)} ${top(1)}`);
+  const m = nove({ vx: 15, u: 15, mf: 0.1 }); jed(m, { gas: true }, A, 0.05); assert(m.u < 15, 'zakašlání: bez tahu zpomalí'); }
+// od 0,4 poškození auto samo lehce zatáčí na stranu nárazu (ps), bez poškození rovně
+{ const r = (dm, ps) => jed(nove({ vx: 25, u: 25, dm, ps }), { gas: true }, A, 1).h; assert(Math.abs(r(0, 1)) < 1e-9 && r(1, 1) > 0.005 && r(1, -1) < -0.005 && Math.abs(r(1, 1)) < 0.08, `tah ${r(1, 1)}`); }
 // couvání: brzda držená ve stoje rozjede auto dozadu (do 1 s je u < 0, nejvýš ~15 km/h), plyn při couvání nejdřív brzdí a pak jede dopředu
 c = jed(nove(), { brake: true }, A, 1); assert(c.u < -0.5 && c.u >= -4.3 && c.zpet && c.vx < 0, `couvání ${c.u}`);
 jed(c, { brake: true }, A, 4); assert(c.u >= -4.3 && c.u < -3.5, `strop couvání ${c.u}`);
