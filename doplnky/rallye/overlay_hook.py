@@ -27,6 +27,8 @@ OKOLI_BUDOV = 25.0               # m od trati, odtud se budovy posílají hře
 ID_RE = re.compile(r'^[a-z0-9_-]{1,32}$')   # tabulka žebříčku rallye-<id> musí projít ^[a-z0-9_-]{1,40}$
 NESPEVNENE = {'unpaved', 'dirt', 'gravel', 'fine_gravel', 'compacted', 'ground', 'grass', 'sand', 'mud', 'earth', 'pebblestone'}
 
+DLAZBA = {'paving_stones', 'cobblestone', 'sett', 'unhewn_cobblestone', 'cobblestone:flattened', 'concrete:plates'}   # dlažba: horší přilnavost než asfalt
+
 
 def slug(txt: str) -> str:
     s = unicodedata.normalize('NFKD', str(txt)).encode('ascii', 'ignore').decode().lower()
@@ -61,13 +63,13 @@ def bez_otocek(line: list) -> list:
 
 
 def povrch_bodu(body, zdroj: list) -> str:
-    """znak na bod: 'a' asfalt, 's' šotolina; zdroj = [(lomená čára m, povrch nebo None)] všech silničních segmentů mapy"""
+    """znak na bod: 'a' asfalt, 's' šotolina, 'k' dlažba; zdroj = [(lomená čára m, povrch nebo None)] všech silničních segmentů mapy"""
     if not zdroj:
         return 'a' * len(body)
     import shapely
     strom = shapely.STRtree([shapely.LineString(c) for c, _ in zdroj])
     idx = strom.query_nearest([shapely.Point(*p) for p in body], all_matches=False)[1]
-    return ''.join('s' if zdroj[i][1] in NESPEVNENE else 'a' for i in idx)
+    return ''.join('s' if zdroj[i][1] in NESPEVNENE else 'k' if zdroj[i][1] in DLAZBA else 'a' for i in idx)
 
 
 def zdroj_povrchu(seg: Path, to_xy) -> list:
@@ -240,8 +242,8 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         if t is None:
             print(f'rallye: trať {p["id"]} se vynechává: {duvod}')
             continue
-        pocet = {c: t['pov'].count(c) for c in 'as'}
-        print(f'rallye: trať {t["id"]}: {t["L"] / 1000:.2f} km, asfalt {pocet["a"]} / šotolina {pocet["s"]} vzorků, {len(t["cp"])} kontrol, {len(t["budovy"])} budov u trati')
+        pocet = {c: t['pov'].count(c) for c in 'ask'}
+        print(f'rallye: trať {t["id"]}: {t["L"] / 1000:.2f} km, asfalt {pocet["a"]} / šotolina {pocet["s"]} / dlažba {pocet["k"]} vzorků, {len(t["cp"])} kontrol, {len(t["budovy"])} budov u trati')
         hotove.append(t)
     if not hotove:
         return False
@@ -288,8 +290,8 @@ def samotest() -> None:
     assert cp[-1] == 2400 and len(cp) == 10 and max(np.diff([0] + cp)) <= 260
     assert kola({'kola': 'x'}, True) == 1 and kola({'kola': 99}, True) == 10 and kola({'kola': 3}, False) == 1 and kola({'kola': 3}, True) == 3
     # povrch: šotolinový segment u x = 100, asfalt u x = 0
-    zdroj = [([(0, 0), (0, 100)], 'paved'), ([(100, 0), (100, 100)], 'gravel'), ([(0, 200), (100, 200)], None)]
-    assert povrch_bodu([(1, 10), (99, 10), (50, 190)], zdroj) == 'asa' and povrch_bodu([(1, 10)], []) == 'a'
+    zdroj = [([(0, 0), (0, 100)], 'paved'), ([(100, 0), (100, 100)], 'gravel'), ([(0, 200), (100, 200)], None), ([(200, 0), (200, 100)], 'sett')]
+    assert povrch_bodu([(1, 10), (99, 10), (50, 190), (199, 10)], zdroj) == 'asak' and povrch_bodu([(1, 10)], []) == 'a'
     import shapely
     dum = shapely.box(40, 40, 60, 60)
     zm = zmensene([dum])
