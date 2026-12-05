@@ -1,5 +1,7 @@
 // Kulturní akce: tlačítko 🎭 v liště otevře program podle dnů (čas, místo, „Na mapě“ a „Detail ↗“ na oficiální stránku akce)
-// a do lišty aktualit dá dnešní a zítřejší akce (knihovna aktuality). Data zapéká overlay_hook.py z kalendáře iCal města.
+// a do lišty aktualit dá dnešní a zítřejší akce (knihovna aktuality). Akce bere živě z prostředníka api/akce (Cloudflare,
+// kalendář iCal pořadatele, cache 30 min); dokud neodpoví, nebo když není (404, jiný hosting), použije snímek z buildu.
+// Polohy míst jsou z buildu (tabulka "mista" podle prvního kusu textu místa, overlay_hook.py klic).
 // Texty z cizího kalendáře jdou jen do textContent, odkazy jen https (kontroluje i hook).
 (() => {
   const ID = 'akce', MAX_LISTA = 3;
@@ -16,8 +18,10 @@
   Izomapa.registerPlugin(ID, {
     onInit(api) {
       const D = api.getPluginData(ID);
-      const A = D?.akce;
-      if (!A?.length) return;
+      if (!D?.akce?.length && !D?.zivy) return;
+      const klic = (m) => m.split(',')[0].replace(/\s+/g, ' ').trim().toLowerCase();
+      const spolohou = (akce) => akce.map((a) => ({ ...a, q: a.misto ? D.mista?.[klic(a.misto)] : undefined }));
+      let A = spolohou(D.akce || []);
       const naMape = (a) => { location.hash = `${location.hash.slice(1).split('@')[0]}@${a.q[0]},${a.q[1]},0.6,1`; };
 
       // okno s programem
@@ -32,7 +36,7 @@
         if (a.popis) li.append(el('span', 'nov-text', a.popis));
         const r = el('span', 'akce-odkazy');
         if (a.q) { const b = el('button', 'nov-akce', '📍 Na mapě'); b.type = 'button'; b.addEventListener('click', () => { dlg.close(); naMape(a); }); r.append(b); }
-        if (a.url) { const o = el('a', 'nov-akce', 'Detail ↗'); o.href = a.url; o.target = '_blank'; o.rel = 'noopener'; r.append(o); }
+        if (/^https:\/\//.test(a.url || '')) { const o = el('a', 'nov-akce', 'Detail ↗'); o.href = a.url; o.target = '_blank'; o.rel = 'noopener'; r.append(o); }
         if (r.childElementCount) li.append(r);
         return li;
       };
@@ -72,8 +76,17 @@
           akt.nastav(kl, { ikona: '🎭', text: `${slovo} v okolí:`, odkazy });
         }
       };
-      lista();
-      this.konec = clearInterval.bind(null, setInterval(lista, 10 * 60000));   // o půlnoci se přepne den
+      let zivy = D.zivy;
+      const obnov = () => {   // živý program; 404 = bez prostředníka, pak se už neptá
+        if (!zivy || document.hidden) return lista();
+        fetch('api/akce', { signal: AbortSignal.timeout(12000) })
+          .then((r) => { if (r.status === 404) zivy = false; return r.ok ? r.json() : null; })
+          .then((d) => { if (Array.isArray(d?.akce) && d.akce.length) { A = spolohou(d.akce); if (dlg.open) kresliOkno(); } })
+          .catch(() => {})
+          .finally(lista);
+      };
+      lista(); obnov();
+      this.konec = clearInterval.bind(null, setInterval(obnov, 10 * 60000));   // nové akce a o půlnoci nový den
     },
   });
 })();

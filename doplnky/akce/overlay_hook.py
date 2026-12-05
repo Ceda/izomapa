@@ -1,11 +1,14 @@
-"""Kulturní akce (doplněk): akce z assets/doplnky/akce.json (stahuje nastroje/akce.py) předá prohlížeči i s polohou.
+"""Kulturní akce (doplněk): akce z assets/doplnky/akce.json (zapéká nastroje/akce_stahni.mjs) jako záloha a tabulka poloh míst.
+
+Živě je stahuje prostředník functions/api/akce.js z kalendáře "ics", jehož adresu mu hook zapíše do site/doplnky/akce/zdroj.json.
 
 Místo akce je v kalendáři jen text („Zámek Doksy, Valdštejnská 183, Doksy“). Poloha v tomto pořadí:
   1. ruční "mista": {"kus textu místa": [lat, lon]} v akce.json (bez ohledu na velikost písmen),
   2. adresa „Ulice číslo“ z adres ČÚZK (data_all/address.parquet),
   3. název z mista.json nebo assets/dominanty.json obsažený v textu místa,
   4. první kus textu místa je název části obce (adresy ČÚZK postal_city) -> střed jejích adres.
-Akce bez polohy zůstane v seznamu, jen bez „Ukázat na mapě“. Akce, které skončily před buildem, se vynechají.
+Prohlížeč dostane tabulku poloh podle prvního kusu textu místa (klic), takže ji použije i u živých akcí z prostředníka;
+nové místo, které build ještě neznal, je bez „Na mapě“. Akce, které skončily před buildem, se vynechají.
 """
 from __future__ import annotations
 
@@ -61,6 +64,11 @@ def lokator(rucni: dict, adresy: list[dict], nazvy: list[tuple[str, float, float
     return najdi
 
 
+def klic(misto: str) -> str:
+    """Klíč místa pro tabulku poloh: první kus textu („Zámek Doksy, Rytířský sál, …“ -> „zámek doksy“), stejně v akce.js."""
+    return _norm(misto.split(',')[0])
+
+
 def _orez(s: Any, n: int) -> str:
     s = str(s or '').strip()
     return s if len(s) <= n else s[:n - 1].rstrip() + '…'
@@ -69,7 +77,7 @@ def _orez(s: Any, n: int) -> str:
 def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     f = ctx['data_file']
     raw = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else {}
-    if raw.get('enabled', True) is False or not raw.get('akce'):
+    if raw.get('enabled', True) is False or not (raw.get('akce') or raw.get('ics')):
         return False
     nazvy = []
     for p in ('mista.json', 'assets/dominanty.json'):
@@ -78,10 +86,16 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     najdi = lokator(raw.get('mista'), _adresy(), nazvy)
     dnes = dt.date.today()
     od_ok, do_ok = dnes.isoformat(), (dnes + dt.timedelta(days=MAX_DNU)).isoformat()
-    out, bez = [], set()
-    for a in raw['akce']:
+    out, mista, bez = [], {}, set()
+    for a in raw.get('akce') or []:
         if not (isinstance(a, dict) and a.get('nazev') and re.match(r'\d{4}-\d{2}-\d{2}', str(a.get('od', '')))):
             continue
+        if a.get('misto') and klic(a['misto']) not in mista:   # polohy i pro akce mimo výřez: živý kalendář je použije
+            q = najdi(a['misto'])
+            if q:
+                mista[klic(a['misto'])] = [round(q[0], 6), round(q[1], 6)]
+            else:
+                bez.add(a['misto'])
         if str(a.get('do') or a['od'])[:10] < od_ok or a['od'][:10] > do_ok:
             continue
         b = {'nazev': _orez(a['nazev'], 90), 'od': str(a['od'])[:16]}
@@ -91,11 +105,6 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
             b['cely_den'] = True
         if a.get('misto'):
             b['misto'] = _orez(a['misto'], 90)
-            q = najdi(a['misto'])
-            if q:
-                b['q'] = [round(q[0], 6), round(q[1], 6)]
-            else:
-                bez.add(a['misto'])
         if a.get('popis'):
             b['popis'] = _orez(a['popis'], 220)
         if str(a.get('url', '')).startswith('https://'):   # cizí data: jen https, žádné javascript:
@@ -103,14 +112,18 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
         out.append(b)
     for m in sorted(bez):
         print(f'  akce: místo bez polohy (doplň "mista" v akce.json): {m}')
-    if not out:
+    ics = raw.get('ics') if str(raw.get('ics', '')).startswith('https://') else None
+    if ics:   # pro živého prostředníka functions/api/akce.js: adresa kalendáře z mapy, ne z dotazu
+        d = Path(ctx['site_dir']) / 'doplnky' / 'akce'
+        d.mkdir(parents=True, exist_ok=True)
+        (d / 'zdroj.json').write_text(json.dumps({'ics': ics}), encoding='utf-8')
+    if not out and not ics:
         return False
     zdroj = raw.get('zdroj') if isinstance(raw.get('zdroj'), dict) else {}
     zdroj = {k: v for k, v in {'text': _orez(zdroj.get('text'), 80), 'url': zdroj.get('url')}.items() if v}
     if not str(zdroj.get('url', 'https://')).startswith('https://'):
         zdroj.pop('url')
-    return {'akce': out, **({'zdroj': zdroj} if zdroj else {}), **({'stazeno': raw['stazeno']} if raw.get('stazeno') else {})}
-
+    return {'akce': out, 'mista': mista, 'zivy': bool(ics), **({'zdroj': zdroj} if zdroj else {})}
 
 if __name__ == '__main__':
     adr = [{'ulice': 'Valdštejnská', 'cislo': '183', 'cast': 'Doksy', 'q': (50.565, 14.6527)},
@@ -122,4 +135,5 @@ if __name__ == '__main__':
     assert n('Zvonička Obora, Doksy') == [50.6, 14.7]
     assert [round(v, 4) for v in n('Zbyny, Zbyny')] == [50.555, 14.615]
     assert n('Divadlo ZUŠ Doksy, Doksy') is None   # samotné město ani krátký název nestačí
+    assert klic('Zámek Doksy,  Rytířský sál, Valdštejnská 183') == 'zámek doksy'
     print('akce hook OK')
