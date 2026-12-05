@@ -12,6 +12,7 @@
   const POLOVINA = 4.0;                                // m od osy trati, kde končí silnice (dál je tráva)
   // ---- fyzika: pevný krok 1/240 s, arkádový model s příčným skluzem (zadní náprava drží, nebo klouže)
   const G = 9.81, KROK = 1 / 240, HMOTNOST = 1390, MOMENT_Z = 2050;   // hmotnost (kg) a moment setrvačnosti kolem svislé osy (nárazy roztáčejí auto)
+  const ZPET = 4.2;                                    // nejvyšší rychlost couvání (m/s, ~15 km/h)
   const STUPNE = [15, 23, 31, 39, 47.5];               // rychlost (m/s) na omezovači v 1.–5. stupni (nejvýš 171 km/h)
   const SILA = 400 * 0.9 * 785.4, CDA = 0.85;          // síla na kolech = tah × SILA / rychlost stupně; odpor vzduchu 0,6·CDA·u²
   const REJD = 0.24, BOK = 1.8, DRZ = 14, BRZDY = 1.4, TAH = 0.9;   // křivost plného rejdu (1/m), zatáčení a srovnání skluzu, brzdy a rozjezd (násobek mu·g)
@@ -29,7 +30,7 @@
   // jeden krok: c {x, y, h, vx, vy, r (stáčení), n (rychlostní stupeň)}, k {gas, brake, hb, steer −1 vlevo … 1 vpravo}, p z povrch(), sk sklon terénu po směru jízdy (+ do kopce),
   // zg výška terénu pod autem (m; bez ní se nepočítá vzduch). Převodovka je automat: stupeň má rychlostní strop (STUPNE), nahoru za 96 % stropu, dolů pod 78 % nižšího.
   // Rychlost se rozloží na podélnou u a příčnou w. Stáčení je nejvýš REJD·v (rejd) a BOK·mu·g/v (přilnavost); boční skluz w se srovnává
-  // rychlostí DRZ, ruční brzda ji sníží (zadek se uvolní a auto se smýká), po povolení se auto samo vyrovná. Couvat nejde. Přes hřbet silnice auto
+  // rychlostí DRZ, ruční brzda ji sníží (zadek se uvolní a auto se smýká), po povolení se auto samo vyrovná. Brzda držená ve stoje couvá (ZPET). Přes hřbet silnice auto
   // vyletí (c.z nad terénem zg): ve vzduchu nejede, nebrzdí ani nezatáčí, dopad ho zbrzdí (c.dopad = síla).
   function krok(c, k, dt, p, sk = 0, zg) {
     if (c.nr === undefined) { c.n = c.n || 1; c.sw = 0; c.r = c.r || 0; c.nr = 0.15; c.z = null; c.vz = 0; c.let = 0; }
@@ -51,33 +52,42 @@
     const vzduch = c.z !== null && zg !== undefined && c.z - zg > 0.3;
     if (vzduch) c.let += dt;
     c.vzduch = vzduch ? (c.vzduch || 0) + dt : 0;
-    // převodovka
-    c.sw = Math.max(0, c.sw - dt);
-    const V = STUPNE, nr = u / V[c.n - 1];
-    if (c.sw <= 0) {
-      if (c.n < 5 && nr > (k.gas ? 0.965 : 1.05)) { c.n++; c.sw = 0.06; } else if (c.n > 1 && u / V[c.n - 2] < 0.78) { c.n--; c.sw = 0.09; }
+    // pedály: brzda za jízdy brzdí, držená skoro ve stoje couvá (nejvýš ZPET m/s); při couvání plyn brzdí a po zastavení jede dopředu (k.stop: jen brzdí, třeba v cíli)
+    let gas = !!k.gas, brake = !!k.brake, zpet = false;
+    if (!k.stop) {
+      if (u < -0.5) { zpet = true; [gas, brake] = [brake, gas]; } else if (u <= 0.5 && brake && !gas) { zpet = true; gas = true; brake = false; }
     }
-    c.nr += (stlac(Math.max(nr, k.gas ? (c.n === 1 ? 0.5 : 0) + 0.15 : 0.15), 0.12, 1) - c.nr) * Math.min(1, dt * 14);
+    c.zpet = zpet;
+    // převodovka (couvání: zpátečka R)
+    c.sw = Math.max(0, c.sw - dt);
+    const V = STUPNE, nr = Math.max(0, u) / V[c.n - 1];
+    if (!zpet && c.sw <= 0) {
+      if (c.n < 5 && nr > (gas ? 0.965 : 1.05)) { c.n++; c.sw = 0.06; } else if (c.n > 1 && Math.max(0, u) / V[c.n - 2] < 0.78) { c.n--; c.sw = 0.09; }
+    }
+    c.nr += (stlac(zpet ? 0.3 : Math.max(nr, gas ? (c.n === 1 ? 0.5 : 0) + 0.15 : 0.15), 0.12, 1) - c.nr) * Math.min(1, dt * 14);
     c.rpm = 900 + 6500 * c.nr;
     let Fd = 0;
-    if (c.sw <= 0 && k.gas) Fd = tah(c.n === 1 ? Math.max(nr, 0.45) : nr) * SILA / V[c.n - 1];
-    let a = 0;
+    if (zpet) { if (gas && u > -ZPET) Fd = -4200; }
+    else if (c.sw <= 0 && gas) Fd = tah(c.n === 1 ? Math.max(nr, 0.45) : nr) * SILA / V[c.n - 1];
+    let a = 0, odpor = 0;                              // a = hnací síla a svah (se znaménkem), odpor jen zpomaluje (nikdy neotočí směr jízdy)
     if (!vzduch) {
       const maxT = TAH * mg * HMOTNOST;                // tah nejvýš tolik, kolik kola přenesou (ruční brzda zadní náprava polovinu)
       a = stlac(Fd * (hb ? 0.5 : 1), -maxT, maxT) / HMOTNOST;
-      if (!k.gas && u > 1) a -= (0.03 + 0.05 * nr) * G;   // brzdění motorem
+      if (!gas && u > 1) odpor += (0.03 + 0.05 * nr) * G;   // brzdění motorem
       const sl = stlac(sk, -0.22, 0.22);
       a -= G * sl / Math.sqrt(1 + sl * sl);            // kopec zpomaluje, svah zrychluje (silnice nemá víc než ~20 %, strmější je zlom v datech)
-      a -= p.crr * G * Math.min(1, u / 0.5) + p.k2 * u * u / HMOTNOST + ((k.brake ? BRZDY * mg : 0) + (hb ? 0.45 * mg : 0));
+      odpor += p.crr * G * Math.min(1, Math.abs(u) / 0.5) + p.k2 * u * u / HMOTNOST + ((brake ? BRZDY * mg : 0) + (hb ? 0.45 * mg : 0));
     }
-    a -= 0.6 * CDA * u * u / HMOTNOST;
-    u = Math.max(0, u + a * dt);
-    // stáčení: v malé rychlosti ho omezuje rejd (křivost REJD, poloměr ~4 m), nahoře přilnavost BOK·mu·g/v; ruční brzda pustí víc (smyk).
+    odpor += 0.6 * CDA * u * u / HMOTNOST;
+    u += a * dt;
+    u = Math.abs(u) <= odpor * dt ? 0 : u - Math.sign(u) * odpor * dt;
+    if (Math.abs(u) < 0.35 && !gas && !vzduch) { u = 0; w = 0; c.r = 0; }   // stojící auto drží na místě (i ve svahu), dokud řidič nepřidá
+    // stáčení: v malé rychlosti ho omezuje rejd (křivost REJD, poloměr ~4 m), nahoře přilnavost BOK·mu·g/v; ruční brzda pustí víc (smyk), couvající auto zatáčí opačně.
     // Zatáčka na hraně přilnavosti auto přibrzďuje (dře gumy).
-    const rk = REJD * u, rg = BOK * mg / Math.max(u, 1), rMax = hb ? Math.min(rk * 1.3, 2.6) : Math.min(rk, rg);
+    const ua = Math.abs(u), rk = REJD * ua, rg = BOK * mg / Math.max(ua, 1), rMax = hb ? Math.min(rk * 1.3, 2.6) : Math.min(rk, rg);
     if (!vzduch) {
-      c.r += (-k.steer * rMax - c.r) * Math.min(1, 10 * dt);
-      if (rk > rg && !hb) u = Math.max(0, u - 4 * k.steer * k.steer * (1 - rg / rk) * dt);
+      c.r += (-k.steer * rMax * (u < 0 ? -1 : 1) - c.r) * Math.min(1, 10 * dt);
+      if (rk > rg && !hb) u -= Math.sign(u) * Math.min(ua, 4 * k.steer * k.steer * (1 - rg / rk) * dt);
     } else c.r *= 1 - 0.3 * dt;
     const dh = c.r * dt, co = Math.cos(dh), si = Math.sin(dh);
     c.h += dh;
@@ -294,9 +304,19 @@
     volant.addEventListener('pointerdown', (e) => { e.preventDefault(); if (wId !== null) return; wId = e.pointerId; try { volant.setPointerCapture(wId); } catch {} volantX(e); });
     volant.addEventListener('pointermove', (e) => { if (e.pointerId === wId) volantX(e); });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) volant.addEventListener(ev, (e) => { if (e.pointerId === wId) { wId = null; wVal = null; } });
-    const info = E('div', `display:grid;justify-items:center;gap:1px;padding:3px 8px;${BOX};width:128px;font-size:.7rem;line-height:1.15`); info.className = 'rl-info';
-    info.innerHTML = '<div><b style="font-size:1.05rem;font-weight:600">0</b> km/h</div><div style="width:100%;height:6px;background:#141a28;border:1px solid #3a4762;position:relative"><i style="position:absolute;left:0;top:0;bottom:0;background:#d4a64a;width:0"></i></div><div class="rl-cas" style="font-variant-numeric:tabular-nums">0:00.0</div>';
-    const [rN, rB, rCas] = [info.querySelector('b'), info.querySelector('i'), info.querySelector('.rl-cas')];
+    // přístroje: budík 0–200 km/h (ručička, po obvodu otáčky, uprostřed rychlost a stupeň) a vedle něj čas, kontrola, odstup proti přízraku a postup po trati
+    const DILKY = Array.from({ length: 11 }, (_, i) => {
+      const ang = (-135 + 27 * i) * Math.PI / 180, bod = (r) => [(100 + r * Math.sin(ang)).toFixed(1), (100 - r * Math.cos(ang)).toFixed(1)], [x1, y1] = bod(84), [x2, y2] = bod(i % 2 ? 74 : 68);
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${i % 2 ? '#7d8aa3' : '#e8ecf4'}" stroke-width="${i % 2 ? 4 : 6}"/>`;
+    }).join('');
+    const info = E('div', `display:flex;align-items:center;gap:6px;padding:2px 6px;${BOX};width:190px;font-size:.7rem;line-height:1.2`); info.className = 'rl-info';
+    info.innerHTML = `<svg class="rl-bud" viewBox="0 0 200 200" width="60" height="60" aria-hidden="true" style="flex:none"><circle cx="100" cy="100" r="96" fill="#141a28" stroke="#3a4762" stroke-width="6"/>`
+      + `<circle data-o cx="100" cy="100" r="90" fill="none" stroke="#6fae5a" stroke-width="9" pathLength="360" stroke-dasharray="0 360" transform="rotate(135 100 100)"/>${DILKY}`
+      + `<text data-v x="100" y="138" text-anchor="middle" font-size="46" font-weight="700" fill="#e8ecf4">0</text><text data-g x="100" y="176" text-anchor="middle" font-size="32" fill="#d4a64a">1</text>`
+      + `<line data-r x1="100" y1="112" x2="100" y2="22" stroke="#ff6a4a" stroke-width="7" stroke-linecap="round" transform="rotate(-135 100 100)"/><circle cx="100" cy="100" r="9" fill="#e8ecf4"/></svg>`
+      + `<div style="display:grid;gap:1px;min-width:0;flex:1"><div class="rl-cas" style="font-size:.85rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap">0:00.0</div><div class="rl-kp" style="white-space:nowrap;color:var(--muted,#a9b3c4)"></div>`
+      + `<div class="rl-od" style="white-space:nowrap;font-weight:700;min-height:1.2em"></div><div style="height:5px;background:#141a28;border:1px solid #3a4762;position:relative"><i style="position:absolute;left:0;top:0;bottom:0;background:#d4a64a;width:0"></i></div></div>`;
+    const [rV, rG, rR, rO, rCas, rKp, rOd, rB] = ['[data-v]', '[data-g]', '[data-r]', '[data-o]', '.rl-cas', '.rl-kp', '.rl-od', 'i'].map((q) => info.querySelector(q));
     const tlac = (txt, k, title, cls) => {
       const b = E('button', 'min-height:0;height:56px;padding:0 10px;font-size:.85rem;touch-action:none;white-space:nowrap', txt); b.type = 'button'; b.className = `px-btn ${cls}`; b.title = title;
       let id = null;
@@ -305,7 +325,7 @@
       b.addEventListener('contextmenu', (e) => e.preventDefault());
       return b;
     };
-    const brzda = tlac('▼ Brzda', 'down', 'Brzda (↓)', 'rl-brzda'), plyn = tlac('▲ Plyn', 'up', 'Plyn (↑)', 'rl-plyn'), hb = tlac('Ruční brzda', 'action', 'Ruční brzda: smyk v zatáčce, jinde Start a Znovu (mezerník)', 'rl-hb');
+    const brzda = tlac('▼ Brzda', 'down', 'Brzda (↓), ve stoje couvání', 'rl-brzda'), plyn = tlac('▲ Plyn', 'up', 'Plyn (↑)', 'rl-plyn'), hb = tlac('Ruční brzda', 'action', 'Ruční brzda: smyk v zatáčce, jinde Start a Znovu (mezerník)', 'rl-hb');
     hb.style.minWidth = '132px'; hb.style.fontWeight = '700';
     const vyber = E('div', 'display:flex;align-items:center;gap:4px;font-size:.7rem'); vyber.className = 'rl-vyber';
     if (D.trate.length > 1) {
@@ -316,7 +336,7 @@
     const css = E('style'); css.textContent = `.rl-pult .px-btn.on{filter:brightness(1.3)}.rl-pult .minihra-kl{flex-basis:100%;display:flex;justify-content:center;gap:14px;padding:0}
 @media (max-width:640px){
 .rl-pult{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px!important}
-.rl-volant{grid-column:1/8;width:auto!important;height:58px!important}.rl-info{grid-column:8/13;width:auto!important}
+.rl-volant{grid-column:1/8;width:auto!important;height:64px!important}.rl-info{grid-column:8/13;width:auto!important;height:64px}
 .rl-brzda{grid-column:1/4}.rl-plyn{grid-column:4/9}.rl-hb{grid-column:9/13;min-width:0!important}.rl-vyber{grid-column:1/-1;justify-content:center}
 .rl-pult .px-btn{height:56px!important;min-width:44px;padding:0 4px!important}.rl-pult .minihra-kl{display:none}}`;
     const rst = E('button', 'min-height:44px;grid-column:1/-1;background:#8a2a22;color:#fff', '↩ Na trať (R), +5 s'); rst.type = 'button'; rst.className = 'px-btn rl-reset'; rst.hidden = true;
@@ -326,9 +346,14 @@
     const ukazPult = () => {                             // DOM jen při změně (volá se každý snímek)
       const k = hra.keys, f = st?.faze, sp = Math.round(Math.hypot(st?.c.vx || 0, st?.c.vy || 0) * 3.6), t = st ? st.t + st.pen : 0;
       rst.hidden = !(f === 'jede' && Math.abs(st.d) > 10);
-      const s = `${f}|${sp}|${st?.c.n}|${t.toFixed(1)}|${st?.steer.toFixed(1)}|${k.up}${k.down}${k.action}|${st?.k}`;
+      const rpmB = Math.round((st?.c.rpm || 900) / 150), pr = st && T ? ((st.kolo - 1) * T.L + Math.min(T.L, st.sMax)) / (T.kola * T.L) : 0, od = duch && f === 'jede' ? odstupD() : null;
+      const s = `${f}|${sp}|${st?.c.zpet ? 'R' : st?.c.n}|${rpmB}|${t.toFixed(1)}|${st?.steer.toFixed(1)}|${k.up}${k.down}${k.action}|${st?.k}|${Math.round(pr * 200)}|${od === null ? '' : od.toFixed(1)}`;
       if (s === pultSt) return; pultSt = s;
-      rN.textContent = sp; if (rN.nextSibling) rN.nextSibling.textContent = ` km/h · ${st?.c.n || 1}.`; rB.style.width = `${Math.min(100, sp / 1.3)}%`; rCas.textContent = `${fmt(t)} · ${st?.k ?? 0}/${T?.cp.length ?? 0}`;
+      const rpm = st?.c.rpm || 900;
+      rV.textContent = sp; rG.textContent = st?.c.zpet ? 'R' : st?.c.n || 1; rR.setAttribute('transform', `rotate(${-135 + 1.35 * Math.min(200, sp)} 100 100)`);
+      rO.setAttribute('stroke-dasharray', `${Math.max(0, Math.min(270, (rpm - 900) / 6500 * 270))} 360`); rO.setAttribute('stroke', rpm > 7000 ? '#d8352a' : '#6fae5a');
+      rCas.textContent = fmt(t); rKp.textContent = `⚑ ${st?.k ?? 0}/${T?.cp.length ?? 0}${T && T.kola > 1 ? ` · kolo ${st?.kolo}/${T.kola}` : ''}`; rB.style.width = `${Math.min(100, pr * 100)}%`;
+      rOd.textContent = od === null ? '' : `${od > 0 ? '+' : '−'}${Math.abs(od).toFixed(1)} s`; rOd.style.color = od === null ? '' : od > 0 ? '#e0705f' : '#6fae5a';
       volG.setAttribute('transform', `rotate(${Math.round((st?.steer || 0) * 100)})`);
       brzda.classList.toggle('on', k.down); plyn.classList.toggle('on', k.up); hb.classList.toggle('on', k.action);
       hb.textContent = f === 'priprava' ? '▶ Start' : f === 'cil' ? '↺ Znovu' : f === 'odpocet' ? '…' : 'Ruční brzda'; vyber.hidden = f !== 'priprava' && f !== 'cil';
@@ -400,7 +425,7 @@
       st.pov = Math.abs(n.d) > POLOVINA ? 't' : T.pov[n.i];
       const p = povrch(st.pov, env.season, env.weather);
       if (jede || st.faze === 'cil') {
-        const kk = { gas: jede && k.up, brake: st.faze === 'cil' || k.down, hb: jede && k.action, steer: jede ? st.steer : 0 };
+        const kk = { gas: jede && k.up, brake: st.faze === 'cil' || k.down, stop: st.faze === 'cil', hb: jede && k.action, steer: jede ? st.steer : 0 };
         const fx = Math.cos(c.h), fy = Math.sin(c.h), sk = (gz(c.x + fx * 3, c.y + fy * 3) - gz(c.x - fx * 3, c.y - fy * 3)) / 6;
         st.acc += dt;
         for (let q = 0; st.acc >= KROK && q < 10; q++, st.acc -= KROK) {            // pevný krok fyziky, zbytek času se přenáší
@@ -590,8 +615,9 @@
       const mob = view.cw < 640, sirka = mob ? ((view.cw > view.ch ? 45 : 33) + st.cv * 0.7) * view.cw / Math.min(view.cw, view.ch) : 100 + st.cv * 1.3;   // šířka záběru v metrech
       api.panTo(ix + (Math.random() - 0.5) * tres, iy + panelH / 2 / sx + (Math.random() - 0.5) * tres, hra.zoomM(sirka * 0.45 / 420, dt), false);   // na telefonu panel zakrývá spodek obrazovky: auto výš nad něj
     }
+    const odstupD = () => (st.t - duchCas(duch, (st.kolo - 1) * T.S[T.S.length - 1] + st.sMax));
     const odstup = () => {                                // živý odstup proti přízraku: + jsem pozadu, − vedu
-      const g = (st.kolo - 1) * T.S[T.S.length - 1] + st.sMax, d = st.t - duchCas(duch, g);
+      const d = odstupD();
       return `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(1)} s`;
     };
     api.onFrame((ctx, view) => {

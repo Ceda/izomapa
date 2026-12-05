@@ -20,9 +20,20 @@ jed(c, { gas: true }, A, 40); assert(c.u > 45 && c.u < 70 && c.n === 5, `nejvyš
 const zrych = (p) => jed(nove(), { gas: true }, p, 3).u;
 assert(zrych(A) > zrych(K) && zrych(K) > zrych(S) && zrych(S) > zrych(T), 'zrychlení podle přilnavosti');
 // brzda: zastaví a necouvá; brzdná dráha z 25 m/s je na asfaltu kratší než na šotolině a ta kratší než na trávě
-const draha = (p) => { const q = nove({ vx: 25, u: 25 }); jed(q, { brake: true }, p, 8); assert.equal(q.u, 0); return q.x; };
+const draha = (p) => { const q = nove({ vx: 25, u: 25 }); jed(q, { brake: true, stop: true }, p, 8); assert.equal(q.u, 0); return q.x; };
 assert(draha(A) < draha(S) && draha(S) < draha(T) && draha(A) > 14 && draha(A) < 25, `brzdná dráha ${draha(A)} ${draha(S)} ${draha(T)}`);
-c = nove({ vx: 20, u: 20 }); jed(c, { brake: true }, A, 6); const x0 = c.x; jed(c, { brake: true }, A, 2); assert(c.x === x0 && c.vx === 0, 'couvá');
+c = nove({ vx: 20, u: 20 }); jed(c, { brake: true, stop: true }, A, 6); const x0 = c.x; jed(c, { brake: true, stop: true }, A, 2); assert(c.x === x0 && c.vx === 0, 'bez couvání (stop) zůstane stát');
+// couvání: brzda držená ve stoje rozjede auto dozadu (do 1 s je u < 0, nejvýš ~15 km/h), plyn při couvání nejdřív brzdí a pak jede dopředu
+c = jed(nove(), { brake: true }, A, 1); assert(c.u < -0.5 && c.u >= -4.3 && c.zpet && c.vx < 0, `couvání ${c.u}`);
+jed(c, { brake: true }, A, 4); assert(c.u >= -4.3 && c.u < -3.5, `strop couvání ${c.u}`);
+jed(c, { gas: true }, A, 0.1); assert(c.u > -3.5 && c.u < 0, `plyn brzdí couvání ${c.u}`);
+jed(c, { gas: true }, A, 3); assert(c.u > 5 && !c.zpet, `po couvání dopředu ${c.u}`);
+// couvání zatáčí opačně: vlevo (−1) zadek jde doleva, přídí se auto otáčí doprava (h klesá), vpravo naopak
+c = jed(nove(), { brake: true }, A, 1); jed(c, { brake: true, steer: -1 }, A, 1); assert(c.h < -0.1, `couvání vlevo ${c.h}`);
+c = jed(nove(), { brake: true }, A, 1); jed(c, { brake: true, steer: 1 }, A, 1); assert(c.h > 0.1, `couvání vpravo ${c.h}`);
+// brzda za jízdy brzdí a po zastavení (drží se dál) začne couvat; ve svahu stojící auto bez plynu nesjede
+c = jed(nove({ vx: 10, u: 10 }), { brake: true }, A, 4); assert(c.u < 0 && c.zpet, 'po zastavení couvá');
+c = jed(nove(), {}, A, 2, -0.15); assert(c.u === 0, 'stojí ve svahu');
 // bez plynu dojíždí (odpor, valivý odpor)
 c = jed(nove({ vx: 20, u: 20 }), {}, A, 2); assert(c.u < 20 && c.u > 17, `dojíždění ${c.u}`);
 // svah: do kopce (sk > 0) zpomalí, z kopce zrychlí
