@@ -1,0 +1,10 @@
+{
+  "id": "akce",
+  "name": "Kulturní akce",
+  "version": "1.0.0",
+  "description": "Program kulturních akcí z veřejného kalendáře iCal (nastroje/akce.py): tlačítko 🎭 s akcemi podle dnů, poloha na mapě a odkaz na oficiální stránku akce; dnešní a zítřejší akce v liště aktualit.",
+  "hook": "overlay_hook.py",
+  "scripts": ["akce.js"],
+  "styles": ["akce.css"],
+  "libs": ["aktuality"]
+}

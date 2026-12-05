@@ -1,0 +1,79 @@
+// Kulturní akce: tlačítko 🎭 v liště otevře program podle dnů (čas, místo, „Na mapě“ a „Detail ↗“ na oficiální stránku akce)
+// a do lišty aktualit dá dnešní a zítřejší akce (knihovna aktuality). Data zapéká overlay_hook.py z kalendáře iCal města.
+// Texty z cizího kalendáře jdou jen do textContent, odkazy jen https (kontroluje i hook).
+(() => {
+  const ID = 'akce', MAX_LISTA = 3;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const DEN = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long', day: 'numeric', month: 'long' });
+  const KRAT = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' });
+  const PRAHA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const ted = () => PRAHA.format(new Date()).replace(' ', 'T');            // '2026-12-05T16:20' pražský čas
+  const posun = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  const datum = (d) => new Date(d + 'T12:00:00');
+  const cas = (a) => (a.cely_den ? '' : a.od.slice(11, 16));
+  const konec = (a) => a.do || (a.cely_den ? a.od : a.od.slice(0, 10) + 'T23:59');
+
+  Izomapa.registerPlugin(ID, {
+    onInit(api) {
+      const D = api.getPluginData(ID);
+      const A = D?.akce;
+      if (!A?.length) return;
+      const naMape = (a) => { location.hash = `${location.hash.slice(1).split('@')[0]}@${a.q[0]},${a.q[1]},0.6,1`; };
+
+      // okno s programem
+      const dlg = el('dialog', 'help akce-dlg'); dlg.setAttribute('aria-labelledby', 'akceTitle');
+      const zavri = el('button', 'px-btn close', '×'); zavri.type = 'button'; zavri.setAttribute('aria-label', 'Zavřít'); zavri.addEventListener('click', () => dlg.close());
+      dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+      const polozka = (a) => {
+        const li = el('li');
+        li.append(el('span', 'nov-ikona akce-cas', a.cely_den ? '🖼' : cas(a)), el('span', 'nov-nazev', a.nazev));
+        const kde = [a.cely_den && a.do ? `do ${KRAT.format(datum(a.do))}` : '', a.misto || ''].filter(Boolean).join(' · ');
+        if (kde) li.append(el('span', 'nov-text', kde));
+        if (a.popis) li.append(el('span', 'nov-text', a.popis));
+        const r = el('span', 'akce-odkazy');
+        if (a.q) { const b = el('button', 'nov-akce', '📍 Na mapě'); b.type = 'button'; b.addEventListener('click', () => { dlg.close(); naMape(a); }); r.append(b); }
+        if (a.url) { const o = el('a', 'nov-akce', 'Detail ↗'); o.href = a.url; o.target = '_blank'; o.rel = 'noopener'; r.append(o); }
+        if (r.childElementCount) li.append(r);
+        return li;
+      };
+      const kresliOkno = () => {
+        const t = ted(), dnes = t.slice(0, 10);
+        const zbyva = A.filter((a) => konec(a) >= (a.cely_den ? dnes : t));
+        dlg.replaceChildren(zavri);
+        const h = el('h2', '', 'Kulturní akce'); h.id = 'akceTitle'; dlg.append(h);
+        const sekce = (nadpis, seznam) => { if (!seznam.length) return; dlg.append(el('h3', '', nadpis)); const ul = el('ul', 'novinky'); ul.append(...seznam.map(polozka)); dlg.append(ul); };
+        sekce('Právě probíhá', zbyva.filter((a) => a.cely_den && a.od <= dnes));
+        const dny = [...new Set(zbyva.filter((a) => !(a.cely_den && a.od <= dnes)).map((a) => a.od.slice(0, 10)))];
+        for (const d of dny) {
+          const nad = d === dnes ? 'Dnes' : d === posun(dnes, 1) ? 'Zítra' : DEN.format(datum(d));
+          sekce(nad[0].toUpperCase() + nad.slice(1), zbyva.filter((a) => a.od.slice(0, 10) === d && !(a.cely_den && a.od <= dnes)));
+        }
+        if (!zbyva.length) dlg.append(el('p', 'muted', 'Teď v kalendáři nejsou žádné další akce.'));
+        const p = el('p', 'muted', 'Program přebíráme z kalendáře pořadatelů, změny a podrobnosti ověř u akce (Detail ↗). ');
+        if (D.zdroj?.text) { const z = D.zdroj.url ? el('a', '', D.zdroj.text) : el('span', '', D.zdroj.text); if (D.zdroj.url) { z.href = D.zdroj.url; z.target = '_blank'; z.rel = 'noopener'; } p.append('Zdroj: ', z, '.'); }
+        dlg.append(p);
+      };
+      const otevri = () => { kresliOkno(); if (!dlg.open) dlg.showModal(); };
+      document.body.append(dlg);
+
+      const btn = el('button', 'px-btn', '🎭'); btn.type = 'button'; btn.title = 'Kulturní akce: co se kde koná'; btn.setAttribute('aria-label', 'Kulturní akce');
+      btn.addEventListener('click', otevri); btn.dataset.poradi = 94; api.getUiSlot('sidebar-tabs')?.appendChild(btn);
+
+      // lišta aktualit: dnešní a zítřejší akce s časem, text stálý celý den (× lištu skryje podle textu)
+      const lista = () => {
+        const akt = Izomapa.getLib('aktuality');
+        if (!akt) return;
+        const dnes = ted().slice(0, 10);
+        for (const [kl, den, slovo] of [['akce-dnes', dnes, 'Dnes'], ['akce-zitra', posun(dnes, 1), 'Zítra']]) {
+          const S = A.filter((a) => !a.cely_den && a.od.slice(0, 10) === den);
+          if (!S.length) { akt.nastav(kl, null); continue; }
+          const odkazy = S.slice(0, MAX_LISTA).map((a) => ({ text: `${cas(a)} ${a.nazev}`, klik: () => (a.q ? naMape(a) : otevri()) }));
+          if (S.length > MAX_LISTA) odkazy.push({ text: `+ ${S.length - MAX_LISTA} další`, klik: otevri });
+          akt.nastav(kl, { ikona: '🎭', text: `${slovo} v okolí:`, odkazy });
+        }
+      };
+      lista();
+      this.konec = clearInterval.bind(null, setInterval(lista, 10 * 60000));   // o půlnoci se přepne den
+    },
+  });
+})();
