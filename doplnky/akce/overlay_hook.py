@@ -13,13 +13,16 @@ nové místo, které build ještě neznal, je bez „Na mapě“. Akce, které s
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
 from statistics import median
 from typing import Any
 
-MAX_DNU = 120   # dál dopředu se akce do mapy nedávají (prohlížeč je nepotřebuje a overlay.json neroste)
+MAX_DNU = 120
+SCENY = {'krampus'}   # akce_scena.js; "sceny": [{vzor (regex názvu akce), typ, q?: [lat, lon] volné místo, r?, krampusu?, divaku?}]   # dál dopředu se akce do mapy nedávají (prohlížeč je nepotřebuje a overlay.json neroste)
 
 
 def _norm(s: str) -> str:
@@ -113,17 +116,30 @@ def build_overlay(ctx: dict[str, Any]) -> dict[str, Any] | bool:
     for m in sorted(bez):
         print(f'  akce: místo bez polohy (doplň "mista" v akce.json): {m}')
     ics = raw.get('ics') if str(raw.get('ics', '')).startswith('https://') else None
+    d = Path(ctx['site_dir']) / 'doplnky' / 'akce'
+    d.mkdir(parents=True, exist_ok=True)
     if ics:   # pro živého prostředníka functions/api/akce.js: adresa kalendáře z mapy, ne z dotazu
-        d = Path(ctx['site_dir']) / 'doplnky' / 'akce'
-        d.mkdir(parents=True, exist_ok=True)
         (d / 'zdroj.json').write_text(json.dumps({'ics': ics}), encoding='utf-8')
+    sc = Path(__file__).with_name('akce_scena.js')   # scény (čertovská show) stáhne akce.js jen v době akce
+    shutil.copyfile(sc, d / sc.name)
+    sceny = []
+    for x in raw.get('sceny') or [{'vzor': 'čert|krampus', 'typ': 'krampus'}]:
+        if not (isinstance(x, dict) and x.get('typ') in SCENY and x.get('vzor')):
+            continue
+        y = {'vzor': _orez(x['vzor'], 80), 'typ': x['typ']}
+        if isinstance(x.get('q'), list) and len(x['q']) == 2:
+            y['q'] = [float(x['q'][0]), float(x['q'][1])]
+        for k in ('r', 'krampusu', 'divaku'):
+            if isinstance(x.get(k), (int, float)):
+                y[k] = max(1, min(int(x[k]), 200))
+        sceny.append(y)
     if not out and not ics:
         return False
     zdroj = raw.get('zdroj') if isinstance(raw.get('zdroj'), dict) else {}
     zdroj = {k: v for k, v in {'text': _orez(zdroj.get('text'), 80), 'url': zdroj.get('url')}.items() if v}
     if not str(zdroj.get('url', 'https://')).startswith('https://'):
         zdroj.pop('url')
-    return {'akce': out, 'mista': mista, 'zivy': bool(ics), **({'zdroj': zdroj} if zdroj else {})}
+    return {'akce': out, 'mista': mista, 'zivy': bool(ics), 'sceny': sceny, 'otisk': hashlib.md5(sc.read_bytes()).hexdigest()[:8], **({'zdroj': zdroj} if zdroj else {})}
 
 if __name__ == '__main__':
     adr = [{'ulice': 'Valdštejnská', 'cislo': '183', 'cast': 'Doksy', 'q': (50.565, 14.6527)},

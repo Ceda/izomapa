@@ -85,8 +85,32 @@
           .catch(() => {})
           .finally(lista);
       };
-      lista(); obnov();
-      this.konec = clearInterval.bind(null, setInterval(obnov, 10 * 60000));   // nové akce a o půlnoci nový den
+      // scény k probíhajícím akcím (čertovská show…): kreslení se stáhne, až nějaká akce běží (15 min před začátkem až do konce,
+      // bez konce 2 h). ?krampus=1 pustí scénu hned u první odpovídající akce. Pražský čas jako naivní UTC, jen na porovnání.
+      const TEST = new URLSearchParams(location.search).get('krampus') === '1';
+      let scena = null;
+      const sceny = () => {
+        const nyni = Date.parse(ted() + 'Z'), out = [];
+        for (const c of D.sceny || []) {
+          let re; try { re = new RegExp(c.vzor, 'i'); } catch { continue; }
+          for (const a of A) {
+            const od = Date.parse(a.od + (a.cely_den ? 'T00:00Z' : 'Z')), dok = a.do ? Date.parse(a.do + (a.cely_den ? 'T23:59Z' : 'Z')) : od + 2 * 3600e3;
+            const q = c.q || a.q;
+            if (!re.test(a.nazev) || !q || !(TEST || (nyni >= od - 15 * 60e3 && nyni <= dok))) continue;
+            out.push({ ...c, q, nazev: a.nazev, url: a.url });
+            if (TEST) break;
+          }
+        }
+        if (!out.length && !scena) return;
+        (scena || (scena = new Promise((ok) => {
+          const s = document.createElement('script'); s.src = `doplnky/${ID}/akce_scena.js?${D.otisk || ''}`;
+          s.onload = () => { const l = Izomapa.getLib('akce_scena'); l?.start(api); ok(l); }; s.onerror = () => ok(null);
+          document.head.append(s);
+        }))).then((l) => l?.nastav(out));
+      };
+      lista(); obnov(); sceny();
+      const t1 = setInterval(obnov, 10 * 60000), t2 = setInterval(sceny, 60000);   // nové akce a o půlnoci nový den; scény po minutě
+      this.konec = () => { clearInterval(t1); clearInterval(t2); };
     },
   });
 })();
