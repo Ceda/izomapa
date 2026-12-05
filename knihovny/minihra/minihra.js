@@ -189,7 +189,7 @@
       active: false, keys,
       start() {
         if (hra.active || (o.dostupna && !o.dostupna())) return;
-        current?.stop(); current = hra; hra.active = true;
+        current?.stop(); current = hra; hra.active = true; document.querySelector?.('.pruvodce-nabidka')?.remove();
         menuBtn?.setAttribute('aria-pressed', 'true'); panel.hidden = false; document.body.classList.add('minihra-hraje'); hra.hud(''); hra.hint(o.napoveda || '');
         const e = api.getEnvironment?.() || {};             // hra na ledu (o.led): při otevřené vodě v zimě si led vynutí jen po dobu hry
         if ((hra.vratJezero = !!o.led && e.season === 'winter' && e.led === false)) api.setEnvironment({ hraJezero: 'led' });

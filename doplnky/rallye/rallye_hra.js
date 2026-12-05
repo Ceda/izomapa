@@ -77,7 +77,7 @@
     const rekKlic = (id) => `izomapa-minihra-rallye-${id}`;
     const rekord = (id) => { try { const v = +localStorage.getItem(rekKlic(id)); return v > 0 ? v : null; } catch { return null; } };
     const rekordZapis = (id, t) => { const r = rekord(id); if (r === null || t < r) try { localStorage.setItem(rekKlic(id), String(t)); } catch {} };
-    if (new URLSearchParams(location.search).get('hra') === ID) window.izoRallye = () => ({ st, T });   // zkoušení: stav hry (jde i měnit)
+    if (new URLSearchParams(location.search).get('hra') === ID) window.izoRallye = () => ({ st, T, api });   // zkoušení: stav hry (jde i měnit)
 
     const hra = api.getLib('minihra').create(api, {
       id: ID, ikona: '🏁', nazev: 'Rallye', napoveda: 'Šipky řídí, ↑ plyn, ↓ brzda, mezerník ruční brzda (smyk v hajpinách). Esc konec.',
@@ -100,7 +100,7 @@
       if (!T.S) {
         T.S = [0]; for (let i = 1; i < T.xy.length; i++) T.S.push(T.S[i - 1] + Math.hypot(T.xy[i][0] - T.xy[i - 1][0], T.xy[i][1] - T.xy[i - 1][1]));
         const k = T.S[T.S.length - 1] / T.L; T.cp = T.cp.map((q) => q * k);   // vzorky po 5 m zkracují zatáčky: kontroly na délku lomené čáry, cíl na posledním vzorku
-        T.z = T.xy.map(([x, y]) => gz(x, y)); T.B = budovy(T.budovy);
+        T.z = T.xy.map(([x, y]) => gz(x, y)); T.oc = new Int8Array(T.xy.length).fill(-1); T.B = budovy(T.budovy);
       }
       const n = najdi(T, T.xy[0][0], T.xy[0][1], 0);
       rek = rekord(T.id);
@@ -144,7 +144,7 @@
     hb.style.minWidth = '132px'; hb.style.fontWeight = '700';
     const vyber = E('div', 'display:flex;align-items:center;gap:4px;font-size:.7rem'); vyber.className = 'rl-vyber';
     if (D.trate.length > 1) {
-      for (const [txt, d] of [['◀', -1], ['▶', 1]]) { const b = E('button', 'min-height:44px;min-width:44px', txt); b.type = 'button'; b.className = 'px-btn'; b.setAttribute('aria-label', d < 0 ? 'Předchozí trať' : 'Další trať'); b.addEventListener('click', () => { if (st?.faze === 'priprava') nastav((T.idx + d + TR.length) % TR.length); }); vyber.append(b); }
+      for (const [txt, d] of [['◀', -1], ['▶', 1]]) { const b = E('button', 'min-height:44px;min-width:44px', txt); b.type = 'button'; b.className = 'px-btn'; b.setAttribute('aria-label', d < 0 ? 'Předchozí trať' : 'Další trať'); b.addEventListener('click', () => { if (st?.faze === 'priprava' || st?.faze === 'cil') nastav((T.idx + d + TR.length) % TR.length); }); vyber.append(b); }
       vyber.insertBefore(E('span', 'max-width:110px', ''), vyber.lastChild);
     } else vyber.hidden = true;
     const css = E('style'); css.textContent = `.rl-pult .px-btn.on{filter:brightness(1.3)}.rl-pult .minihra-kl{flex-basis:100%;display:flex;justify-content:center;gap:14px;padding:0}
@@ -162,8 +162,8 @@
       rN.textContent = sp; rB.style.width = `${Math.min(100, sp / 1.3)}%`; rCas.textContent = `${fmt(t)} · ${st?.k ?? 0}/${T?.cp.length ?? 0}`;
       volG.setAttribute('transform', `rotate(${Math.round((st?.steer || 0) * 100)})`);
       brzda.classList.toggle('on', k.down); plyn.classList.toggle('on', k.up); hb.classList.toggle('on', k.action);
-      hb.textContent = f === 'priprava' ? '▶ Start' : f === 'cil' ? '↺ Znovu' : f === 'odpocet' ? '…' : 'Ruční brzda'; vyber.hidden = D.trate.length < 2 || f !== 'priprava';
-      if (T && f === 'priprava' && D.trate.length > 1) vyber.querySelector('span').textContent = T.nazev;
+      hb.textContent = f === 'priprava' ? '▶ Start' : f === 'cil' ? '↺ Znovu' : f === 'odpocet' ? '…' : 'Ruční brzda'; vyber.hidden = D.trate.length < 2 || (f !== 'priprava' && f !== 'cil');
+      if (T && (f === 'priprava' || f === 'cil') && D.trate.length > 1) vyber.querySelector('span').textContent = T.nazev;
     };
 
     // ---- auto: skříň z kvádrů promítnutých do mapy (jako vozidla), 32 směrů; bílé s modročervenými pruhy a číslem 7 na střeše
@@ -206,7 +206,14 @@
         if ((x > 0 && solid[i - 1]) || (x < cw - 1 && solid[i + 1]) || (y > 0 && solid[i - cw]) || (y < chh - 1 && solid[i + cw])) d.set([27, 28, 34, 255], i * 4);
       }
       g.putImageData(im, 0, 0);
-      const spr = { c: cv, x0, y0 }; SPR.set(dir, spr); return spr;
+      const ov = document.createElement('canvas'); ov.width = cw; ov.height = chh;   // tenká světlá silueta (bez výplně) pro auto za domem
+      const og = ov.getContext('2d'), oi = og.createImageData(cw, chh), sil = (i) => d[i * 4 + 3] > 0;
+      for (let y = 0; y < chh; y++) for (let x = 0; x < cw; x++) {
+        const i = y * cw + x;
+        if (sil(i) && ((x === 0 || !sil(i - 1)) || (x === cw - 1 || !sil(i + 1)) || (y === 0 || !sil(i - cw)) || (y === chh - 1 || !sil(i + cw)))) oi.data.set([255, 236, 150, 255], i * 4);
+      }
+      og.putImageData(oi, 0, 0);
+      const spr = { c: cv, o: ov, x0, y0 }; SPR.set(dir, spr); return spr;
     }
 
     // ---- krok hry
@@ -265,10 +272,24 @@
 
     // ---- kreslení
     const ZEM = (x, y, i) => { const z = T.z[Math.min(T.z.length - 1, Math.max(0, i))]; return toImg(x, y, z); };
-    function cara(ctx, view, pts, barva, sirka) {         // čára po terénu z bodů trati
-      ctx.strokeStyle = barva; ctx.lineWidth = sirka; ctx.beginPath();
-      pts.forEach(([i], j) => { const [ix, iy] = ZEM(T.xy[i][0], T.xy[i][1], i); const X = view.ox + ix * view.sx, Y = view.oy + iy * view.sx; if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
-      ctx.stroke();
+    let ocRozpocet = 0;                                   // výpočtů zakrytí na snímek
+    const ocl = (i) => {                                  // 1 = bod trati je za budovou nebo stromem (počítá se líně a pamatuje)
+      if (T.oc[i] < 0) { if (ocRozpocet-- <= 0) return 0; T.oc[i] = api.occluded(T.xy[i][0], T.xy[i][1], T.z[i], 1, 0.3) ? 1 : 0; }
+      return T.oc[i];
+    };
+    function cara(ctx, view, pts, barva, sirka) {         // čára po terénu z bodů trati; kde ji zakrývá dům, jen slabě čárkovaně
+      let run = [], skryt = null;
+      const flush = () => {
+        if (run.length < 2) return;
+        ctx.setLineDash(skryt ? [3, 7] : []); ctx.globalAlpha = skryt ? 0.35 : 1; ctx.strokeStyle = barva; ctx.lineWidth = sirka; ctx.beginPath();
+        run.forEach(([X, Y], j) => (j ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y))); ctx.stroke();
+      };
+      for (const [i] of pts) {
+        const [ix, iy] = ZEM(T.xy[i][0], T.xy[i][1], i), q = [view.ox + ix * view.sx, view.oy + iy * view.sx], h = ocl(i);
+        if (h !== skryt) { flush(); run = run.length ? [run[run.length - 1]] : []; skryt = h; }
+        run.push(q);
+      }
+      flush(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
     const indexKontroly = (kk) => { const i = T.S.findIndex((s) => s >= T.cp[kk] - 0.1); return i < 0 ? T.xy.length - 1 : i; };
     // brána se kreslí do pomocného plátna (3 px na pixel mapy) a přes api.drawOccluded, takže ji dům nebo strom před ní zakryje
@@ -291,7 +312,7 @@
     }
     function draw(ctx, view, dt) {
       const c = st.c, sx = view.sx, z = gz(c.x, c.y), sp = Math.hypot(c.vx, c.vy);
-      ctx.save();
+      ctx.save(); ocRozpocet = 60;
       if (sx > 0.12) {
         if (st.faze === 'priprava') cara(ctx, view, T.xy.map((_, i) => [i]), 'rgba(255,210,60,.55)', Math.max(1.5, sx * 1.4));
         else { const a = Math.max(0, st.i - 2), b = Math.min(T.xy.length - 1, st.i + 50); cara(ctx, view, Array.from({ length: b - a + 1 }, (_, j) => [a + j]), 'rgba(255,255,255,.35)', Math.max(1, sx * 0.9)); }   // kousek trati před autem
@@ -309,8 +330,14 @@
           const a = Math.min(1, (view.night - 0.3) / 0.4), fx = Math.cos(c.h), fy = Math.sin(c.h), P = (s, t, h) => { const q = toImg(c.x + fx * s - fy * t, c.y + fy * s + fx * t, z + h); return [view.ox + q[0] * sx, view.oy + q[1] * sx]; };
           ctx.globalAlpha = a * 0.35; ctx.fillStyle = '#ffe7a3'; ctx.beginPath(); [P(2, -0.7, 0.5), P(20, -5, 0.1), P(20, 5, 0.1), P(2, 0.7, 0.5)].forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.fill(); ctx.globalAlpha = 1;
         }
-        ctx.globalAlpha = 0.6; ctx.shadowColor = '#ffd23c'; ctx.shadowBlur = 5; ctx.drawImage(spr.c, Math.round(view.ox + (ix + spr.x0) * sx), Math.round(view.oy + (iy + spr.y0) * sx), Math.round(spr.c.width * sx), Math.round(spr.c.height * sx)); ctx.globalAlpha = 1; ctx.shadowBlur = 0;   // za domem je auto vidět jako přízrak
-        api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, c.x, c.y, z, view);   // dům nebo strom před autem ho zakryje
+        api.drawOccluded(spr.c, ix + spr.x0, iy + spr.y0, spr.c.width, spr.c.height, c.x, c.y, z, view);   // dům nebo strom před autem ho zakryje, auto se nikdy nekreslí přes střechu
+        if (api.occluded(c.x, c.y, z, 1.6, 1.4)) {                                  // celé za domem: jen slabá silueta a špendlík nad střechou
+          const X = Math.round(view.ox + (ix + spr.x0) * sx), Y = Math.round(view.oy + (iy + spr.y0) * sx);
+          ctx.globalAlpha = 0.5; ctx.drawImage(spr.o, X, Y, Math.round(spr.c.width * sx), Math.round(spr.c.height * sx)); ctx.globalAlpha = 1;
+          const px = view.ox + ix * sx, py = view.oy + iy * sx - 26;
+          ctx.fillStyle = '#ffd23c'; ctx.strokeStyle = '#1b1c22'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py + 12); ctx.lineTo(px - 7, py); ctx.lineTo(px + 7, py); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(px, py - 5, 5, 0, 7); ctx.fill(); ctx.stroke();
+        }
         for (const q of st.castice) {                                               // prach, kouř, sníh
           const [qx, qy] = toImg(q.x, q.y, z + q.z), s = Math.max(2, sx * (1.6 + (0.5 - q.a) * 3));
           ctx.fillStyle = `${q.col}${Math.max(0, q.a).toFixed(2)})`; ctx.fillRect(Math.round(view.ox + qx * sx - s / 2), Math.round(view.oy + qy * sx - s / 2), Math.round(s), Math.round(s));
