@@ -362,7 +362,10 @@ const wallMat = mat(/* glsl */`
     }
     if (w) col = vec3(0.30, 0.38, 0.50) + (hh > 0.85 ? vec3(0.30, 0.28, 0.14) : vec3(0.0));
     if (door) col = vec3(0.52, 0.52, 0.54);
-    if (v < 0.5 && v > -50.0) col *= 0.82;
+    if (v < 0.0 && v > -50.0) {       // podezdívka pod patry (u domu na svahu odkrytá): světlý kámen s řádky kvádrů
+      col = mix(col, vec3(0.62, 0.60, 0.56), 0.75);
+      if (fract(v / 0.45) < 0.12) col *= 0.88;
+    } else if (v < 0.5 && v > -50.0) col *= 0.82;
     gl_FragColor = vec4(shade(col, n, vW), 1.0);
   }`, {}, THREE.DoubleSide);
 const roofMat = mat(/* glsl */`
@@ -541,7 +544,10 @@ function pamModely(W, R, X) {
     if (rot) wcol = [0.93, 0.91, 0.85];
     if (b.lm === 'artdeco') wcol = [0.92, 0.88, 0.78];
     const wst = b.lm === 'radnice' ? 8 : church || rot ? 4 : b.lm === 'artdeco' ? 8 : b.s;
-    const eRel = eave - b.g;
+    // dům na svahu (terén pod ním klesá o víc než 0,8 m): patra a okna od nejnižšího místa terénu (b.b je o 0,6 m níž, dům stojí v úrovni
+    // ulice pod svahem), jinak by na dolní straně byla vysoká zeď bez oken
+    const z0 = b.g - b.b - 0.6 > 0.8 ? b.b + 0.6 : b.g;
+    const eRel = eave - z0;
     let hdWall = -1;
     if (b.hd) {                       // hangár: vrata v nejdelší stěně obrácené k bodu 'face' (vnější normála CCW obrysu = (dy, -dx))
       let best = 0;
@@ -557,7 +563,7 @@ function pamModely(W, R, X) {
       const [x0, y0] = ring[i], [x1, y1] = ring[(i + 1) % ring.length];
       const len = Math.hypot(x1 - x0, y1 - y0);
       if (len < 0.05) continue;
-      let st = wst; const lo = b.b - b.g;
+      let st = wst; const lo = b.b - z0;
       if (b.hd && i === hdWall) st = 20 + Math.min(0.4, b.hd[2] / 100);          // hangár: stěna s vraty (výška vrat zakódovaná ve stylu)
       pushQuad(W, tv(x0, y0, b.b), tv(x1, y1, b.b), tv(x1, y1, eave), tv(x0, y0, eave), wcol,
         [[0, lo, len, st], [len, lo, len, st], [len, eRel, len, st]]);

@@ -1419,6 +1419,10 @@ for _, r in bld.iterrows():
         xs_, ys_ = np.array(p.exterior.coords).T
         zs = ground(xs_, ys_)
         base, gnd = float(zs.min()) - 0.6, float(zs.mean())
+        # převýšený terén (TEREN_PREVYSENI z assets/custom_prep.py): výška domu z laseru platí nad skutečným terénem, ne nad převýšeným
+        # průměrem; na svahu (dům v ulici pod skálou, na hrázi) by jinak dům vyrostl o převýšení a od ulice měl metry holé zdi
+        _k = globals().get('TEREN_PREVYSENI', 1.0)
+        if _k > 1: gnd = base + 0.6 + (gnd - base - 0.6) / _k
         if c in ('garage', 'garages', 'carport', 'shed'): style = 2
         elif c == 'apartments' or (floors and floors >= 4) or total > 11: style = 1
         elif c in ('industrial', 'warehouse', 'commercial', 'retail'): style = 3
