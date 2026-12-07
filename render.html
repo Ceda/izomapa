@@ -249,8 +249,29 @@ const wallMat = mat(/* glsl */`
     gWin = -1.0;
     bool w = false; bool door = false;
     float cell = 0.0;
+    if (v < -50.0 && st > 21.5) {     // štít dřevěné stavby: svislá prkna (štít nemá souřadnici podél zdi, prkna podle polohy ve světě)
+      if (fract((vW.x - vW.z) / 0.28) < 0.18) col *= 0.74;
+      col *= st < 22.5 ? 0.9 : 1.0;
+    }
     if (v > 0.0) {
-      if (st > 20.5) {                // hangár / hala z vlnitého plechu: svislé vlny, pás horních oken, dveře
+      if (st > 21.5) {                // dřevo: 22 roubení (vodorovné trámy, bílé vymazané spáry), 23 prkna (svislá s lištami)
+        float f = fract(v / 2.9) * 2.9;
+        bool ro = st < 22.5;
+        if (ro) {
+          float k = fract(v / 0.4);
+          col *= 0.84 + 0.24 * sin(k * 3.1416);                       // oblý trám: světlejší uprostřed
+          if (k < 0.3) col = mix(col, vec3(0.90, 0.88, 0.82), 0.85);   // spára
+          if (u < 0.25 || u > len - 0.25) col *= 0.72;                // čela trámů na nároží
+          if (v < 0.5) col = vec3(0.64, 0.62, 0.58);                  // kamenná podezdívka
+        } else {
+          if (fract(u / 0.22) < 0.2) col *= 0.72;                     // lišty mezi prkny
+          col *= 0.93 + 0.1 * hash(vec2(floor(u / 0.22), len));
+        }
+        float sp = ro ? 2.6 : 3.0, ww = ro ? 0.9 : 1.1;
+        w = win(u, len, sp, ww) > 0.5 && f > 0.95 && f < 2.05 && v > 0.6;
+        if (!w && win(u, len, sp, ww + 0.25) > 0.5 && f > 0.82 && f < 2.18 && v > 0.6) col = vec3(0.92, 0.91, 0.87);   // bílé rámy oken
+        cell = floor(v / 2.9);
+      } else if (st > 20.5) {                // hangár / hala z vlnitého plechu: svislé vlny, pás horních oken, dveře
         if (fract(u / 0.6) < 0.28) col *= 0.92;
         if (v < 0.35) col *= 0.75;
         w = v > 3.6 && v < 4.3 && fract(u / 4.0) > 0.25;
@@ -603,7 +624,7 @@ function pamModely(W, R, X) {
       pushQuad(R, c00, c10, r1, r0, rc, S);
       pushQuad(R, c11, c01, r0, r1, rc, S);
       if (b.r === 'gabled' || church) {
-        const nw = [0, -100, 1, 0];
+        const nw = [0, -100, 1, b.s === 22 || b.s === 23 ? b.s : 0];   // štít dřevěné stavby: prkna (shader)
         pushTri(W, f(-L / 2, Wd / 2, eave), f(-L / 2, -Wd / 2, eave), f(-L / 2, 0, top), wc, nw);
         pushTri(W, f(L / 2, -Wd / 2, eave), f(L / 2, Wd / 2, eave), f(L / 2, 0, top), wc, nw);
       } else {

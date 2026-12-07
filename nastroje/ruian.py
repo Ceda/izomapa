@@ -1,11 +1,12 @@
-# typy budov z RÚIAN (ČÚZK, CC BY 4.0): způsob využití a počet podlaží z veřejné služby, bez registrace, jen pro Česko
-# -> assets/ruian_budovy.json (id budovy -> [třída nebo null, podlaží nebo null]); prep.py je použije tam, kde data typ nemají
-# spouštět z kořene repa: python nastroje/ruian.py   (stahuje se po čtvercích do build/ruian/, po přerušení pokračuje)
+# typy budov z RÚIAN (ČÚZK, CC BY 4.0): způsob využití, počet podlaží a druh konstrukce z veřejné služby, bez registrace, jen pro Česko
+# -> assets/ruian_budovy.json (id budovy -> [třída nebo null, podlaží nebo null, kód druhu konstrukce, je-li]); prep.py je použije tam,
+# kde data typ nemají, a podle konstrukce dá dřevěným stavbám roubení nebo prkna (drevo_styl v prep.py)
+# spouštět z kořene repa: python nastroje/ruian.py   (stahuje se po čtvercích do build/ruian2/, po přerušení pokračuje)
 import glob, json, os, subprocess, sys, urllib.parse; sys.path.insert(0, '.')
 import geo, numpy as np, pyarrow.parquet as pq, shapely
 
 URL = 'https://ags.cuzk.gov.cz/arcgis/rest/services/RUIAN/Prohlizeci_sluzba_nad_daty_RUIAN/MapServer/3/query?'
-D = 'build/ruian/'
+D = 'build/ruian2/'                      # s druhem konstrukce (build/ruian/ byla starší keš bez něj)
 KROK = 2000
 # kód způsobu využití -> třída budovy; „jiná“ (19) a „víceúčelová“ (20) stavba o typu nic neříkají
 TRIDY = {1: 'industrial', 2: 'farm', 3: 'residential', 4: 'farm_auxiliary', 5: 'civic', 6: 'apartments', 7: 'house', 8: 'cabin', 9: 'civic',
@@ -19,7 +20,7 @@ def stahni(x0, y0, x1, y1):
     if not os.path.exists(f):
         lo0, la0 = geo.to_lonlat(x0, y0); lo1, la1 = geo.to_lonlat(x1, y1)
         q = urllib.parse.urlencode({'geometry': f'{lo0},{la0},{lo1},{la1}', 'geometryType': 'esriGeometryEnvelope', 'inSR': 4326, 'outSR': 4326,
-                                    'spatialRel': 'esriSpatialRelIntersects', 'outFields': 'kod,zpusobvyuzitikod,pocetpodlazi', 'f': 'json'})
+                                    'spatialRel': 'esriSpatialRelIntersects', 'outFields': 'kod,zpusobvyuzitikod,pocetpodlazi,druhkonstrukcekod', 'f': 'json'})
         subprocess.run(['curl', '-s', '-f', '-m', '180', '-o', f + '.tmp', URL + q], check=True)
         if 'features' not in json.load(open(f + '.tmp')): raise SystemExit(f'RÚIAN nevrátil data pro {f}')
         os.replace(f + '.tmp', f)
@@ -31,7 +32,7 @@ def trida(kod):
 
 
 def prirad(budovy, objekty):
-    """budovy: {id: polygon}, objekty: [(polygon, kód využití, podlaží)]; každé budově nejvíc překrytý objekt, aspoň z poloviny její plochy."""
+    """budovy: {id: polygon}, objekty: [(polygon, kód využití, podlaží, kód konstrukce)]; každé budově nejvíc překrytý objekt, aspoň z poloviny její plochy."""
     strom = shapely.STRtree([o[0] for o in objekty]); out = {}
     for i, p in budovy.items():
         best, kolik = None, 0.0
@@ -39,8 +40,8 @@ def prirad(budovy, objekty):
             a = shapely.area(shapely.intersection(p, objekty[j][0]))
             if a > kolik: best, kolik = j, a
         if best is None or kolik < MIN_PREKRYTI * p.area: continue
-        t, f = trida(objekty[best][1]), objekty[best][2] or None
-        if t or f: out[i] = [t, f]
+        t, f, k = trida(objekty[best][1]), objekty[best][2] or None, objekty[best][3] if len(objekty[best]) > 3 else None
+        if t or f or k: out[i] = [t, f] + ([k] if k else [])
     return out
 
 
@@ -56,7 +57,7 @@ if __name__ == '__main__':
                 if g and g.get('rings') and a['kod'] not in seen:
                     r = [[geo.to_local(lo, la) for lo, la in q] for q in g['rings']]
                     p = shapely.make_valid(shapely.Polygon(r[0], r[1:]))
-                    seen[a['kod']] = (p, a['zpusobvyuzitikod'], a['pocetpodlazi'])
+                    seen[a['kod']] = (p, a['zpusobvyuzitikod'], a['pocetpodlazi'], a.get('druhkonstrukcekod'))
             y += KROK
         x += KROK
     budovy = {}

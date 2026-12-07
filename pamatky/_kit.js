@@ -95,6 +95,21 @@ export function makeKit(H, M) {
     const B = buf(o.buf || 'X'), pts = P.map(([s, t]) => new THREE.Vector2(s, t));
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts, [])) K.tri(B, F, [...P[i], h], [...P[j], h], [...P[k], h], col, o.aw);
   };
+  // roubená stavba: stěny kolem polygonu P stylem 22 (trámy s bílými spárami ze shaderu) a čela trámů přesahující na nárožích
+  // (po 0,4 m, střídavě do obou směrů jako zámky roubení); col = barva dřeva, o.podezdivka = výška kamenné podezdívky (shader 0,5 m)
+  K.roubeni = (F, P0, h0, h1, col = K.C.drevo, o = {}) => {
+    const P = K.ccw(P0), n = P.length, C2 = K.sv(col, 0.72);
+    for (let i = 0; i < n; i++) K.zed(F, P[i], P[(i + 1) % n], h0, h1, col, 22);
+    for (let i = 0; i < n; i++) {
+      const [s, t] = P[i], [ps, pt] = P[(i + n - 1) % n], [ns, nt] = P[(i + 1) % n];
+      const d1 = Math.hypot(s - ps, t - pt) || 1, d2 = Math.hypot(ns - s, nt - t) || 1;
+      const u1 = [(s - ps) / d1, (t - pt) / d1], u2 = [(s - ns) / d2, (t - nt) / d2];   // ven z nároží podél obou stěn
+      for (let h = h0 + (o.podezdivka ?? 0.5), k = 0; h < h1 - 0.15; h += 0.4, k++) {
+        const u = k % 2 ? u1 : u2, e = 0.3;                                              // přesah čela 0,3 m
+        K.box(F.sub(s, t, Math.atan2(u[1], u[0])), -0.12, e, -0.12, 0.12, h, h + 0.3, C2);
+      }
+    }
+  };
   // hranol z polygonu: boční stěny od h0 do h1 (+ víko). o.st = styl oken ze shaderu (zdi pak jdou do bufferu W), o.vicko = barva víka
   // (false = bez víka), o.vickoBuf ('R' = jako střecha), o.zed = barva jen stěn (jinak col)
   K.hranol = (F, P0, h0, h1, col, o = {}) => {
@@ -107,7 +122,7 @@ export function makeKit(H, M) {
     if (o.vicko !== false) K.deska(F, P, h1, o.vicko || col, { buf: o.vickoBuf || o.buf || 'X', aw: o.vickoAw });
   };
   // zeď s texturou oken ze shaderu render.html (styl st: 0 rodinný dům, 1 panelák, 2 garáž, 3 hala, 4 kostel, 5 hladká, 11 činžák,
-  // 13 zámek, 14 sklo a kámen, 15 skoro plná); v = výška nad M.g. Okna, která mají být vidět zblízka, kresli raději K.okna.
+  // 13 zámek, 14 sklo a kámen, 15 skoro plná, 22 roubení, 23 prkna); v = výška nad M.g. Okna, která mají být vidět zblízka, kresli raději K.okna.
   K.zed = (F, A, B_, h0, h1, col, st = 5, du = 0) => {
     const len = Math.hypot(B_[0] - A[0], B_[1] - A[1]), C = c(col);
     const v0 = F.z + h0 - M.g, v1 = F.z + h1 - M.g, u0 = du, u1 = du + len;

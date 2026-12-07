@@ -129,7 +129,8 @@ modely je řeší přes rámce.
   barva)`, `K.pasy` (bosáž), `K.pilastry(F, A, B, [u…], w, k, h0, h1, barva)`, `K.profil(F, A, B, [[u, h]…], tl, barva)`
   (svislá deska: atika, štít, nápis), `K.stit(F, A, B, h, v, barva, 'troj'|'stupne'|'vlna'|'pul', {n, tl})`,
   `K.zed(F, A, B, h0, h1, barva, styl)` = zeď s okny ze shaderu (0 rodinný dům, 1 panelák, 3 hala, 4 kostel, 5 hladká,
-  11 činžák, 13 zámek, 14 sklo a kámen, 15 skoro plná), `K.hodiny`, `K.balustrada`, `K.sloupy`, `K.schody`, `K.socha`.
+  11 činžák, 13 zámek, 14 sklo a kámen, 15 skoro plná, 22 roubení, 23 prkna), `K.roubeni(F, P, h0, h1, barva, {podezdivka})` = roubená
+  stavba (trámy s bílými spárami a čela trámů na nárožích; štít roubenky obvykle prkenný: `K.zed(…, 23)` nebo `K.stit`), `K.hodiny`, `K.balustrada`, `K.sloupy`, `K.schody`, `K.socha`.
 - střechy (obdélník s0..s1 × t0..t1, okap h, výška v): `K.sedlo(…, {osa: 's'|'t', valba: [k0, k1] | true, presah, stit,
   tasky})`, `K.valba`, `K.mansarda(F, s0, s1, t0, t1, h, v1, k, v2, barva)`, `K.vikyr(F, s, t, a, w, d, h, v, zed, strecha)`,
   `K.strechaZDat(i, barva, {h, v, typ})` (střechy nad díly z prepu – rychlé pokrytí nepravidelného půdorysu).

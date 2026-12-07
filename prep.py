@@ -954,6 +954,19 @@ if len(bld) and UP.get('custom_bld'):                   # ručně doplněné dro
     bld = pd.concat([bld, pd.DataFrame(rows)], ignore_index=True)
 WALLS = [(232, 220, 192), (241, 234, 216), (217, 201, 163), (230, 211, 179), (214, 208, 196), (239, 230, 207),
          (216, 185, 143), (226, 196, 160), (205, 214, 206)]
+# dřevěné stavby (druh konstrukce z RÚIAN, nastroje/ruian.py): roubenky tmavě hnědé (styl 22), prkenné chaty a dřevostavby (styl 23)
+ROUBENI = [(98, 68, 46), (112, 78, 52), (86, 62, 44), (124, 88, 58), (78, 58, 44)]
+PRKNA = [(112, 80, 54), (94, 72, 52), (132, 98, 66), (84, 96, 66), (150, 112, 72), (104, 74, 50)]
+
+
+def drevo_styl(k, c, area):
+    """kód druhu konstrukce RÚIAN -> 'roubeni' | 'prkna' | None (61 = sruby a roubenky, 6 = dřevo, 42 a 62–66 dřevostavby)"""
+    if k == 61: return 'roubeni'
+    if k == 6: return 'roubeni' if c == 'house' or (c in ('', 'yes', 'residential') and area >= 50) else 'prkna'
+    if k in (42, 62, 63, 64, 65, 66): return 'prkna'
+    return None
+
+
 PANEL = [(232, 226, 208), (213, 217, 222), (236, 236, 230), (222, 224, 222), (226, 199, 154), (169, 195, 201), (238, 232, 218), (204, 210, 214)]   # sídliště hlavně bílá a světle šedá
 ROOF_P = [(168, 68, 47), (150, 60, 44), (142, 58, 42), (107, 59, 47), (74, 74, 82), (63, 74, 90), (156, 90, 60), (128, 52, 40)]
 ROOF_F = [(141, 141, 141), (122, 122, 122), (156, 154, 146), (110, 112, 116)]
@@ -1421,7 +1434,10 @@ for _, r in bld.iterrows():
                 total = max(top, med + 1); eave = max(2.2, total - roofh)
         if c == 'roof': style = 12; total = hgt if hgt and hgt < 12 else 4.5; eave = total
         if c in ('retail', 'commercial') and area > 1500 and not tenement: style = 3     # obchodní centra: pásy oken
-        pal = TEN_WALLS if style == 11 else PANEL if style == 1 else WALLS
+        # dřevěné stavby: roubení nebo prkna podle RÚIAN, ručně "drevo" v assets/upresneni.json ("roubeni" | "prkna" | false)
+        _dv = so.get('drevo', drevo_styl(_ru[2], c, area) if _ru and len(_ru) > 2 else None)
+        if _dv and not lm and not dsp and style in (0, 2) and c not in ('garage', 'garages', 'carport'): style = 22 if _dv == 'roubeni' else 23
+        pal = TEN_WALLS if style == 11 else PANEL if style == 1 else ROUBENI if style == 22 else PRKNA if style == 23 else WALLS
         wc = hexcol(r.facade_color, pal[int(h01((group_key(p.buffer(0.8)) if panel else key) + 'w') * 1000) % len(pal)])
         if style == 2: wc = (196, 190, 178)
         rp = ROOF_F if rs == 'flat' else TEN_ROOFS if tenement else ROOF_P
@@ -1490,7 +1506,7 @@ for _, r in bld.iterrows():
                         round(math.atan2(sq.y - near.y, sq.x - near.x), 4)]
             b['wc'] = (226, 212, 176); b['rc'] = (58, 66, 72); b['e'] = round(gnd + 17.5, 2)
         # komín u rodinných domů a vikýř u větších střech
-        if parts and style in (0, 1, 11) and not lm:
+        if parts and style in (0, 1, 11, 22) and not lm:
             cx, cy, a, pl, pw = max(parts, key=lambda q: q[3] * q[4])
             s_ = (h01(key + 'c') - 0.5) * pl * 0.6; t_ = (0.12 + 0.18 * h01(key + 'd')) * pw * (1 if h01(key + 'e') > 0.5 else -1)
             hx, hy = cx + math.cos(a) * s_ - math.sin(a) * t_, cy + math.sin(a) * s_ + math.cos(a) * t_
@@ -1656,7 +1672,7 @@ props['wheelie'] = []
 res_lines = [(l, w) for l, w, c, n in drive_lines if c in ('residential', 'unclassified', 'living_street', 'tertiary')]
 res_tree = shapely.STRtree([l for l, w in res_lines])
 for b in buildings:
-    if b['s'] != 0 or b.get('lm') or b.get('gh'): continue
+    if b['s'] not in (0, 22) or b.get('lm') or b.get('gh'): continue
     pg = shapely.geometry.Polygon(b['p'])
     c0 = pg.centroid
     if pg.area < 50 or h01('bin' + wkey(c0.x, c0.y)) > 0.55: continue
