@@ -2,8 +2,24 @@
   "id": "rallye",
   "name": "Rallye",
   "version": "1.0.0",
-  "description": "Minihra: rychlostní zkouška rallye po skutečných silnicích mapy (kontroly, penalizace, smyk ruční brzdou, žebříček). Kód hry se stáhne až po Hrát, ilustrační hra.",
+  "description": "Hra: rychlostní zkoušky v ulicích města. Soutěžní vůz s fyzikou podle povrchu a počasí, skutečné domy a stromy jako překážky, rozpis zatáček, přízrak soupeře, stavba vlastní trati po silnicích a sdílení odkazem. Původní verze Petr (PR #140), přepracoval Adam Klatovský.",
   "hook": "overlay_hook.py",
-  "libs": ["minihra"],
-  "scripts": ["rallye.js"]
+  "scripts": [
+    "fyzika.js",
+    "trat.js",
+    "auto.js",
+    "zvuk.js",
+    "rallye.js"
+  ],
+  "styles": [
+    "rallye.css"
+  ],
+  "kdy": "hash:rallye",
+  "defaults": {
+    "vstup": {
+      "ikona": "🏁",
+      "popis": "Rallye: rychlostní zkoušky v ulicích města"
+    },
+    "server_url": ""
+  }
 }

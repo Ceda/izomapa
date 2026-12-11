@@ -66,6 +66,7 @@
   .izomapa-slot-tabs > [data-popis]::after { content: attr(data-popis); position: absolute; left: calc(100% + 8px); top: 50%; width: max-content; max-width: 240px; padding: 6px 9px; background: var(--panel); color: var(--ink); border: 2px solid var(--edge); box-shadow: 3px 3px 0 rgba(0,0,0,.35); font: 13px/1.35 var(--body); text-align: left; white-space: normal; pointer-events: none; opacity: 0; transform: translate(-6px, -50%); transition: opacity .12s, transform .12s; z-index: 4; }
   .izomapa-slot-tabs > [data-popis]:hover::after, .izomapa-slot-tabs > [data-popis]:focus-visible::after { opacity: 1; transform: translate(0, -50%); }
 }
+.dop-vstup { font-size: 1.1rem; min-width: 40px; }   /* vstupní tlačítko doplňku na požádání ("vstup" v assets/doplnky.json) */
 .loading { position: fixed; inset: 0; display: grid; place-items: center; font-family: var(--display); color: var(--muted); z-index: 1; pointer-events: none; }
 .mbar { display: none; }
 
