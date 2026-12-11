@@ -287,6 +287,39 @@ test('server: odmítne nesmysly (nemožný čas, mezičasy, stopa, jméno, cizí
   assert.equal((await volej({}, 'top', { trat: 'namesti-1' }))[0], 501, 'bez navázaného KV server řekne, že tabulka není zapnutá');
 });
 
+test('bez manuálu a poškození jede vůz stejně (automat, přízraky a společná tabulka se nemění)', () => {
+  const a = F.novy(0, 0, 0), b = F.novy(0, 0, 0), vs = (q, t) => ({ plyn: t < 6 ? 1 : 0, brzda: t >= 6 ? 0.6 : 0, volant: Math.sin(t) * 0.5 });
+  jed(a, vs, 9, env('asfalt')); jed(b, (q, t) => ({ ...vs(q, t), man: false, posk: 0, rad: 0 }), 9, env('asfalt'));
+  assert.deepEqual(a, b);
+});
+
+test('manuální převodovka: sama nepřeřadí, na omezovači netáhne, řazení trvá 0,15 s bez tahu', () => {
+  const s = F.novy(0, 0, 0);
+  jed(s, { ...PLYN, man: true }, 8, env('asfalt'));
+  assert.equal(s.st, 1);
+  assert.ok(s.u < F.AUTO.stupne[0] * 1.01 && s.u > F.AUTO.stupne[0] * 0.9, `v jedničce nejvýš ${(s.u * 3.6).toFixed(0)} km/h`);
+  assert.ok(s.lim, 'omezovač');
+  F.krokH(s, { ...PLYN, man: true, rad: 1 }, env('asfalt'));
+  assert.equal(s.st, 2); assert.ok(s.cut > 0.14);
+  F.krokH(s, { ...PLYN, man: true, rad: 1 }, env('asfalt'));
+  assert.equal(s.st, 2, 'během řazení další řazení nejde');
+  jed(s, { ...PLYN, man: true }, 15, env('asfalt'));
+  assert.equal(s.st, 2);
+  F.krokH(s, { ...PLYN, man: true, rad: -1 }, env('asfalt')); s.cut = 0;
+  F.krokH(s, { ...PLYN, man: true, rad: -1 }, env('asfalt'));
+  assert.equal(s.st, 1, 'pod jedničku nepodřadí');
+});
+
+test('poškození: náraz do 6 m/s nic, čelní 60 km/h +0,2, nejvýš 1; rozbitý vůz je pomalejší', () => {
+  assert.equal(F.poskozeni(0, 6), 0);
+  assert.ok(Math.abs(F.poskozeni(0, 16.7) - 0.2) < 1e-9);
+  assert.equal(F.poskozeni(0.9, 40), 1);
+  const vmax = (posk) => { const s = F.novy(0, 0, 0); const t = jed(s, { ...PLYN, posk }, 20, env('asfalt'), (q) => q.u >= 27.78); jed(s, { ...PLYN, posk }, 40, env('asfalt')); return [t, s.u * 3.6]; };
+  const [t0, v0] = vmax(0), [t1, v1] = vmax(0.8);
+  assert.ok(t1 > t0 * 1.2, `0–100 za ${t0.toFixed(1)} / ${t1.toFixed(1)} s`);
+  assert.ok(v1 < v0 * 0.9, `nejvyšší rychlost ${v0.toFixed(0)} / ${v1.toFixed(0)} km/h`);
+});
+
 let chyb = 0;
 for (const [jm, fn] of testy) {
   try { await fn(); console.log('  ok  ' + jm); }

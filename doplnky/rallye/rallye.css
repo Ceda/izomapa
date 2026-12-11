@@ -64,6 +64,10 @@
 .ral-budik svg { display: block; width: 100%; height: 100%; filter: drop-shadow(4px 4px 0 rgba(0, 0, 0, .35)); }
 .ral-b-kruh { fill: rgba(29, 38, 56, .94); stroke: var(--edge); stroke-width: 4; }
 .ral-b-ot { fill: none; stroke: var(--grass); stroke-width: 6; } .ral-b-ot.cervene { stroke: var(--tile); }
+.ral-b-ot.omez { animation: ral-omez .12s steps(1) infinite; } @keyframes ral-omez { 50% { stroke: var(--lamp); } }   /* omezovač v manuálu */
+.ral-posk { position: absolute; left: 22%; right: 22%; bottom: 44px; height: 5px; background: rgba(0, 0, 0, .45); border: 1px solid var(--edge); }   /* poškození vozu */
+.ral-posk u { display: block; height: 100%; background: var(--lamp); transform-origin: left; } .ral-posk.zle u { background: var(--tile); }
+.ral-pad .ral-p-nahoru, .ral-pad .ral-p-dolu { display: none; } .ral-man .ral-pad .ral-p-nahoru, .ral-man .ral-pad .ral-p-dolu { display: block; }
 .ral-b-dilek { stroke: var(--ink); stroke-width: 2.5; } .ral-b-dilek.maly { stroke: var(--muted); stroke-width: 1.5; }
 .ral-b-cislo { fill: var(--ink); font: 700 15px var(--body); text-anchor: middle; dominant-baseline: central; }
 .ral-b-rucka { stroke: #ff6a4a; stroke-width: 4; stroke-linecap: round; } .ral-b-stred { fill: var(--ink); }
@@ -115,6 +119,9 @@ body.ral-jede .mbar, body.ral-jede .follow, body.ral-jede .panel, body.ral-jede 
   .ral-p-plyn { right: calc(env(safe-area-inset-right, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 26px); height: 96px !important; }
   .ral-p-brzda { right: calc(env(safe-area-inset-right, 0px) + 94px); bottom: calc(env(safe-area-inset-bottom, 0px) + 26px); }
   .ral-p-rucni { right: calc(env(safe-area-inset-right, 0px) + 94px); bottom: calc(env(safe-area-inset-bottom, 0px) + 100px); height: 48px !important; font-size: .85rem !important; }
+  .ral-p-nahoru { right: calc(env(safe-area-inset-right, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 128px); height: 48px !important; font-size: 1.2rem !important; }   /* řazení jen v manuálu */
+  .ral-p-dolu { right: calc(env(safe-area-inset-right, 0px) + 94px); bottom: calc(env(safe-area-inset-bottom, 0px) + 154px); height: 44px !important; font-size: 1.2rem !important; }
+  .ral-posk { bottom: 26px; height: 4px; }
   .ral-budik { right: calc(env(safe-area-inset-right, 0px) + 8px); top: calc(env(safe-area-inset-top, 0px) + 8px); bottom: auto; width: 112px; height: 112px; }   /* rychloměr nahoru vpravo: dole jsou pedály */
   .ral-budik b { font-size: 1.05rem; bottom: 9px; } .ral-budik span { display: none; } .ral-budik em { font-size: 1rem; } .ral-b-cislo { font-size: 18px; }
   .ral-cas b { font-size: 1.3rem; } .ral-rozpis { min-height: 38px; } .ral-zat b, .ral-zat i { font-size: 1.15rem; }

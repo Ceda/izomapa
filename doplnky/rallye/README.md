@@ -27,9 +27,13 @@ nová fyzika, model vozu, zvuky, trať za domy a stromy, rozpis zatáček, pří
   obrazovce, 1 nejostřejší až 6 rychlá), rychloměr. Na mobilu tlačítka dole a náhled trati z okna,
   na telefonu naležato vlastní rozložení s větším záběrem.
 - **Soupeř:** přízrak (jede plynule po vyhlazené stopě) vlastní nejlepší jízdy, se serverem nejrychlejší jízda ze společné tabulky, jinak automatický jezdec.
+- **Převodovka a poškození:** automat, nebo manuál (volba v okně, pamatuje si ji prohlížeč): E nebo Shift nahoru, Q dolů, na mobilu ▲ ▼;
+  v omezovači motor netáhne, po podřazení v rychlosti brzdí. Tvrdý náraz (od 6 m/s, čelně 60 km/h +0,2) vůz poškodí: až −40 % výkonu
+  a o 20 % nižší strop stupňů, od 0,3 kouří, od 0,4 táhne na stranu nárazu, od 0,7 motor kašle, 1 = na odpis (konec jízdy). Pruh v budíku.
+  Poškození opraví nový start, návrat na trať (R) ne. Automatický jezdec a přízraky jedou bez obojího, společná tabulka se tím nemění.
 - **Zvuk:** motor, gumy, povrch, rány. Vše vyrobené v prohlížeči (Web Audio), žádné soubory. Klávesa M nebo tlačítko ho vypne.
 
-Ovládání: šipky nebo WASD, mezerník ruční brzda, R zpět na trať (+5 s), Enter znovu od startu, M zvuk, Esc konec.
+Ovládání: šipky nebo WASD, mezerník ruční brzda, E/Shift a Q řazení v manuálu, R zpět na trať (+5 s), Enter znovu od startu, M zvuk, Esc konec.
 
 ## Zapnutí
 V `assets/doplnky.json`:

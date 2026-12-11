@@ -28,7 +28,7 @@
         li.append(el('span', 'nov-ikona', p.ikona || '✨'), el('span', 'nov-nazev', p.nazev));
         if (p.text) li.append(el('span', 'nov-text', p.text[0].toUpperCase() + p.text.slice(1)));
         if (p.odkaz) {
-          const o = p.odkaz, hra = /^\?hra=/.test(o), ven = o.startsWith('https://');
+          const o = p.odkaz, ven = o.startsWith('https://'), hra = !ven && /^\?hra=|#[a-z]/i.test(o);   // #rallye: vstup doplňku ("kdy": "hash:…")
           const a = el('a', 'nov-akce', hra ? '▶ Hrát' : ven ? 'Otevřít ↗' : '📍 Ukázat na mapě');
           a.href = o.startsWith('#') ? location.pathname + location.search + o : o.startsWith('?') ? location.pathname + o : o;
           if (ven) { a.target = '_blank'; a.rel = 'noopener'; } else if (o.startsWith('#')) a.addEventListener('click', () => dlg.close());   // posun pohledu bez načtení

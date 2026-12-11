@@ -10,7 +10,7 @@
   'use strict';
   const ID = 'rallye', RL = globalThis.__rallye || {}, F = RL.fyzika, T = RL.trat, A = RL.auto, Zv = RL.zvuk, Izomapa = window.Izomapa;
   if (!Izomapa || !F || !T || !A || !Zv) return;
-  const MIN_L = 300, MAX_L = 30000, LS = 'izo-rallye', LSD = 'izo-rallye-duch', LSJ = 'izo-rallye-jmeno', LSN = 'izo-rallye-napoveda', UM = 0.6, MIMO = 0.6;   // MIMO: po kolika vteřinách mimo trať se to hlásí      // UM: jak moc jde automatický jezdec na hranu (čas k pokoření pro začátečníka)
+  const MIN_L = 300, MAX_L = 30000, LS = 'izo-rallye', LSD = 'izo-rallye-duch', LSJ = 'izo-rallye-jmeno', LSN = 'izo-rallye-napoveda', LSP = 'izo-rallye-prevodovka', UM = 0.6, MIMO = 0.6;   // MIMO: po kolika vteřinách mimo trať se to hlásí      // UM: jak moc jde automatický jezdec na hranu (čas k pokoření pro začátečníka)
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
   const cas = (t) => { const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(2).padStart(5, '0').replace('.', ',')}`; };
   const rozdil = (d) => `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2).replace('.', ',')}`;
@@ -41,7 +41,7 @@
       const povrchXY = (x, y) => F.povrch(T.povrchV(S, x, y)[0] || 'trava', POD);
       // terén je mřížka po ~57 m se zlomy na hranách: pod vozem ho vyhladit (jinak by každý zlom byl skok; takhle skáče jen rychlý vůz přes výrazný horizont)
       const hlad = (x, y) => (2 * gz(x, y) + gz(x + 15, y) + gz(x - 15, y) + gz(x, y + 15) + gz(x, y - 15)) / 6;
-      const G = { rezim: '', trat: null, Tr: null, auto: null, K: { plyn: 0, brzda: 0, vlevo: 0, vpravo: 0, rucni: 0 }, cast: [], stopy: [], skl: 0, otres: 0 };
+      const G = { rezim: '', trat: null, Tr: null, auto: null, K: { plyn: 0, brzda: 0, vlevo: 0, vpravo: 0, rucni: 0 }, cast: [], stopy: [], skl: 0, otres: 0, man: cti(LSP) === 'man', dm: 0, ps: 0, rad: 0, mf: 0, odpis: 0 };   // man ruční převodovka, dm poškození 0–1 (drží přes R, nový start ho opraví), ps strana poškození, mf výpadek motoru, odpis odpočet do konce zničeného vozu
       // výška pod vozem: na silnici výška silnice z dat (mosty, zářezy, náspy), jinde vyhlazený terén (trat.js plocha); hráč, přízrak a automat mají každý svou
       const PL = T.plocha(S, hlad), PLD = T.plocha(S, hlad);
       const zem = (x, y) => (G.auto ? PL.zem(x, y) : hlad(x, y));
@@ -136,6 +136,7 @@
         <p class="ral-akce"><button type="button" class="px-btn ral-hl" data-r="start">Na start</button>
           <button type="button" class="px-btn ral-jen-mobil" data-r="nahled"><span aria-hidden="true">👁</span> Náhled trati</button>
           <button type="button" class="px-btn" data-r="volno">Volná jízda</button>
+          <button type="button" class="px-btn" data-r="prevodovka" aria-pressed="false" title="Převodovka: automat řadí sám, manuál řadíte vy (E nebo Shift nahoru, Q dolů)">⚙ Automat</button>
           <button type="button" class="px-btn" data-r="stavet">Postavit vlastní trať</button>
           <button type="button" class="px-btn" data-r="sdilet" hidden>Sdílet trať</button></p>
         <p class="muted" data-r="sdileno" hidden></p>
@@ -144,12 +145,12 @@
           <p><b>Jeďte po trati.</b> Trať je žlutá čára na silnici. Zatáčky si trochu řezat můžete, jen nevyjeďte od trati moc daleko. Když se to stane, nahoře se rozsvítí červené „Mimo trať“ a jízda se přestane počítat. Na mapě začne blikat kolečko, kam se musíte vrátit. Dojeďte k němu, nebo zmáčkněte R: vůz se postaví zpátky na trať a dostanete 5 vteřin penalizace.</p>
           <p><b>Brány</b> nejsou povinné průjezdy, jen měří mezičas. Stačí jet po trati a mezičasy se zapíšou samy.</p>
           <p class="ral-rucka"><b>Ruční brzda je to nejlepší na celé hře.</b> Před ostrou zatáčkou zatočte a podržte mezerník (na mobilu tlačítko „ruční“): zadek ujede a vůz se kolem zatáčky stočí. Pusťte ji a vůz se sám srovná. Jízda na ručku je fakt super zábava.</p>
-          <p><b>Řízení:</b> vůz jede tam, kam míří, a řadí sám. Brzdy berou hned, stačí brzdit těsně před zatáčkou. V rychlosti vůz zatáčí míň. Na šotolině, mokru a sněhu klouže a tráva ho hodně zpomalí.</p>
-          <p><b>Pozor na domy.</b> Náraz vás hodně zdrží. Ve volné jízdě a na vlastní trati vás zastaví i stromy. Koupel v rybníku stojí 5 vteřin.</p>
+          <p><b>Řízení:</b> vůz jede tam, kam míří, a v automatu řadí sám. S manuálem řadíte vy (E nebo Shift nahoru, Q dolů, na mobilu ▲ ▼): v omezovači motor netáhne, po podřazení v rychlosti brzdí. Brzdy berou hned, stačí brzdit těsně před zatáčkou. V rychlosti vůz zatáčí míň. Na šotolině, mokru a sněhu klouže a tráva ho hodně zpomalí.</p>
+          <p><b>Pozor na domy.</b> Náraz vás hodně zdrží a tvrdý náraz vůz poškodí: ubere výkon, rozbitý vůz kouří, táhne do strany a motor kašle. Po pěti velkých ranách je na odpis. Poškození opraví až nový start, R ne. Ve volné jízdě a na vlastní trati vás zastaví i stromy. Koupel v rybníku stojí 5 vteřin.</p>
           <p><b>Rozpis nahoře</b> hlásí dvě nejbližší zatáčky jako spolujezdec. Šipka ukazuje, kam se trať na obrazovce stočí. Číslo říká, jak je zatáčka ostrá: 1 je nejostřejší, 6 se dá jet naplno. Za ním je vzdálenost. Vracák je otočka skoro do protisměru.</p>
           <p><b>Soupeř:</b> průsvitný vůz na trati je vaše nejlepší jízda, nebo nejrychlejší jízda ze společné tabulky, když ji mapa má. Dokud žádná není, jede automat. Číslo vedle času říká, o kolik vteřin jste za ním (červeně) nebo před ním (zeleně).</p>
           <p data-r="oTabulce"><b>Tabulka:</b> po dojetí připravené trati se můžete jménem zapsat do společné TOP 10. Připravené tratě se jezdí vždy jako na suchu, ať je na mapě déšť nebo sníh. Časy jsou tak pro všechny srovnatelné.</p>
-          <p><b>Klávesy:</b> šipky nebo WASD, mezerník ruční brzda, R zpět na trať (+5 s), Enter znovu od startu, M zvuk, Esc konec. Na mobilu jsou tlačítka dole.</p>
+          <p><b>Klávesy:</b> šipky nebo WASD, mezerník ruční brzda, E/Shift a Q řazení v manuálu, R zpět na trať (+5 s), Enter znovu od startu, M zvuk, Esc konec. Na mobilu jsou tlačítka dole.</p>
           <p><b>Volná jízda:</b> kliknete do mapy, kde chcete začít, a jezdíte po městě bez trati a bez času.</p></details>`;
       document.body.appendChild(dlg);
       const $ = (k) => dlg.querySelector(`[data-r="${k}"]`);
@@ -164,16 +165,16 @@
         <div class="ral-budik"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="ral-b-kruh" cx="100" cy="100" r="96"/>
           <circle class="ral-b-ot" data-h="ot" cx="100" cy="100" r="89" pathLength="360" stroke-dasharray="0 360" transform="rotate(135 100 100)"/>${DILKY}
           <line class="ral-b-rucka" data-h="rucka" x1="100" y1="114" x2="100" y2="30" transform="rotate(-135 100 100)"/><circle class="ral-b-stred" cx="100" cy="100" r="7"/></svg>
-          <b data-h="kmh">0</b><span>km/h</span><em data-h="st">N</em></div>
+          <b data-h="kmh">0</b><span>km/h</span><em data-h="st">N</em><i class="ral-posk" data-h="posk" hidden title="Poškození vozu"><u></u></i></div>
         <div class="ral-svetla" data-h="svetla" hidden></div>
         <div class="ral-vlevo"><button type="button" class="px-btn ral-konec" data-h="konec">Konec</button><button type="button" class="px-btn" data-h="reset" title="Zpět na trať (R), při měřené jízdě +5 s">Na trať</button><button type="button" class="px-btn" data-h="zvuk" title="Zvuk (M)">Zvuk</button></div>`);
       hud.hidden = true; document.body.appendChild(hud);
       const H = Object.fromEntries([...hud.querySelectorAll('[data-h]')].map((e) => [e.dataset.h, e]));
       const txt = (e, t) => { if (e.textContent !== t) e.textContent = t; };
       const pad = el('div', 'ral-pad');
-      for (const [k, t, l] of [['vlevo', '◀', 'Vlevo'], ['vpravo', '▶', 'Vpravo'], ['rucni', 'ruční', 'Ruční brzda'], ['brzda', 'brzda', 'Brzda a zpátečka'], ['plyn', 'plyn', 'Plyn']]) {
+      for (const [k, t, l] of [['vlevo', '◀', 'Vlevo'], ['vpravo', '▶', 'Vpravo'], ['rucni', 'ruční', 'Ruční brzda'], ['brzda', 'brzda', 'Brzda a zpátečka'], ['plyn', 'plyn', 'Plyn'], ['nahoru', '▲', 'Řadit nahoru'], ['dolu', '▼', 'Řadit dolů']]) {
         const b = el('button', 'px-btn ral-p-' + k, t); b.type = 'button'; b.setAttribute('aria-label', l);
-        b.addEventListener('pointerdown', (e) => { e.preventDefault(); G.K[k] = 1; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch {} });
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (k === 'nahoru' || k === 'dolu') G.rad = k === 'nahoru' ? 1 : -1; else G.K[k] = 1; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch {} });
         for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { G.K[k] = 0; b.classList.remove('on'); });
         b.addEventListener('contextmenu', (e) => e.preventDefault());
         pad.appendChild(b);
@@ -370,8 +371,8 @@
           G.dSs = G.dSt ? T.postup(G.Tr, G.dSt) : null;
         }
         naMisto(p.x, p.y, p.hd, G.Tr ? zTrati(G.Tr, 1) : undefined); PLD.nastav(G.Tr ? zTrati(G.Tr, 1) : undefined); G.posledni = null;
-        Object.assign(G, { rezim: volno ? 'volno' : 'odpocet', t: 0, s: 0, cd: 4.2, sp: [], narazu: 0, zaznam: [], zt: 0, mimoT: 0, protiT: 0, stojiT: 0, nacteno: 0, last: performance.now(), hlaska: '', hlaskaT: 0, trest: 0, cdN: -1, svetlaT: 0, rI: 0, rKlic: '', dJ: 0 });
-        uzavri(true); hud.hidden = false; hud.classList.toggle('ral-volno', !!volno); document.body.classList.add('ral-jede'); H.svetla.hidden = !!volno;
+        Object.assign(G, { rezim: volno ? 'volno' : 'odpocet', t: 0, s: 0, cd: 4.2, sp: [], narazu: 0, zaznam: [], zt: 0, mimoT: 0, protiT: 0, stojiT: 0, nacteno: 0, last: performance.now(), hlaska: '', hlaskaT: 0, trest: 0, cdN: -1, svetlaT: 0, rI: 0, rKlic: '', dJ: 0, dm: 0, ps: 0, rad: 0, mf: 0, odpis: 0 });
+        uzavri(true); hud.hidden = false; hud.classList.toggle('ral-volno', !!volno); hud.classList.toggle('ral-man', G.man); H.posk.hidden = true; document.body.classList.add('ral-jede'); H.svetla.hidden = !!volno;
         txt(H.mezi, ''); txt(H.odstup, ''); txt(H.info, volno ? 'Volná jízda' : ''); H.rozpis.replaceChildren(); H.cas.parentNode.hidden = !!volno; H.prubeh.parentNode.hidden = !!volno;
         if (!volno && G.duch) hlaska(`Soupeř: ${G.duch.kdo} ${cas(G.duch.t)}`, 4);
         if (document.activeElement) document.activeElement.blur();
@@ -393,7 +394,8 @@
           if (!nej || z.t < nej.t) ulozDucha(d.id, z.t, G.zaznam);
           zprava = `Cíl! ${cas(z.t)}` + (nej ? (z.t < nej.t ? `, nový rekord (${rozdil(z.t - nej.t)} s)` : `, ${rozdil(z.t - nej.t)} s za vaším rekordem`) : ', první čas na trati')
             + (G.au ? (z.t < G.au.t ? ` · automat poražen o ${(G.au.t - z.t).toFixed(2).replace('.', ',')} s` : ` · automat byl o ${(z.t - G.au.t).toFixed(2).replace('.', ',')} s rychlejší`) : '') + (G.narazu ? ` · nárazů: ${G.narazu}` : ' · bez škrábnutí');
-        } else if (!volno) zprava = 'Jízda ukončena před cílem.';
+        } else if (G.odpis) zprava = 'Auto je na odpis. Nový start ho opraví.';
+        else if (!volno) zprava = 'Jízda ukončena před cílem.';
         otevri(zprava);
       }
       function hlaska(t, s = 1.6) { G.hlaska = t; G.hlaskaT = s; }
@@ -426,6 +428,13 @@
           const n = Math.min(26, Math.round(a.naraz * 2.5));
           for (let i = 0; i < n; i++) prach(a.x + ch * 1.6, a.y + sh * 1.6, a.z + 0.5, vx * 0.3 + (Math.random() - 0.5) * 12, vy * 0.3 + (Math.random() - 0.5) * 12, 2 + Math.random() * 5, Math.random() < 0.6 ? '#ffd36a' : '#f08a3a', 0.22, 0.35 + Math.random() * 0.4, 12, true);
           G.otres = Math.min(1, a.naraz / 12); G.narazu++; hlaska(a.naraz > 9 ? 'Rána!' : 'Škrtnutí'); Zv.rana(Math.min(1, a.naraz / 12));
+          const d0 = G.dm;
+          if ((G.rezim === 'jizda' || G.rezim === 'volno') && !G.odpis) { G.dm = F.poskozeni(d0, a.naraz); if (G.dm > d0) G.ps = a.narazB >= 0 ? 1 : -1; }
+          if (G.dm >= 1 && !G.odpis) { G.odpis = 1.6; hlaska('Auto je na odpis!', 3); }
+          else if (G.dm - d0 >= 0.1) hlaska(G.dm >= 0.7 ? 'Motor kašle, vůz je rozbitý!' : G.dm >= 0.3 ? 'Poškozený motor, kouří!' : 'Poškozený vůz!', 2.2);
+        }
+        if (G.dm >= 0.3 && !G.skryt && Math.random() < (G.dm >= 0.6 ? 0.9 : 0.35) * (G.K.plyn ? 1.5 : 0.8) * dt * 30) {   // kouř z motoru: od 0,3 světlý, od 0,6 tmavý
+          const t = G.dm >= 0.6; prach(a.x + ch * 1.5 * K, a.y + sh * 1.5 * K, a.z + 0.9 * K, vx * 0.4 + (Math.random() - 0.5), vy * 0.4 + (Math.random() - 0.5), 1 + Math.random(), t ? '#4a4a50' : '#c9c9c6', t ? 0.9 : 0.6, 1.4 + Math.random(), -0.3);
         }
         a.naraz = 0;
         // šlehnutí z výfuku při ubrání plynu ve vysokých otáčkách
@@ -447,6 +456,7 @@
       }
       function krokHry(dt) {
         const a = G.auto, K = G.K, jede = G.rezim === 'jizda' || G.rezim === 'volno';
+        if (G.odpis && (G.odpis -= dt) <= 0) return konec(false);
         if (G.rezim === 'odpocet') {
           G.cd -= dt; const n = G.cd > 3 ? 0 : G.cd > 2 ? 1 : G.cd > 1 ? 2 : G.cd > 0 ? 3 : 4;
           if (n !== G.cdN) { G.cdN = n; if (n === 4) Zv.pip(880, 480); else if (n) Zv.pip(440, 150); H.svetla.hidden = false; H.svetla.className = 'ral-svetla' + (n === 4 ? ' jed' : ''); H.svetla.innerHTML = n === 4 ? '<b>START</b>' : [1, 2, 3].map((k) => `<i class="${k <= n ? 'on' : ''}"></i>`).join(''); }
@@ -454,6 +464,12 @@
         } else if (G.svetlaT > 0) { G.svetlaT -= dt; if (G.svetlaT <= 0) H.svetla.hidden = true; }
         G.skl = PL.sklon(a.x, a.y, a.hd);
         const vs = jede ? { plyn: K.plyn, brzda: K.brzda, volant: K.vlevo - K.vpravo, rucni: !!K.rucni } : { plyn: 0, brzda: 0, volant: K.vlevo - K.vpravo, rucni: true };
+        // ruční převodovka a poškození (stav hry, ne vozu: R vůz postaví znovu, ale neopraví); zničený vůz nejede, rozbitý táhne na stranu nárazu a motor kašle
+        vs.man = G.man; vs.rad = G.rad; vs.posk = G.dm; G.rad = 0;
+        if (G.odpis) { vs.plyn = 0; vs.brzda = 0.3; }
+        if (G.dm >= 0.4) vs.volant += G.ps * 0.25 * (G.dm - 0.4) / 0.6;
+        if (G.dm >= 0.7 && jede && !G.mf && Math.random() < dt * 0.4) G.mf = 0.25 + Math.random() * 0.3;
+        if (G.mf > 0) { G.mf = Math.max(0, G.mf - dt); vs.plyn = 0; }
         F.krok(a, vs, dt, ENV);
         if (!jede) a.n += (0.18 + 0.7 * K.plyn - a.n) * Math.min(1, dt * 10);     // na startu jen túruje
         const ch = Math.cos(a.hd), sh = Math.sin(a.hd), vx = a.u * ch - a.v * sh, vy = a.u * sh + a.v * ch, rych = Math.hypot(vx, vy);
@@ -501,6 +517,8 @@
         txt(H.kmh, String(Math.round(rych * 3.6))); txt(H.st, a.st < 0 ? 'R' : rych < 0.3 && G.rezim !== 'jizda' && G.rezim !== 'volno' ? 'N' : String(a.st || 1));
         const ot = Math.round(270 * Math.max(0.04, Math.min(1, a.n))), uhel = Math.round((-135 + 270 * Math.min(1, rych * 3.6 / 200)) * 2) / 2;
         if (ot !== G.bOt) { G.bOt = ot; H.ot.setAttribute('stroke-dasharray', `${ot} 360`); H.ot.classList.toggle('cervene', a.n > 0.9); }
+        H.ot.classList.toggle('omez', !!a.lim);
+        const pk = Math.round(G.dm * 20) / 20; if (pk !== G.bPk) { G.bPk = pk; H.posk.hidden = !pk; H.posk.firstChild.style.transform = `scaleX(${pk})`; H.posk.classList.toggle('zle', pk >= 0.6); }
         if (uhel !== G.bUhel) { G.bUhel = uhel; H.rucka.setAttribute('transform', `rotate(${uhel} 100 100)`); }
         H.info.classList.toggle('varuj', G.rezim === 'jizda' && G.mimoT > MIMO);
         H.reset.classList.toggle('blika', G.rezim === 'jizda' && (G.mimoT > MIMO || G.stojiT > 2));   // tlačítko Na trať bliká, když je ho potřeba (mimo trať, zaseknutý vůz)
@@ -666,6 +684,8 @@
         if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat) zvukTl(Zv.prepni()); return; }
         if (e.code === 'KeyR') { e.preventDefault(); if (!e.repeat) zpetNaTrat(true); return; }
         if (e.code === 'Enter' && G.Tr) { e.preventDefault(); return start(false); }
+        const rad = e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' ? 1 : e.code === 'KeyQ' ? -1 : 0;   // Ctrl ne: Ctrl+W zavře záložku
+        if (rad && G.man) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) G.rad = rad; return; }
         const k = KLAV[e.code]; if (!k) return;
         G.K[k] = 1; e.preventDefault(); e.stopPropagation();        // šipky by jinak posouvaly mapu
       }
@@ -676,6 +696,8 @@
       $('zavrit').addEventListener('click', () => dlg.close());
       $('start').addEventListener('click', () => start(false));
       $('volno').addEventListener('click', () => stavet('misto'));
+      const prevUkaz = () => { $('prevodovka').textContent = G.man ? '⚙ Manuál' : '⚙ Automat'; $('prevodovka').setAttribute('aria-pressed', String(G.man)); };
+      prevUkaz(); $('prevodovka').addEventListener('click', () => { G.man = !G.man; pis(LSP, G.man ? 'man' : 'aut'); prevUkaz(); });
       $('stavet').addEventListener('click', () => stavet('stavba'));
       $('nahled').addEventListener('click', () => { if (vybrana && vybrana.Tr) stavet('nahled'); });
       H.konec.addEventListener('click', () => konec(false));

@@ -63,20 +63,25 @@
     let plyn = vs.plyn, brzda = vs.brzda, zpet = false;
     if (s.u < -0.5) { zpet = true; [plyn, brzda] = [brzda, plyn]; } else if (s.u <= 0.5 && brzda > 0 && plyn === 0) { zpet = true; plyn = brzda; brzda = 0; }
     s.brzdi = brzda > 0.05 || (zpet && vs.brzda > 0);
-    // převodovka: řadí sama, při řazení krátce přeruší tah
+    // převodovka: řadí sama, při řazení krátce přeruší tah. vs.man = ruční (vs.rad +1/−1 = žádost o řazení, trvá 0,15 s bez tahu);
+    // vs.posk = poškození vozu 0–1: až −40 % výkonu a o 20 % nižší strop stupňů. Bez nich (automat, přízrak) se výpočet nemění.
     let Fd = 0;
+    const pk = vs.posk || 0, vf = 1 - 0.2 * pk;
     if (zpet) { s.st = -1; s.n = clamp(Math.abs(s.u) / 9, 0.15, 1); Fd = s.u > -8 ? -plyn * 6500 : 0; }
     else {
       if (s.st < 1) s.st = 1;
       const V = A.stupne;
-      if (s.cut <= 0) {
-        if (s.st < V.length && s.u / V[s.st - 1] > 0.965 && plyn > 0.2) { s.st++; s.cut = 0.06; }
-        else if (s.st > 1 && s.u / V[s.st - 2] < 0.78) { s.st--; s.cut = 0.09; }
+      if (vs.man) { const k = s.st + (vs.rad || 0); if (vs.rad && s.cut <= 0 && k >= 1 && k <= V.length) { s.st = k; s.cut = 0.15; } }
+      else if (s.cut <= 0) {
+        if (s.st < V.length && s.u / (V[s.st - 1] * vf) > 0.965 && plyn > 0.2) { s.st++; s.cut = 0.06; }
+        else if (s.st > 1 && s.u / (V[s.st - 2] * vf) < 0.78) { s.st--; s.cut = 0.09; }
       }
-      const n = s.u / V[s.st - 1];
+      const n = s.u / (V[s.st - 1] * vf);
       s.cut -= dt;
-      if (s.cut <= 0) Fd = plyn * tah(s.st === 1 ? Math.max(n, 0.45) : n) * A.K / V[s.st - 1];
+      if (s.cut <= 0) Fd = plyn * tah(s.st === 1 ? Math.max(n, 0.45) : n) * A.K / (V[s.st - 1] * vf) * (1 - 0.4 * pk);
       if (plyn < 0.05 && s.u > 1) Fd -= (0.03 + 0.05 * n) * A.m * G;                // brzdění motorem
+      s.lim = !!vs.man && plyn > 0.2 && n >= 0.97;                                 // ruční: omezovač (budík a zvuk)
+      if (vs.man && n > 1.02) Fd -= Math.min(8, (n - 1) * 20) * A.m;               // přetočený motor po podřazení brzdí
       s.n += (clamp(Math.max(n, plyn * (s.st === 1 ? 0.5 : 0) + 0.15) + s.spin * 0.25, 0.12, 1) - s.n) * Math.min(1, dt * 14);
     }
     // výška: karoserie letí setrvačností, když jí silnice za horizontem uteče; do 30 cm nad zemí ji ale kola ještě drží (propérování),
@@ -156,7 +161,7 @@
       let wx = s.u * ch - s.v * sh + Jx / A.m, wy = s.u * sh + s.v * ch + Jy / A.m;
       s.r = clamp(s.r + (rx * Jy - ry * Jx) / A.Iz, -4, 4);
       s.u = wx * ch + wy * sh; s.v = -wx * sh + wy * ch;
-      s.naraz = Math.max(s.naraz, -vn);
+      if (-vn > s.naraz) { s.naraz = -vn; s.narazB = ft; }                       // narazB: strana nejtvrdšího dotyku (+ vlevo), poškozený vůz pak táhne na ni
     }
   }
 
@@ -215,5 +220,8 @@
     return { t: Math.round(t * 100) / 100, stopa, mezi };
   }
 
-  Object.assign(R, { fyzika: { G, H, AUTO, POVRCH, povrch, novy, krok, krokH, rejd, tocMax, profil, ridic, projed } });
+  // poškození 0–1 po nárazu normálovou rychlostí v (m/s): do 6 m/s (škrtnutí) nic, čelně 60 km/h +0,2, auto zničí až pět velkých nárazů
+  const poskozeni = (d, v) => (v <= 6 ? d : Math.min(1, d + 0.2 * ((v - 6) / (16.7 - 6)) ** 1.5));
+
+  Object.assign(R, { fyzika: { G, H, AUTO, POVRCH, povrch, novy, krok, krokH, rejd, tocMax, profil, ridic, projed, poskozeni } });
 })(globalThis.__rallye = globalThis.__rallye || {});
